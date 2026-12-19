@@ -42,7 +42,7 @@ def extract_from_parts(
         user_card = materials.get("user") if isinstance(materials.get("user"), dict) else None
     else:
         participants = _dedup_cards(params.get("session_characters"))
-        user_card = None
+        user_card = params.get("session_user_card") if isinstance(params.get("session_user_card"), dict) else None
 
     participant_ids = [str(card["id"]) for card in participants]
     if isinstance(params.get("active_character_ids"), list):
@@ -307,6 +307,140 @@ async def update_session_characters(
             params["session_characters"] = participants
         else:
             params.pop("session_characters", None)
+
+    fields["params_json"] = json.dumps(params, ensure_ascii=False)
+    await store.update_session(conn, row["id"], fields)
+    updated_row = await store.get_session(conn, row["id"])
+    assert updated_row is not None
+    return updated_row
+
+
+def extract_session_material_ids(row: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+    """Return (world_card_id, style_card_id) currently attached to the session."""
+    snapshot = frozen_presets.snapshot_of(row)
+    if isinstance(snapshot, dict):
+        materials = snapshot.get("materials") if isinstance(snapshot.get("materials"), dict) else {}
+        world = materials.get("world_background") if isinstance(materials.get("world_background"), dict) else None
+        style = materials.get("writing_style") if isinstance(materials.get("writing_style"), dict) else None
+        return (
+            str(world["id"]) if world and world.get("id") else None,
+            str(style["id"]) if style and style.get("id") else None,
+        )
+    try:
+        params = json.loads(row.get("params_json") or "{}")
+    except json.JSONDecodeError:
+        params = {}
+    world = params.get("session_world_card") if isinstance(params.get("session_world_card"), dict) else None
+    style = params.get("session_style_card") if isinstance(params.get("session_style_card"), dict) else None
+    return (
+        str(world["id"]) if world and world.get("id") else None,
+        str(style["id"]) if style and style.get("id") else None,
+    )
+
+
+async def update_session_materials(
+    conn: aiosqlite.Connection,
+    row: Dict[str, Any],
+    *,
+    fields_set: set[str],
+    user_card_id: Optional[str] = None,
+    world_card_id: Optional[str] = None,
+    style_card_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Hot-swap session user persona, world background, or writing style mid-conversation."""
+    params = json.loads(row.get("params_json") or "{}")
+    snapshot = frozen_presets.snapshot_of(row)
+    participants, _active_ids, cur_user_id, cur_user_card, _managed = extract_from_parts(snapshot, params)
+    participant_ids = {str(c.get("id")) for c in participants if c.get("id")}
+
+    cur_materials = dict((snapshot or {}).get("materials") or {})
+    next_user = cur_user_card
+    next_world = cur_materials.get("world_background") if isinstance(cur_materials.get("world_background"), dict) else params.get("session_world_card")
+    next_style = cur_materials.get("writing_style") if isinstance(cur_materials.get("writing_style"), dict) else params.get("session_style_card")
+
+    if "user_card_id" in fields_set:
+        if not user_card_id:
+            next_user = None
+        else:
+            if user_card_id in participant_ids:
+                raise SpecError("用户身份卡不能同时作为参与角色")
+            card = await character_cards.get_card(conn, user_card_id)
+            if not card or card.get("kind") != "character":
+                raise SpecError("所选用户身份卡不存在或类型不符")
+            next_user = card
+
+    if "world_card_id" in fields_set:
+        if not world_card_id:
+            next_world = None
+        else:
+            card = await character_cards.get_card(conn, world_card_id)
+            if not card or card.get("kind") != "world_background":
+                raise SpecError("所选世界观资料不存在或类型不符")
+            next_world = card
+
+    if "style_card_id" in fields_set:
+        if not style_card_id:
+            next_style = None
+        else:
+            card = await character_cards.get_card(conn, style_card_id)
+            if not card or card.get("kind") != "writing_style":
+                raise SpecError("所选文风资料不存在或类型不符")
+            next_style = card
+
+    fields: Dict[str, Any] = {}
+    if snapshot is not None:
+        updated_snapshot = json.loads(json.dumps(snapshot, ensure_ascii=False))
+        materials = dict(updated_snapshot.get("materials") or {})
+        materials["user"] = next_user
+        materials["participants"] = participants
+        materials["world_background"] = next_world
+        materials["writing_style"] = next_style
+        if any(materials.values()):
+            updated_snapshot["materials"] = materials
+        else:
+            updated_snapshot.pop("materials", None)
+
+        raw_pipeline = updated_snapshot.get("pipeline")
+        if isinstance(raw_pipeline, dict):
+            pipeline = preset_fields.normalize_bindings(Pipeline.from_dict(raw_pipeline))
+            selection = {
+                "user": next_user,
+                "participants": participants,
+                "world_background": next_world,
+                "writing_style": next_style,
+            }
+            for layer in pipeline.layers:
+                for frag in layer.fragments:
+                    ff = frag.fill_field or layer.fill_field
+                    if ff == "user_profile" and "user_card_id" in fields_set:
+                        frag.content = character_cards.render_field("user_profile", selection)
+                    elif ff == "world_background" and "world_card_id" in fields_set:
+                        frag.content = character_cards.render_field("world_background", selection)
+                    elif ff == "writing_style" and "style_card_id" in fields_set:
+                        frag.content = character_cards.render_field("writing_style", selection)
+            if "user_card_id" in fields_set:
+                apply_active_characters_to_pipeline(pipeline, updated_snapshot, params)
+            spec = pipeline.to_dict()
+            digest = hashlib.sha256(
+                json.dumps(spec, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            ).hexdigest()
+            updated_snapshot["pipeline"] = spec
+            if isinstance(updated_snapshot.get("info"), dict):
+                updated_snapshot["info"] = {**updated_snapshot["info"], "digest": digest}
+        fields["preset_synced_json"] = json.dumps(updated_snapshot, ensure_ascii=False)
+    else:
+        if next_user:
+            params["session_user_card"] = next_user
+        else:
+            params.pop("session_user_card", None)
+        if next_world:
+            params["session_world_card"] = next_world
+        else:
+            params.pop("session_world_card", None)
+        if next_style:
+            params["session_style_card"] = next_style
+        else:
+            params.pop("session_style_card", None)
 
     fields["params_json"] = json.dumps(params, ensure_ascii=False)
     await store.update_session(conn, row["id"], fields)

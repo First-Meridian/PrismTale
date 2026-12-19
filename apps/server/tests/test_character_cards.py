@@ -74,8 +74,10 @@ def test_selected_cards_fill_requested_positions_and_freeze_without_touching_tem
             assert frames(response.text)[-1][0] == "done", response.text
             sent = model.calls[0]["messages"]
             contents = [item["content"] for item in sent]
-            assert contents.index("BEFORE") < contents.index(cast) < contents.index("AFTER")
-            assert next(i for i, message in enumerate(sent) if message["role"] == "tool") < contents.index(cast)
+            # Frozen snapshot keeps {{setvar::...}} verbatim; turn-time macro engine evaluates it on send.
+            expected_sent_cast = cast.replace("{{setvar::do_not_execute::1}}", "")
+            assert contents.index("BEFORE") < contents.index(expected_sent_cast) < contents.index("AFTER")
+            assert next(i for i, message in enumerate(sent) if message["role"] == "tool") < contents.index(expected_sent_cast)
             assert model.contexts[0][-1]["content"] == "question"
             assert (await http.get(f"/api/sessions/{sid}/preset")).json() == snapshot
             assert model.calls[-1]["params"]["temperature"] == 0.4

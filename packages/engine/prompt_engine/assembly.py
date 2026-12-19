@@ -57,6 +57,7 @@ from .macros import MacroEngine, MacroTrace, MacroResolutionError
 from .shape import to_gemini, to_openai
 from .spec import Layer, Pipeline
 from .st_import import build_sequence
+from .variables import apply_variable_macros, render_conditional_template
 
 
 @dataclass
@@ -378,22 +379,39 @@ def render_turn_macros(
     *,
     history: Sequence[Dict[str, Any]],
     now: Optional[datetime] = None,
-    global_vars: Optional[Dict[str, str]] = None,
+    global_vars: Optional[Dict[str, Any]] = None,
     outlets: Optional[Dict[str, Sequence[str]]] = None,
+    chat_vars: Optional[Dict[str, Any]] = None,
+    vars_state_out: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
-    """Evaluate turn-time dynamic macros (e.g. ``{{lastUserMessage}}``, ``{{outlet::name}}``)."""
+    """Evaluate turn-time dynamic macros, safe conditional templates, and session variables."""
     turn_ctx = build_turn_context(history)
     token_re = re.compile(
         r"\{\{\s*(" + "|".join(re.escape(name) for name in sorted(TURN_DYNAMIC_MACROS)) + r")\s*\}\}"
     )
     outlet_map = {str(k).strip(): "\n\n".join(str(v) for v in vals if str(v).strip()) for k, vals in (outlets or {}).items()}
+    cur_chat: Dict[str, Any] = dict(chat_vars or {})
+    cur_global: Dict[str, Any] = dict(global_vars or {})
+    mutations: List[Dict[str, Any]] = []
 
     def _sub(text: str) -> str:
-        if not text or "{{" not in text:
+        nonlocal cur_chat, cur_global
+        if not text:
             return text
-        out = token_re.sub(lambda m: turn_ctx.get(m.group(1), ""), text)
-        if "{{outlet::" in out or "{{" in out and "outlet::" in out:
-            out = _OUTLET_RE.sub(lambda m: outlet_map.get(m.group(1).strip(), ""), out)
+        out = text
+        if "<%" in out:
+            out = render_conditional_template(out, variables=cur_chat, global_vars=cur_global)
+        if "{{" in out:
+            out = token_re.sub(lambda m: turn_ctx.get(m.group(1), ""), out)
+            if "outlet::" in out:
+                out = _OUTLET_RE.sub(lambda m: outlet_map.get(m.group(1).strip(), ""), out)
+            out, cur_chat, cur_global, step_muts = apply_variable_macros(
+                out,
+                chat_vars=cur_chat,
+                global_vars=cur_global,
+            )
+            if step_muts:
+                mutations.extend(step_muts)
         return out
 
     rendered: List[Dict[str, Any]] = []
@@ -402,10 +420,14 @@ def render_turn_macros(
             rendered.append(dict(msg))
             continue
         content = msg.get("content")
-        if isinstance(content, str) and "{{" in content:
+        if isinstance(content, str) and ("{{" in content or "<%" in content):
             rendered.append({**msg, "content": _sub(content)})
         else:
             rendered.append(dict(msg))
+    if vars_state_out is not None:
+        vars_state_out["chat_vars"] = cur_chat
+        vars_state_out["global_vars"] = cur_global
+        vars_state_out["mutations"] = mutations
     return rendered
 
 

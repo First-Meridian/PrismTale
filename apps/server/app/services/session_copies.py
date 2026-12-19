@@ -96,4 +96,29 @@ async def copy_session(conn, session_id: str, *, title: str | None = None, messa
             "SELECT ?, entry_id, sticky_until_turn, cooldown_until_turn FROM session_lore_state WHERE session_id = ?",
             (new_id, session_id),
         )
+        await conn.execute(
+            "INSERT OR IGNORE INTO session_variables(session_id, scope, message_id, vars_json, updated_at) "
+            "SELECT ?, 'chat', '', vars_json, updated_at FROM session_variables WHERE session_id = ? AND scope = 'chat' AND message_id = ''",
+            (new_id, session_id),
+        )
+    else:
+        # On branch, restore chat-level variables from the branch message snapshot if available
+        cur_snap = await conn.execute(
+            "SELECT vars_json, updated_at FROM session_variables WHERE session_id = ? AND scope = 'message' AND message_id = ?",
+            (session_id, message_id),
+        )
+        snap_row = await cur_snap.fetchone()
+        await cur_snap.close()
+        if snap_row is not None:
+            await conn.execute(
+                "INSERT OR REPLACE INTO session_variables(session_id, scope, message_id, vars_json, updated_at) "
+                "VALUES (?, 'chat', '', ?, ?)",
+                (new_id, snap_row["vars_json"], stamp),
+            )
+    await conn.execute(
+        "INSERT OR IGNORE INTO session_variables(session_id, scope, message_id, vars_json, updated_at) "
+        "SELECT ?, 'message', j.value, sv.vars_json, sv.updated_at FROM json_each(?) j "
+        "JOIN session_variables sv ON sv.session_id = ? AND sv.scope = 'message' AND sv.message_id = j.key",
+        (new_id, json.dumps(message_ids), session_id),
+    )
     return await store.get_session(conn, new_id)

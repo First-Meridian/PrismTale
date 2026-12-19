@@ -149,6 +149,52 @@ const SanitizedHtmlBlock = memo(function SanitizedHtmlBlock({
   );
 });
 
+export type ChatMessageSummaryItem = {
+  message_id: number;
+  id: string;
+  role: string;
+  is_user: boolean;
+  name: string;
+  message: string;
+};
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function sliceChatMessages(
+  items: readonly ChatMessageSummaryItem[],
+  range: unknown,
+): ChatMessageSummaryItem[] {
+  if (items.length === 0) return [];
+  if (range === undefined || range === null || range === "") return [...items];
+  const resolveIdx = (n: number) => (n < 0 ? Math.max(0, items.length + n) : Math.min(items.length - 1, n));
+  if (typeof range === "number" && Number.isFinite(range)) {
+    const idx = resolveIdx(Math.trunc(range));
+    return items[idx] ? [items[idx]] : [];
+  }
+  if (typeof range === "string") {
+    const trimmed = range.trim();
+    if (trimmed === "{{lastMessageId}}") {
+      return [items[items.length - 1]];
+    }
+    const span = trimmed.match(/^(-?\d+)\s*-\s*(-?\d+)$/);
+    if (span) {
+      const a = resolveIdx(Number(span[1]));
+      const b = resolveIdx(Number(span[2]));
+      const start = Math.min(a, b);
+      const end = Math.max(a, b);
+      return items.slice(start, end + 1);
+    }
+    const single = Number(trimmed);
+    if (Number.isFinite(single)) {
+      const idx = resolveIdx(Math.trunc(single));
+      return items[idx] ? [items[idx]] : [];
+    }
+  }
+  return [...items];
+}
+
 const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
   html,
   frameId,
@@ -156,6 +202,9 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
   deferred,
   onChoice,
   choicesDisabled,
+  sessionVariables,
+  onUpdateVariables,
+  chatMessagesSummary,
 }: {
   html: string;
   frameId: string;
@@ -163,6 +212,9 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
   deferred: boolean;
   onChoice?: (text: string, description: string) => void;
   choicesDisabled?: boolean;
+  sessionVariables?: Record<string, unknown>;
+  onUpdateVariables?: (variables: Record<string, unknown>, merge: boolean) => Promise<Record<string, unknown>> | void;
+  chatMessagesSummary?: readonly ChatMessageSummaryItem[];
 }) {
   const [activated, setActivated] = useState(!deferred);
   const [showSource, setShowSource] = useState(false);
@@ -172,6 +224,12 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
     typeof document !== "undefined" && document.documentElement.dataset.theme === "light" ? "light" : "dark",
   );
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const varsRef = useRef(sessionVariables);
+  const updateVarsRef = useRef(onUpdateVariables);
+  const messagesRef = useRef(chatMessagesSummary);
+  varsRef.current = sessionVariables;
+  updateVarsRef.current = onUpdateVariables;
+  messagesRef.current = chatMessagesSummary;
 
   useEffect(() => {
     if (!deferred) setActivated(true);
@@ -190,7 +248,15 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
     if (!activated || showSource || typeof window === "undefined") return;
     const onMessage = (event: MessageEvent) => {
       if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
-      const data = event.data as { type?: string; frameId?: string; height?: number; text?: string } | null;
+      const data = event.data as {
+        type?: string;
+        frameId?: string;
+        height?: number;
+        text?: string;
+        id?: string;
+        method?: string;
+        args?: unknown[];
+      } | null;
       if (!data || typeof data !== "object" || data.frameId !== frameId) return;
       if (data.type === "prismtale:resize" && typeof data.height === "number" && Number.isFinite(data.height)) {
         setHeight(Math.max(48, Math.min(4000, Math.ceil(data.height))));
@@ -198,6 +264,66 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
         if (!choicesDisabled && onChoice) {
           onChoice(data.text.trim(), data.text.trim());
         }
+      } else if (data.type === "prismtale:rpc_request" && typeof data.id === "string" && typeof data.method === "string") {
+        const rpcId = data.id;
+        const args = Array.isArray(data.args) ? data.args : [];
+        const reply = (ok: boolean, result?: unknown, error?: string) => {
+          try {
+            iframeRef.current?.contentWindow?.postMessage(
+              { type: "prismtale:rpc_response", frameId, id: rpcId, ok, ...(ok ? { result } : { error }) },
+              "*",
+            );
+          } catch {
+            /* Ignore detached iframe errors. */
+          }
+        };
+        if (data.method === "getVariables") {
+          try {
+            reply(true, JSON.parse(JSON.stringify(varsRef.current ?? {})));
+          } catch {
+            reply(true, {});
+          }
+          return;
+        }
+        if (data.method === "getChatMessages") {
+          reply(true, sliceChatMessages(messagesRef.current ?? [], args[0]));
+          return;
+        }
+        if (data.method === "replaceVariables" || data.method === "insertOrAssignVariables") {
+          const payload = args[0];
+          if (!isPlainRecord(payload)) {
+            reply(false, undefined, "variables payload must be an object");
+            return;
+          }
+          try {
+            if (JSON.stringify(payload).length > 262144) {
+              reply(false, undefined, "variables payload exceeds 256KB limit");
+              return;
+            }
+          } catch {
+            reply(false, undefined, "variables payload is not serializable");
+            return;
+          }
+          const handler = updateVarsRef.current;
+          if (!handler) {
+            reply(false, undefined, "variables are read-only in this view");
+            return;
+          }
+          const merge = data.method === "insertOrAssignVariables";
+          void Promise.resolve(handler(payload, merge))
+            .then((updated) => reply(true, updated ?? payload))
+            .catch((err) => reply(false, undefined, err instanceof Error ? err.message : String(err)));
+          return;
+        }
+        if (data.method === "triggerSlash") {
+          const raw = typeof args[0] === "string" ? args[0].trim().replace(/^\/(?:send|say)\s+/i, "").trim() : "";
+          if (raw && !choicesDisabled && onChoice) {
+            onChoice(raw, raw);
+          }
+          reply(true, null);
+          return;
+        }
+        reply(false, undefined, `unsupported_method:${data.method}`);
       }
     };
     window.addEventListener("message", onMessage);
@@ -228,7 +354,7 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
       <div className="sandboxed-html-bar">
         <span className="flex items-center gap-1.5 text-[11px] text-ui-dim">
           <Code2 size={12} />
-          <span>沙盒交互卡片</span>
+          <span>沙盒交互卡片 · TavernHelper</span>
         </span>
         <div className="flex items-center gap-1.5">
           <button
@@ -285,6 +411,9 @@ type MarkdownProps = {
   userName?: string;
   charName?: string;
   onChoice?: (text: string, description: string) => void;
+  sessionVariables?: Record<string, unknown>;
+  onUpdateVariables?: (variables: Record<string, unknown>, merge: boolean) => Promise<Record<string, unknown>> | void;
+  chatMessagesSummary?: readonly ChatMessageSummaryItem[];
 };
 
 export const Markdown = memo(function Markdown({
@@ -299,6 +428,9 @@ export const Markdown = memo(function Markdown({
   userName,
   charName,
   onChoice,
+  sessionVariables,
+  onUpdateVariables,
+  chatMessagesSummary,
 }: MarkdownProps) {
   const effectivePrefs = renderPrefs ?? DEFAULT_RENDER_PREFERENCES;
   const effectiveText = displayRegexRules && displayRegexRules.length > 0
@@ -334,6 +466,9 @@ export const Markdown = memo(function Markdown({
                   deferred={deferred}
                   onChoice={onChoice}
                   choicesDisabled={choicesDisabled || streaming}
+                  sessionVariables={sessionVariables}
+                  onUpdateVariables={onUpdateVariables}
+                  chatMessagesSummary={chatMessagesSummary}
                 />
               );
             }

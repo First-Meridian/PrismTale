@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, BookOpen, Check, CopyPlus, Download, FileText, Layers, LockKeyhole, LoaderCircle, MoreHorizontal, Pencil, Plus, RefreshCw, Replace, ScanSearch, SlidersHorizontal, Square, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, Check, CopyPlus, Database, Download, Eye, EyeOff, FileText, Layers, LockKeyhole, LoaderCircle, MoreHorizontal, Pencil, Plus, RefreshCw, Replace, RotateCcw, ScanSearch, SlidersHorizontal, Square, Trash2, UserCog, Users, Wand2 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
@@ -19,8 +19,8 @@ import { RunTimeline, TurnActivity } from "../components/RunTimeline";
 import { ConversationDocument } from "../components/ConversationDocument";
 import { Inspector } from "../components/Inspector";
 import { FrozenPreset } from "../components/FrozenPreset";
-import { CopyButton } from "../components/Markdown";
-import { api, lorebooksApi, type CharacterCard, type Message, type Run, type SamplingSettings, type SessionCharacterItem, type SessionCharactersUpdateIn } from "../lib/api";
+import { CopyButton, type ChatMessageSummaryItem } from "../components/Markdown";
+import { api, lorebooksApi, variablesApi, type CharacterCard, type Message, type Run, type SamplingSettings, type SessionCharacterItem, type SessionCharactersUpdateIn, type SessionMaterialsUpdateIn } from "../lib/api";
 import { activeRun, hasPendingRun, runChatTurn } from "../lib/chatTurn";
 import { readTextDraft, writeTextDraft } from "../lib/drafts";
 import { appendGuidanceSnippet } from "../lib/guidanceSnippets";
@@ -37,6 +37,7 @@ const NO_RUNS: Run[] = [];
 const NO_SNIPPETS: CharacterCard[] = [];
 const NO_CHARACTERS: SessionCharacterItem[] = [];
 const NO_DISPLAY_RULES: DisplayRegexRule[] = [];
+const EMPTY_VARS: Record<string, unknown> = {};
 
 function readDirectionStorage(key: string): string {
   try {
@@ -83,6 +84,15 @@ export default function Chat() {
   const [samplingOpen, setSamplingOpen] = useState(false);
   const [charactersOpen, setCharactersOpen] = useState(false);
   const [lorebooksOpen, setLorebooksOpen] = useState(false);
+  const [materialsOpen, setMaterialsOpen] = useState(false);
+  const [variablesOpen, setVariablesOpen] = useState(false);
+  const [materialsDraft, setMaterialsDraft] = useState<{ user_card_id: string; world_card_id: string; style_card_id: string }>({
+    user_card_id: "",
+    world_card_id: "",
+    style_card_id: "",
+  });
+  const [variablesDraft, setVariablesDraft] = useState("{}");
+  const [variablesJsonError, setVariablesJsonError] = useState("");
   const [characterSearch, setCharacterSearch] = useState("");
   const preferences = useQuery({
     queryKey: ["settings", "preferences"],
@@ -114,8 +124,25 @@ export default function Chat() {
   const characterLibrary = useQuery({
     queryKey: ["characters"],
     queryFn: () => api.listCharacters(),
-    enabled: charactersOpen,
+    enabled: charactersOpen || materialsOpen,
   });
+  const worldLibrary = useQuery({
+    queryKey: ["materials", "world_background"],
+    queryFn: () => api.listMaterials("world_background"),
+    enabled: materialsOpen,
+  });
+  const styleLibrary = useQuery({
+    queryKey: ["materials", "writing_style"],
+    queryFn: () => api.listMaterials("writing_style"),
+    enabled: materialsOpen,
+  });
+  const sessionVariablesQuery = useQuery({
+    queryKey: ["session-variables", sessionId],
+    queryFn: () => variablesApi.get(sessionId),
+    enabled: Boolean(sessionId),
+  });
+  const sessionVariables = (sessionVariablesQuery.data?.variables as Record<string, unknown> | undefined) ?? EMPTY_VARS;
+  const variableCount = useMemo(() => Object.keys(sessionVariables).length, [sessionVariables]);
   const sessionCharacters = session.data?.characters ?? NO_CHARACTERS;
   const primaryCharName = useMemo(
     () => sessionCharacters.find((item) => item.active)?.name ?? sessionCharacters[0]?.name ?? "助手",
@@ -217,8 +244,20 @@ export default function Chat() {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const items = messages.data?.items ?? NO_MESSAGES;
   const indexed = useMemo(() => indexChatMessages(items), [items]);
+  const chatMessagesSummary = useMemo<ChatMessageSummaryItem[]>(
+    () =>
+      indexed.visible.map((m, idx) => ({
+        message_id: idx,
+        id: m.id,
+        role: m.role,
+        is_user: m.role === "user",
+        name: m.role === "user" ? sessionUserName : primaryCharName,
+        message: m.content,
+      })),
+    [indexed.visible, sessionUserName, primaryCharName],
+  );
   const regeneration = useMemo(() => regenerationView(items, turn, recentRuns), [items, turn, recentRuns]);
-  const isRegeneratingTurn = Boolean(regeneration) || turn.kind === "regenerate" || Boolean(turn.regenerating) || currentRun?.kind === "regenerate";
+  const isRegeneratingTurn = Boolean(regeneration) || turn.kind === "regenerate" || turn.kind === "continue" || Boolean(turn.regenerating) || currentRun?.kind === "regenerate" || currentRun?.kind === "continue";
   const savingContext = useIsMutating({ mutationKey: ["document-edit", sessionId] }) > 0;
   const pauseFollow = useCallback(() => { follow.current = false; setAtBottom(false); }, []);
   const navigation = useMessageNavigation(viewport, messages.data, Boolean(session.data), pauseFollow);
@@ -302,6 +341,44 @@ export default function Chat() {
       void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
     },
   });
+  const updateMaterials = useMutation({
+    mutationFn: (body: SessionMaterialsUpdateIn) => api.updateSessionMaterials(sessionId, body),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["session", updated.id], updated);
+      invalidate();
+      void queryClient.invalidateQueries({ queryKey: ["session-preset", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
+      setMaterialsOpen(false);
+    },
+  });
+  const saveVariables = useMutation({
+    mutationFn: ({ variables, merge = false }: { variables: Record<string, unknown>; merge?: boolean }) =>
+      variablesApi.put(sessionId, variables, merge),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["session-variables", sessionId], updated);
+      void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
+    },
+  });
+  const restoreVariables = useMutation({
+    mutationFn: (messageId: string) => variablesApi.restore(sessionId, messageId),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["session-variables", sessionId], updated);
+      setVariablesDraft(JSON.stringify(updated.variables ?? {}, null, 2));
+      setVariablesJsonError("");
+      void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
+    },
+  });
+  const impersonate = useMutation({
+    mutationFn: (hint: string) => api.impersonate(sessionId, hint),
+    onSuccess: (res) => {
+      setInput(res.content);
+      requestAnimationFrame(() => {
+        const element = textarea.current;
+        element?.focus();
+        element?.setSelectionRange(element.value.length, element.value.length);
+      });
+    },
+  });
   const toggleSessionCharacter = (cardId: string) => {
     if (busy || updateCharacters.isPending) return;
     const currentActive = sessionCharacters.filter((item) => item.active).map((item) => item.id);
@@ -310,7 +387,15 @@ export default function Chat() {
       : [...currentActive, cardId];
     updateCharacters.mutate({ active_ids: nextActive });
   };
-  const patchMessage = useMutation({ mutationFn: ({ id, ...body }: { id: string; selected?: boolean }) => api.patchMessage(sessionId, id, body), onSuccess: () => { void messages.refetch(); invalidate(); } });
+  const patchMessage = useMutation({
+    mutationFn: ({ id, ...body }: { id: string; selected?: boolean; excluded?: boolean }) => api.patchMessage(sessionId, id, body),
+    onSuccess: () => {
+      void messages.refetch();
+      invalidate();
+      void queryClient.invalidateQueries({ queryKey: ["session-variables", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
+    },
+  });
   const clearHistory = useMutation({
     mutationFn: () => api.clearMessages(sessionId),
     onSuccess: () => {
@@ -326,7 +411,7 @@ export default function Chat() {
       } catch {
         /* Ignore storage cleanup errors. */
       }
-      for (const key of ["messages", "runs", "user-runs", "run-trace", "run-event", "logs", "document", "context", "session"]) {
+      for (const key of ["messages", "runs", "user-runs", "run-trace", "run-event", "logs", "document", "context", "session", "session-variables"]) {
         void queryClient.invalidateQueries({ queryKey: [key, sessionId] });
       }
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
@@ -349,6 +434,11 @@ export default function Chat() {
   const startEdit = useCallback((message: Message) => setEditingId(message.id), []);
   const closeEdit = useCallback(() => setEditingId(null), []);
   const selectReply = useCallback((id: string) => patchMessage.mutate({ id, selected: true }), [patchMessage.mutate]);
+  const toggleExclude = useCallback((message: Message) => patchMessage.mutate({ id: message.id, excluded: !message.excluded }), [patchMessage.mutate]);
+  const handleUpdateVariables = useCallback((vars: Record<string, unknown>, merge: boolean) => {
+    if (!saveVariables.mutateAsync) return Promise.resolve(vars);
+    return saveVariables.mutateAsync({ variables: vars, merge }).then((res) => (res?.variables ?? vars) as Record<string, unknown>);
+  }, [saveVariables.mutateAsync]);
   const branchReply = useCallback((messageId: string) => copySession.mutate({ messageId }), [copySession.mutate]);
   const handleSwitchGreeting = useCallback((cardId: string | null, index: number | null) => {
     switchGreeting.mutate({ card_id: cardId, greeting_index: index });
@@ -370,9 +460,11 @@ export default function Chat() {
     if (follow.current && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
   }, [messages.data, turn.text, turn.previewText, turn.reasoningText, turn.pendingUser, turn.tools.length, turn.phase]);
 
-  const run = useCallback((text?: string, messageId?: string, extra?: { direction?: string; instruction?: string; includeDraft?: boolean }) => {
-    if (messageId) {
-      const userId = indexed.byId.get(messageId)?.reply_to_id;
+  const run = useCallback((text?: string, messageId?: string, extra?: { direction?: string; instruction?: string; includeDraft?: boolean; continueMessageId?: string }) => {
+    const targetMsgId = extra?.continueMessageId ?? messageId;
+    if (targetMsgId) {
+      const targetRow = indexed.byId.get(targetMsgId);
+      const userId = targetRow?.reply_to_id || targetRow?.id;
       pauseFollow();
       if (userId) navigation.jump(userId);
     } else { navigation.resume(); follow.current = true; setAtBottom(true); }
@@ -380,6 +472,7 @@ export default function Chat() {
     return runChatTurn(queryClient, sessionId, {
       text,
       messageId,
+      ...(extra?.continueMessageId ? { continueMessageId: extra.continueMessageId } : {}),
       baselineSeq: indexed.lastSeq,
       ...(extra?.direction ? { direction: extra.direction } : {}),
       ...(extra?.instruction ? { instruction: extra.instruction, includeDraft: extra.includeDraft } : {}),
@@ -387,6 +480,9 @@ export default function Chat() {
   }, [indexed, navigation.jump, navigation.resume, pauseFollow, queryClient, sessionId, stop.reset]);
   const regenerateReply = useCallback((id: string, options?: { instruction: string; includeDraft: boolean }) => {
     void run(undefined, id, options);
+  }, [run]);
+  const continueReply = useCallback((id: string) => {
+    void run(undefined, undefined, { continueMessageId: id });
   }, [run]);
   const canSend = !busy && !savingContext && !copySession.isPending && !deletion.isPending && !updateCharacters.isPending && !session.data?.preset_freeze_error && Boolean(session.data?.provider_id)
     && provider?.enabled !== false && !setting.isPending && !patchMessage.isPending && Boolean(messages.data) && !messages.isError;
@@ -500,6 +596,40 @@ export default function Chat() {
           <BookOpen size={12} />
           <span>世界书{session.data?.active_lorebook_count ? ` (${session.data.active_lorebook_count})` : ""}</span>
         </button>
+        <button
+          type="button"
+          className="frozen-preset-button"
+          disabled={busy}
+          title="热切换本会话的用户身份人设、世界观背景与文风指导"
+          onClick={() => {
+            updateMaterials.reset();
+            setMaterialsDraft({
+              user_card_id: session.data?.user_card_id ?? "",
+              world_card_id: session.data?.world_card_id ?? "",
+              style_card_id: session.data?.style_card_id ?? "",
+            });
+            setMaterialsOpen(true);
+          }}
+        >
+          <UserCog size={12} />
+          <span>人设：{sessionUserName}</span>
+        </button>
+        <button
+          type="button"
+          className={`frozen-preset-button ${variableCount > 0 ? "composer-direction-active" : ""}`}
+          disabled={busy}
+          title="查看、编辑会话变量，或按楼层快照回滚（SL）"
+          onClick={() => {
+            saveVariables.reset();
+            restoreVariables.reset();
+            setVariablesDraft(JSON.stringify(sessionVariables, null, 2));
+            setVariablesJsonError("");
+            setVariablesOpen(true);
+          }}
+        >
+          <Database size={12} />
+          <span>变量{variableCount > 0 ? ` (${variableCount})` : ""}</span>
+        </button>
         <span className="context-divider" /><Layers size={14} />
         {session.data?.frozen_preset ? <>
           <button className="frozen-preset-button" aria-label="查看冻结预设" onClick={() => setPresetOpen(true)} title="查看本对话固定的预设内容">
@@ -536,7 +666,7 @@ export default function Chat() {
     {patchMessage.error && <p className="error-banner">{patchMessage.error.message}</p>}
     {session.data?.preset_freeze_error && <div className="error-banner mx-4" role="alert"><p>{session.data.preset_freeze_error}</p><div className="mt-2 flex flex-wrap gap-3"><Link className="text-button" to="/settings">补全全局宏</Link><button className="text-button" disabled={busy || freeze.isPending} onClick={() => freeze.mutate()}>{freeze.isPending ? "正在冻结…" : "重试冻结"}</button></div>{freeze.error && <p className="mt-2">{freeze.error.message}</p>}</div>}
     {!session.data?.provider_id && <p className="warning-banner mx-4">供应商连接已移除，历史仍保留。选择新供应商后可以继续对话。</p>}
-    {(setting.error || stop.error || updateCharacters.error || switchGreeting.error || exportError) && <div className="error-banner mx-4" role="alert">{setting.error?.message || stop.error?.message || updateCharacters.error?.message || switchGreeting.error?.message || exportError}</div>}
+    {(setting.error || stop.error || updateCharacters.error || updateMaterials.error || switchGreeting.error || impersonate.error || exportError) && <div className="error-banner mx-4" role="alert">{setting.error?.message || stop.error?.message || updateCharacters.error?.message || updateMaterials.error?.message || switchGreeting.error?.message || impersonate.error?.message || exportError}</div>}
     {(session.data?.frozen_preset?.warnings?.length ?? 0) > 0 && <details className="warning-banner mx-4"><summary>冻结预设提示（{session.data?.frozen_preset?.warnings?.length} 条）· 点击查看</summary><p className="mt-2">{session.data?.frozen_preset?.warnings?.join("；")}</p></details>}
     {turn.warnings.length > 0 && <details className="warning-banner mx-4"><summary>{turn.warnings.length} 条提示 · 点击查看</summary><p className="mt-2">{turn.warnings.join("；")}</p></details>}
     <div className="chat-workspace"><div className="chat-main">
@@ -548,20 +678,23 @@ export default function Chat() {
         {messages.error && <div className="error-banner">消息加载失败。<button className="text-button" onClick={() => void messages.refetch()}>重新加载</button></div>}
         {!messages.isLoading && !messages.error && items.length === 0 && !busy && <div className="chat-empty"><h2>有什么可以帮你？</h2><p>发送消息，与 {session.data?.model.split("/").pop()} 开始对话。</p>{(session.data?.greeting_options?.length ?? 0) > 0 && <button type="button" className="btn subtle" disabled={switchGreeting.isPending} onClick={() => { const first = session.data?.greeting_options?.[0]; if (first) switchGreeting.mutate({ card_id: first.card_id, greeting_index: first.index }); }}>载入角色开场白（{session.data?.greeting_options?.length} 条可选）</button>}</div>}
         {indexed.visible.map((message, visibleIndex) => {
-          const actionBusy = busy || savingContext || patchMessage.isPending || setting.isPending || copySession.isPending || deletion.isPending || switchGreeting.isPending;
+          const actionBusy = busy || savingContext || patchMessage.isPending || setting.isPending || copySession.isPending || deletion.isPending || switchGreeting.isPending || impersonate.isPending;
           const messageDepth = indexed.visible.length - 1 - visibleIndex;
           if (message.role === "assistant") {
             const replyKey = message.reply_to_id || message.id;
             const variants = indexed.replies.get(replyKey)!;
             return <MessageVersions key={`replies-${replyKey}`} variants={variants} busy={actionBusy}
-              onChoice={chooseReply} choicesDisabled={!canSend} onSelect={selectReply} onRegenerate={regenerateReply} onDelete={requestDelete} onEdit={startEdit}
+              onChoice={chooseReply} choicesDisabled={!canSend} onSelect={selectReply} onRegenerate={regenerateReply} onContinue={continueReply} onToggleExclude={toggleExclude} onDelete={requestDelete} onEdit={startEdit}
               onBranch={branchReply} guidanceSnippets={guidanceSnippets} onSaveSnippet={requestSaveSnippet} postprocess={session.data?.postprocess as PostprocessConfig} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} messageDepth={messageDepth} userName={sessionUserName} charName={primaryCharName} eagerBody={indexed.eager.has(message.id)} regeneration={regeneration?.userMessageId === replyKey ? regeneration : undefined}
               greetingOptions={session.data?.greeting_options} canSwitchGreeting={canSwitchGreeting}
-              onSwitchGreeting={handleSwitchGreeting} />;
+              onSwitchGreeting={handleSwitchGreeting}
+              sessionVariables={sessionVariables}
+              onUpdateVariables={handleUpdateVariables}
+              chatMessagesSummary={chatMessagesSummary} />;
           }
           return <Fragment key={message.id}><article data-user-message-id={message.role === "user" ? message.id : undefined}
             className={`message message-user ${message.excluded ? "message-excluded" : ""} ${navigation.highlightedId === message.id ? "message-located" : ""}`}>
-            <div className="message-label">{message.role === "user" ? "你" : message.role === "assistant" ? "PrismTale" : "工具"}{typeof message.meta.direction === "string" && message.meta.direction.trim() && <span className="badge">含本轮指导</span>}{Boolean(message.meta.cancelled) && <span className="badge">已停止</span>}{Boolean(message.context_revision) && <span className="badge">已编辑</span>}{message.excluded && <span className="badge">旧记录 · 未纳入上下文</span>}</div>
+            <div className="message-label">{message.role === "user" ? "你" : message.role === "assistant" ? "PrismTale" : "工具"}{typeof message.meta.direction === "string" && message.meta.direction.trim() && <span className="badge">含本轮指导</span>}{Boolean(message.meta.cancelled) && <span className="badge">已停止</span>}{Boolean(message.context_revision) && <span className="badge">已编辑</span>}{message.excluded && <span className="badge">已隐藏 · 未纳入上下文</span>}</div>
             <div className="message-body"><p className="whitespace-pre-wrap break-words">{message.content}</p></div>
             {typeof message.meta.direction === "string" && message.meta.direction.trim() && <details className="message-guidance-note message-user-guidance" aria-label="本轮指导说明">
               <summary><span className="badge">本轮指导</span><span className="message-guidance-preview">{message.meta.direction.trim()}</span><small>仅本轮生效</small></summary>
@@ -570,6 +703,8 @@ export default function Chat() {
             <MessageStats text={message.content} />
             <div className="message-actions"><CopyButton text={message.content} /><button type="button" className="copy-button" disabled={actionBusy || !message.content}
               onClick={() => startEdit(message)}><Pencil size={14} />编辑</button><button type="button" className="copy-button" disabled={actionBusy}
+              title={message.excluded ? "恢复该轮对话参与后续上下文" : "隐藏该轮对话，后续发送不纳入上下文（不删除记录）"}
+              onClick={() => toggleExclude(message)}>{message.excluded ? <Eye size={14} /> : <EyeOff size={14} />}{message.excluded ? "恢复上下文" : "隐藏上下文"}</button><button type="button" className="copy-button" disabled={actionBusy}
               onClick={() => requestDelete(message)}><Trash2 size={14} />{message.role === "user" ? "删除这轮对话" : "删除消息"}</button></div>
           </article>{message.role === "user" && <>
             <TurnActivity sessionId={sessionId} userMessageId={message.id} recentRuns={recentRuns} onDocument={showDocument}
@@ -659,6 +794,16 @@ export default function Chat() {
             <button type="button" className={`copy-button ${direction.trim() ? "composer-direction-active" : ""}`} aria-expanded={directionOpen} onClick={() => setDirectionOpen((open) => !open)}>
               <SlidersHorizontal size={13} />
               <span>{direction.trim() ? "已设本轮指导" : "本轮指导"}</span>
+            </button>
+            <button
+              type="button"
+              className="copy-button"
+              disabled={!canSend || impersonate.isPending}
+              title="按当前用户人设代写下一句发言草稿（不直接发送，可参考本轮指导方向）"
+              onClick={() => { impersonate.reset(); impersonate.mutate(direction.trim()); }}
+            >
+              {impersonate.isPending ? <LoaderCircle size={13} className="animate-spin" /> : <Wand2 size={13} />}
+              <span>{impersonate.isPending ? "代写中…" : "帮我写"}</span>
             </button>
             {sessionCharacters.length === 0 && (
               <button
@@ -1234,5 +1379,184 @@ export default function Chat() {
         </div>
       </form>
     </Dialog>}
+    {materialsOpen && (() => {
+      const participantIdSet = new Set(sessionCharacters.map((c) => c.id));
+      const userOptions = [
+        { value: "", label: "不绑定用户身份卡（使用默认用户）" },
+        ...(characterLibrary.data?.items ?? [])
+          .filter((c) => !participantIdSet.has(c.id))
+          .map((c) => ({ value: c.id, label: c.name })),
+      ];
+      const worldOptions = [
+        { value: "", label: "不绑定世界观资料" },
+        ...(worldLibrary.data?.items ?? []).map((c) => ({ value: c.id, label: c.name })),
+      ];
+      const styleOptions = [
+        { value: "", label: "不绑定文风指导" },
+        ...(styleLibrary.data?.items ?? []).map((c) => ({ value: c.id, label: c.name })),
+      ];
+      return (
+        <Dialog title="会话人设与资料（热切换）" onClose={() => { if (!updateMaterials.isPending) setMaterialsOpen(false); }}>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (busy || updateMaterials.isPending) return;
+              updateMaterials.mutate({
+                user_card_id: materialsDraft.user_card_id || null,
+                world_card_id: materialsDraft.world_card_id || null,
+                style_card_id: materialsDraft.style_card_id || null,
+              });
+            }}
+          >
+            <p className="text-xs leading-6 text-ui-dim">
+              中途随时切换本对话的「用户人设（QuickPersona）」、「世界观背景」与「文风指导」，立刻生效于后续轮次与代写草稿，不影响已有历史记录。
+            </p>
+            <label className="field">
+              用户身份卡（User Persona）
+              <Select
+                label="用户身份卡"
+                value={materialsDraft.user_card_id}
+                disabled={updateMaterials.isPending}
+                searchable
+                options={userOptions}
+                onChange={(val) => setMaterialsDraft((d) => ({ ...d, user_card_id: val }))}
+              />
+            </label>
+            <label className="field">
+              世界观背景资料
+              <Select
+                label="世界观背景"
+                value={materialsDraft.world_card_id}
+                disabled={updateMaterials.isPending}
+                searchable
+                options={worldOptions}
+                onChange={(val) => setMaterialsDraft((d) => ({ ...d, world_card_id: val }))}
+              />
+            </label>
+            <label className="field">
+              文风指导资料
+              <Select
+                label="文风指导"
+                value={materialsDraft.style_card_id}
+                disabled={updateMaterials.isPending}
+                searchable
+                options={styleOptions}
+                onChange={(val) => setMaterialsDraft((d) => ({ ...d, style_card_id: val }))}
+              />
+            </label>
+            {updateMaterials.error && <p className="error-banner">{updateMaterials.error.message}</p>}
+            <div className="dialog-actions">
+              <button type="button" className="btn" disabled={updateMaterials.isPending} onClick={() => setMaterialsOpen(false)}>取消</button>
+              <button className="btn primary" disabled={busy || updateMaterials.isPending}>{updateMaterials.isPending ? "切换中…" : "应用热切换"}</button>
+            </div>
+          </form>
+        </Dialog>
+      );
+    })()}
+    {variablesOpen && (() => {
+      const snapshots = sessionVariablesQuery.data?.snapshots ?? [];
+      const submitVariables = () => {
+        try {
+          const parsed = JSON.parse(variablesDraft);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            setVariablesJsonError("会话变量根对象必须是 JSON Object（例如 {\"stat_data\": {\"hp\": 100}}）。");
+            return;
+          }
+          setVariablesJsonError("");
+          saveVariables.mutate({ variables: parsed as Record<string, unknown>, merge: false }, {
+            onSuccess: (updated) => {
+              setVariablesDraft(JSON.stringify(updated.variables ?? {}, null, 2));
+            },
+          });
+        } catch (err) {
+          setVariablesJsonError(`JSON 格式错误：${err instanceof Error ? err.message : String(err)}`);
+        }
+      };
+      return (
+        <Dialog title="会话变量（MVU / TavernHelper）" wide onClose={() => { if (!saveVariables.isPending && !restoreVariables.isPending) setVariablesOpen(false); }}>
+          <div className="space-y-4">
+            <p className="text-xs leading-6 text-ui-dim">
+              管理本会话持久化的变量状态。支持 <code>{"{{getvar::path}}"}</code> / <code>{"{{setvar::path::val}}"}</code>、安全条件模板 <code>{"<% if (...) { %>"}</code>、AI 回复中的 <code>&lt;UpdateVariable&gt;</code> 自动更新，以及沙盒卡片的 <code>window.TavernHelper</code> 读写接口。
+            </p>
+            <label className="field">
+              当前变量 JSON
+              <textarea
+                rows={10}
+                className="font-mono text-xs leading-6"
+                value={variablesDraft}
+                disabled={saveVariables.isPending || restoreVariables.isPending}
+                onChange={(e) => {
+                  setVariablesDraft(e.target.value);
+                  setVariablesJsonError("");
+                }}
+              />
+            </label>
+            {variablesJsonError && <p className="error-banner">{variablesJsonError}</p>}
+            {(saveVariables.error || restoreVariables.error) && (
+              <p className="error-banner">{saveVariables.error?.message || restoreVariables.error?.message}</p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy || saveVariables.isPending || restoreVariables.isPending}
+                onClick={submitVariables}
+              >
+                {saveVariables.isPending ? "保存中…" : "保存变量"}
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={busy || saveVariables.isPending || restoreVariables.isPending || variableCount === 0}
+                onClick={() => {
+                  saveVariables.mutate({ variables: {}, merge: false }, {
+                    onSuccess: () => {
+                      setVariablesDraft("{}");
+                      setVariablesJsonError("");
+                    },
+                  });
+                }}
+              >
+                清空变量
+              </button>
+              {saveVariables.isSuccess && <span className="text-xs text-green-400">已保存</span>}
+            </div>
+            <section className="border-t border-ui-line pt-3 space-y-2">
+              <div className="flex items-center justify-between text-xs text-ui-dim">
+                <strong className="text-ui-ink">按楼层变量快照（SL 回滚）</strong>
+                <span>共 {snapshots.length} 个快照</span>
+              </div>
+              {snapshots.length > 0 ? (
+                <ul className="max-h-56 overflow-y-auto space-y-1.5">
+                  {snapshots.map((snap) => (
+                    <li key={snap.message_id} className="flex flex-wrap items-center gap-2 rounded-lg border border-ui-line bg-ui-bg/60 px-3 py-2 text-xs">
+                      <span className="font-mono text-ui-dim">#{snap.seq}</span>
+                      <span className="badge">{snap.role === "assistant" ? "助手回复" : snap.role}</span>
+                      <span className="flex-1 min-w-0 truncate font-mono text-ui-dim">
+                        {JSON.stringify(snap.variables ?? {}).slice(0, 120)}
+                      </span>
+                      <button
+                        type="button"
+                        className="copy-button shrink-0"
+                        disabled={busy || restoreVariables.isPending}
+                        onClick={() => restoreVariables.mutate(snap.message_id)}
+                      >
+                        <RotateCcw size={12} />回滚到此楼层
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-ui-dim">尚无楼层快照；当对话产生变量或回复包含 &lt;UpdateVariable&gt; 时会自动存档，并在切换回复版本或开启分支时自动同步回滚。</p>
+              )}
+            </section>
+          </div>
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={() => setVariablesOpen(false)}>关闭</button>
+          </div>
+        </Dialog>
+      );
+    })()}
   </section>;
 }

@@ -59,6 +59,67 @@ const LORE_POS_LABEL: Record<number, string> = {
   7: "Outlet 出口",
 };
 
+type VariablesTrace = {
+  initial?: Record<string, unknown>;
+  prompt_mutations?: Array<{ scope?: string; op?: string; name?: string; value?: unknown }>;
+  reply_updates?: Array<{ op?: string; path?: string; value?: unknown }>;
+  final?: Record<string, unknown>;
+};
+
+function VariablesAuditPanel({ trace }: { trace: VariablesTrace }) {
+  const promptMuts = Array.isArray(trace.prompt_mutations) ? trace.prompt_mutations : [];
+  const replyOps = Array.isArray(trace.reply_updates) ? trace.reply_updates : [];
+  const finalVars = trace.final && typeof trace.final === "object" ? trace.final : {};
+  const finalKeys = Object.keys(finalVars);
+  if (promptMuts.length === 0 && replyOps.length === 0 && finalKeys.length === 0) {
+    return null;
+  }
+  return (
+    <details className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2" open={promptMuts.length > 0 || replyOps.length > 0}>
+      <summary className="flex flex-wrap items-center gap-2 cursor-pointer select-none">
+        <span className="font-semibold text-ui-ink">会话变量审计</span>
+        <span className="badge">当前变量 {finalKeys.length} 项</span>
+        {promptMuts.length > 0 && <span className="badge">宏写入 {promptMuts.length} 次</span>}
+        {replyOps.length > 0 && <span className="badge text-green-400">回复变更 {replyOps.length} 条</span>}
+      </summary>
+      <div className="mt-2 border-t border-ui-line pt-2 space-y-2 text-[11px]">
+        {promptMuts.length > 0 && (
+          <div>
+            <p className="text-ui-dim mb-1">提示词宏变更（setvar / addvar / incvar / decvar）：</p>
+            <ul className="space-y-1 font-mono">
+              {promptMuts.map((m, idx) => (
+                <li key={idx} className="rounded border border-ui-line/60 bg-ui-panel px-2 py-1">
+                  [{m.scope || "chat"}] {m.op} {m.name} = {JSON.stringify(m.value)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {replyOps.length > 0 && (
+          <div>
+            <p className="text-ui-dim mb-1">回复 &lt;UpdateVariable&gt; 变更：</p>
+            <ul className="space-y-1 font-mono">
+              {replyOps.map((op, idx) => (
+                <li key={idx} className="rounded border border-ui-line/60 bg-ui-panel px-2 py-1">
+                  {op.op} {op.path}{op.value !== undefined ? ` → ${JSON.stringify(op.value)}` : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {finalKeys.length > 0 && (
+          <details>
+            <summary className="cursor-pointer text-ui-dim">查看本轮最终变量快照（JSON）</summary>
+            <pre className="mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded border border-ui-line bg-ui-panel p-2 font-mono text-[11px]">
+              {JSON.stringify(finalVars, null, 2)}
+            </pre>
+          </details>
+        )}
+      </div>
+    </details>
+  );
+}
+
 function LorebookAuditPanel({ trace }: { trace: LoreTrace }) {
   const activated = Array.isArray(trace.activated) ? trace.activated : [];
   const dropped = Array.isArray(trace.dropped_by_budget) ? trace.dropped_by_budget : [];
@@ -206,6 +267,9 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                         const loreTrace = assembleReport.lorebook && typeof assembleReport.lorebook === "object"
                           ? (assembleReport.lorebook as LoreTrace)
                           : null;
+                        const varsTrace = assembleReport.variables && typeof assembleReport.variables === "object"
+                          ? (assembleReport.variables as VariablesTrace)
+                          : null;
                         const rawJson = JSON.stringify(req, null, 2);
                         return (
                           <>
@@ -241,6 +305,7 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                             </div>
 
                             {loreTrace && <LorebookAuditPanel trace={loreTrace} />}
+                            {varsTrace && <VariablesAuditPanel trace={varsTrace} />}
 
                             {viewMode === "json" ? (
                               <pre className="max-h-[54vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ui-line bg-ui-bg p-3 font-mono text-[11px] leading-6">

@@ -1,15 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
 import { SoundSettingsCard } from "../components/SoundSettingsCard";
-import { api } from "../lib/api";
+import { api, backupApi } from "../lib/api";
 import { usePersistentDraft } from "../lib/usePersistentDraft";
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${Math.max(0, Math.round(bytes || 0))} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export default function Settings() {
   const queryClient = useQueryClient();
   const macros = useQuery({ queryKey: ["settings", "macros"], queryFn: api.getGlobalMacros });
   const prefs = useQuery({ queryKey: ["settings", "preferences"], queryFn: api.getPreferences });
+  const backupInfo = useQuery({ queryKey: ["backup", "info"], queryFn: backupApi.info });
+  const [downloadingBackup, setDownloadingBackup] = useState(false);
+  const [backupError, setBackupError] = useState("");
 
   const macroDraft = usePersistentDraft<{ key: string; value: string }[]>(
     "app-settings-macros-draft",
@@ -279,7 +289,7 @@ export default function Settings() {
         </p>
       </div>
 
-      <div className="settings-card">
+      <div className="settings-card border-b border-ui-line">
         <div className="flex items-center justify-between text-xs text-ui-dim">
           <span className="font-semibold uppercase tracking-wide">请求日志与存储</span>
           <span className="font-mono">默认 20 轮</span>
@@ -318,6 +328,72 @@ export default function Settings() {
         {!retentionValid && <p className="error-banner">请输入 0 到 5000 之间的整数。</p>}
         {savePrefs.error && <p className="error-banner">{savePrefs.error.message}</p>}
         {prefsNotice && <p className="mt-3 text-xs text-green-400" role="status">{prefsNotice}</p>}
+      </div>
+
+      <div className="settings-card">
+        <div className="flex items-center justify-between text-xs text-ui-dim">
+          <span className="font-semibold uppercase tracking-wide">数据备份与运行状态</span>
+          <span className="font-mono">
+            {backupInfo.data ? `Schema v${backupInfo.data.schema_version} · ${formatBytes(backupInfo.data.db_size_bytes)}` : "SQLite WAL"}
+          </span>
+        </div>
+        <p className="mt-3 mb-4 text-xs leading-6 text-ui-dim">
+          使用 SQLite 在线事务快照（<code>.backup()</code>）打包完整数据库与所有角色头像图片为单个 <code>.zip</code> 归档，无需停服即可安全备份迁移。若需公网或 Docker 部署，建议通过环境变量 <code>APP_AUTH_PASSWORD</code> 开启访问密码保护。
+        </p>
+        {backupInfo.data && (
+          <div className="mb-4 flex flex-wrap gap-2 text-xs">
+            <span className="badge">会话 {backupInfo.data.counts?.sessions ?? 0}</span>
+            <span className="badge">消息 {backupInfo.data.counts?.messages ?? 0}</span>
+            <span className="badge">预设 {backupInfo.data.counts?.presets ?? 0}</span>
+            <span className="badge">资料卡 {backupInfo.data.counts?.characters ?? 0}</span>
+            <span className="badge">世界书 {backupInfo.data.counts?.lorebooks ?? 0}</span>
+            <span className="badge">正则 {backupInfo.data.counts?.regex_rules ?? 0}</span>
+            <span className="badge">头像文件 {backupInfo.data.avatar_files_count ?? 0}</span>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="btn primary"
+            disabled={downloadingBackup}
+            onClick={async () => {
+              setBackupError("");
+              setDownloadingBackup(true);
+              try {
+                const resp = await fetch("/api/backup/export");
+                if (!resp.ok) throw new Error(`导出失败 (HTTP ${resp.status})`);
+                const blob = await resp.blob();
+                const cd = resp.headers.get("content-disposition") || "";
+                const m = cd.match(/filename="([^"]+)"/i);
+                const filename = m?.[1] || `prismtale-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = filename;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              } catch (err) {
+                setBackupError(err instanceof Error ? err.message : String(err));
+              } finally {
+                setDownloadingBackup(false);
+              }
+            }}
+          >
+            <Download size={14} />
+            <span>{downloadingBackup ? "正在打包快照…" : "一键下载完整备份 (.zip)"}</span>
+          </button>
+          <button
+            type="button"
+            className="btn subtle"
+            disabled={backupInfo.isFetching}
+            onClick={() => void backupInfo.refetch()}
+          >
+            刷新统计
+          </button>
+        </div>
+        {(backupError || backupInfo.error) && (
+          <p className="error-banner">{backupError || backupInfo.error?.message}</p>
+        )}
       </div>
 
       {confirmDiscard && (

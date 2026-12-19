@@ -55,6 +55,10 @@ async def delete_message(conn, session_id: str, message_id: str) -> dict:
     await conn.execute("DELETE FROM chat_runs WHERE id IN (SELECT value FROM json_each(?))", (run_ids,))
     await detach_legacy_document(conn, session_id)
     await conn.execute("UPDATE messages SET reply_to_id=NULL WHERE id IN (SELECT value FROM json_each(?))", (encoded,))
+    await conn.execute(
+        "DELETE FROM session_variables WHERE session_id=? AND scope='message' AND message_id IN (SELECT value FROM json_each(?))",
+        (session_id, encoded),
+    )
     await conn.execute("DELETE FROM messages WHERE id IN (SELECT value FROM json_each(?))", (encoded,))
 
     selected_id = None
@@ -96,6 +100,7 @@ async def clear_session_messages(conn, session_id: str) -> dict:
     await conn.execute("DELETE FROM chat_runs WHERE session_id=?", (session_id,))
     await conn.execute("DELETE FROM session_documents WHERE session_id=?", (session_id,))
     await conn.execute("DELETE FROM session_lore_state WHERE session_id=?", (session_id,))
+    await conn.execute("DELETE FROM session_variables WHERE session_id=?", (session_id,))
     await conn.execute(
         "DELETE FROM document_message_revisions WHERE message_id IN (SELECT id FROM messages WHERE session_id=?)",
         (session_id,),

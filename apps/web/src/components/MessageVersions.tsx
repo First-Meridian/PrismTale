@@ -1,11 +1,11 @@
-import { ChevronLeft, ChevronRight, GitBranch, Pencil, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, EyeOff, FastForward, GitBranch, Pencil, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { memo, useState } from "react";
 import type { GreetingOption, Message } from "../lib/api";
 import { appendGuidanceSnippet, type GuidanceSnippetItem } from "../lib/guidanceSnippets";
 import type { DisplayRegexRule, PostprocessConfig, RenderPreferences } from "../lib/messageContent";
 import type { RegenerationView } from "../lib/regeneration";
 import { GuidanceSnippetBar } from "./GuidanceSnippetBar";
-import { CopyButton, Markdown, ReasoningBlock } from "./Markdown";
+import { CopyButton, Markdown, ReasoningBlock, type ChatMessageSummaryItem } from "./Markdown";
 import { MessageStats } from "./MessageStats";
 import { ReplyNormalizationNote } from "./ReplyNormalizationNote";
 import { StreamingReply } from "./StreamingReply";
@@ -37,15 +37,21 @@ function readGuidance(meta: Record<string, unknown> | undefined, variants: Messa
   if (info.kind === "rewrite") {
     return { badge: "按修改建议重写", summary: "修改重写要求（未参考原稿）", text };
   }
+  if (info.kind === "continue") {
+    return { badge: "续写版本", summary: "续写说明", text };
+  }
   return null;
 }
 
 export type GuidanceSnippetOption = GuidanceSnippetItem;
 
-export const MessageVersions = memo(function MessageVersions({ variants, busy, onSelect, onRegenerate, onDelete, onEdit, onChoice, choicesDisabled, onBranch, regeneration, guidanceSnippets, onSaveSnippet, postprocess, displayRegexRules, renderPrefs, messageDepth = 0, userName, charName, eagerBody = true, greetingOptions, canSwitchGreeting = false, onSwitchGreeting }: {
+export const MessageVersions = memo(function MessageVersions({ variants, busy, onSelect, onRegenerate, onContinue, onToggleExclude, onDelete, onEdit, onChoice, choicesDisabled, onBranch, regeneration, guidanceSnippets, onSaveSnippet, postprocess, displayRegexRules, renderPrefs, messageDepth = 0, userName, charName, eagerBody = true, greetingOptions, canSwitchGreeting = false, onSwitchGreeting, sessionVariables, onUpdateVariables, chatMessagesSummary }: {
   variants: Message[]; busy: boolean;
   onSelect: (id: string) => void;
-  onRegenerate: (id: string, options?: { instruction: string; includeDraft: boolean }) => void; onDelete: (message: Message) => void;
+  onRegenerate: (id: string, options?: { instruction: string; includeDraft: boolean }) => void;
+  onContinue?: (id: string) => void;
+  onToggleExclude?: (message: Message) => void;
+  onDelete: (message: Message) => void;
   onEdit?: (message: Message) => void;
   onChoice: (text: string, description: string) => void; choicesDisabled: boolean;
   onBranch: (id: string) => void;
@@ -62,6 +68,9 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
   greetingOptions?: GreetingOption[];
   canSwitchGreeting?: boolean;
   onSwitchGreeting?: (cardId: string | null, index: number | null) => void;
+  sessionVariables?: Record<string, unknown>;
+  onUpdateVariables?: (variables: Record<string, unknown>, merge: boolean) => Promise<Record<string, unknown>> | void;
+  chatMessagesSummary?: readonly ChatMessageSummaryItem[];
 }) {
   const selected = variants.find((message) => message.selected) ?? variants[0];
   const saved = regeneration && variants.find((message) => message.id === regeneration.committedReplyId);
@@ -113,7 +122,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
       )}
       {status !== "done" && <span className="badge">{status === "cancelled" ? "已停止" : status === "interrupted" ? "已中断" : "失败"}</span>}
       {guidance && <span className="badge">{guidance.badge}</span>}
-      {message.excluded && <span className="badge">旧记录 · 未纳入上下文</span>}
+      {message.excluded && <span className="badge">已隐藏 · 未纳入上下文</span>}
       {Boolean(message.context_revision) && <span className="badge">已编辑</span>}
     </div>
     <div className="message-body">
@@ -138,6 +147,9 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
           charName={charName}
           onChoice={onChoice}
           choicesDisabled={busy || choicesDisabled}
+          sessionVariables={sessionVariables}
+          onUpdateVariables={onUpdateVariables}
+          chatMessagesSummary={chatMessagesSummary}
         />
       </DeferredMessageBody>
     </div>
@@ -191,6 +203,11 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
       {onEdit && <button type="button" className="copy-button" disabled={busy || !message.content} onClick={() => {
         if (!busy && message.content) onEdit(message);
       }}><Pencil size={14} />编辑</button>}
+      {onContinue && message.content.trim() && <button type="button" className="copy-button" disabled={busy} title="从此回复末尾无缝续写并生成新版本" onClick={() => {
+        if (busy) return;
+        setView({ ...view, defaultId: "", shownId: "", revisingId: "" });
+        onContinue(message.id);
+      }}><FastForward size={14} />续写</button>}
       {!isGreeting && <button className="copy-button" disabled={busy} onClick={() => {
         if (busy) return;
         setView({ ...view, defaultId: "", shownId: "", revisingId: "" });
@@ -202,6 +219,9 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
           ? { ...view, defaultId, shownId, revisingId: "" }
           : { defaultId, shownId, revisingId: message.id, instruction: "", includeDraft: hasDraft });
       }}><SlidersHorizontal size={14} />修改重写</button>}
+      {!isGreeting && onToggleExclude && <button type="button" className="copy-button" disabled={busy} title={message.excluded ? "恢复该楼层参与后续上下文" : "隐藏该楼层，后续发送不纳入上下文（不删除记录）"} onClick={() => {
+        if (!busy) onToggleExclude(message);
+      }}>{message.excluded ? <Eye size={14} /> : <EyeOff size={14} />}{message.excluded ? "恢复上下文" : "隐藏上下文"}</button>}
       {!isGreeting && <button type="button" className="copy-button" disabled={busy || status !== "done" || !message.content.trim() || !message.reply_to_id}
         title="复制此前对话，并从当前显示的回复版本继续" onClick={() => {
           if (!busy && status === "done" && message.content.trim() && message.reply_to_id) onBranch(message.id);

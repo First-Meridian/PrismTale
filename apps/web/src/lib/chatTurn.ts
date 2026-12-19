@@ -7,6 +7,7 @@ type TurnInput = {
   text?: string;
   direction?: string;
   messageId?: string;
+  continueMessageId?: string;
   instruction?: string;
   includeDraft?: boolean;
   baselineSeq?: number;
@@ -32,7 +33,7 @@ export function forgetPendingTurn(sessionId: string) {
 export async function runChatTurn(
   queryClient: QueryClient,
   sessionId: string,
-  { text, direction, messageId, instruction, includeDraft = true, baselineSeq = 0, retryOf, resumeId, resendPending }: TurnInput,
+  { text, direction, messageId, continueMessageId, instruction, includeDraft = true, baselineSeq = 0, retryOf, resumeId, resendPending }: TurnInput,
 ) {
   const stream = useStreamStore.getState();
   if (stream.turns[sessionId]?.running) return;
@@ -42,21 +43,27 @@ export async function runChatTurn(
   const requestId = resumeId ?? pending?.id ?? randomUuid();
   const cleanDirection = direction?.trim();
   const cleanInstruction = instruction?.trim();
-  const body = pending?.body ?? (messageId
+  const body = pending?.body ?? (continueMessageId
     ? {
-        message_id: messageId,
+        message_id: continueMessageId,
         request_id: requestId,
-        ...(cleanInstruction ? { instruction: cleanInstruction, include_draft: includeDraft } : {}),
+        ...(cleanInstruction ? { instruction: cleanInstruction } : {}),
       }
-    : {
-        text: text ?? "",
-        retry_of: retryOf,
-        request_id: requestId,
-        ...(cleanDirection ? { direction: cleanDirection } : {}),
-      });
-  const kind = pending?.kind ?? (messageId ? "regenerate" : "chat");
+    : messageId
+      ? {
+          message_id: messageId,
+          request_id: requestId,
+          ...(cleanInstruction ? { instruction: cleanInstruction, include_draft: includeDraft } : {}),
+        }
+      : {
+          text: text ?? "",
+          retry_of: retryOf,
+          request_id: requestId,
+          ...(cleanDirection ? { direction: cleanDirection } : {}),
+        });
+  const kind = pending?.kind ?? (continueMessageId ? "continue" : messageId ? "regenerate" : "chat");
   const knownRun = queryClient.getQueryData<{ items: Run[] }>(["runs", sessionId])?.items.find((run) => run.id === (resumeId ?? retryOf));
-  const originalId = messageId ?? (pending?.kind === "regenerate" ? (pending.body as { message_id?: string }).message_id : undefined);
+  const originalId = continueMessageId ?? messageId ?? ((pending?.kind === "regenerate" || pending?.kind === "continue") ? (pending.body as { message_id?: string }).message_id : undefined);
   const cachedItems = queryClient.getQueryData<{ items: Message[] }>(["messages", sessionId])?.items;
   const targetMsg = originalId ? cachedItems?.find((message) => message.id === originalId) : undefined;
   const inferredUserId = targetMsg
@@ -66,7 +73,11 @@ export async function runChatTurn(
     : undefined;
   const userMessageId = inferredUserId ?? knownRun?.user_message_id
     ?? (retryOf === previous?.requestId ? previous?.userMessageId : undefined);
-  const resolvedKind = knownRun?.kind === "regenerate" || (retryOf === previous?.requestId && previous?.kind === "regenerate") ? "regenerate" : kind;
+  const resolvedKind = (knownRun?.kind === "regenerate" || knownRun?.kind === "continue")
+    ? knownRun.kind
+    : (retryOf === previous?.requestId && (previous?.kind === "regenerate" || previous?.kind === "continue"))
+      ? previous.kind
+      : kind;
   stream.start(sessionId, text, originalId, {
     baselineSeq,
     requestId,
@@ -92,6 +103,7 @@ export async function runChatTurn(
           void queryClient.invalidateQueries({ queryKey: ["messages", sessionId] });
           void queryClient.invalidateQueries({ queryKey: ["document", sessionId] });
           void queryClient.invalidateQueries({ queryKey: ["runs", sessionId] });
+          void queryClient.invalidateQueries({ queryKey: ["session-variables", sessionId] });
         },
         onReplyPreview: (payload) => {
           const current = useStreamStore.getState().turns[sessionId];
@@ -124,7 +136,7 @@ export async function runChatTurn(
           const stopping = useStreamStore.getState().turns[sessionId]?.phase === "stopping";
           const current = useStreamStore.getState().turns[sessionId];
           stream.patch(sessionId, { warnings: payload.warnings ?? [],
-            kind: current.kind === "regenerate" ? "regenerate" : payload.kind ?? current.kind,
+            kind: (current.kind === "regenerate" || current.kind === "continue") ? current.kind : payload.kind ?? current.kind,
             userMessageId: payload.user_message_id ?? current.userMessageId,
             phase: stopping ? "stopping" : "requesting_model" });
           if (stopping) void api.stop(sessionId);
@@ -192,5 +204,6 @@ export async function runChatTurn(
     void queryClient.invalidateQueries({ queryKey: ["run-trace", sessionId, requestId] });
     void queryClient.invalidateQueries({ queryKey: ["user-runs", sessionId] });
     void queryClient.invalidateQueries({ queryKey: ["document", sessionId] });
+    void queryClient.invalidateQueries({ queryKey: ["session-variables", sessionId] });
   }
 }

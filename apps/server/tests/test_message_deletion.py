@@ -145,7 +145,9 @@ def test_scope_active_run_and_removed_exclusion_api_are_enforced():
                 row = await store.insert_message(conn, session_id=sid, role="user", content="Keep")
             assert (await http.delete(f"/api/sessions/{other}/messages/{row['id']}")).status_code == 404
             assert (await http.delete(f"/api/sessions/missing/messages/{row['id']}")).status_code == 404
-            assert (await http.patch(f"/api/sessions/{sid}/messages/{row['id']}", json={"excluded": True})).status_code == 422
+            assert (await http.patch(f"/api/sessions/{sid}/messages/{row['id']}", json={"excluded": True})).status_code == 200
+            assert (await http.patch(f"/api/sessions/{sid}/messages/{row['id']}", json={"excluded": False})).status_code == 200
+            assert (await http.patch(f"/api/sessions/{sid}/messages/{row['id']}", json={"unknown_field": True})).status_code == 422
             async with dbsession.connected() as conn:
                 await conn.execute("INSERT INTO chat_runs(id,session_id,kind,body_json,status,created_at,updated_at) VALUES ('busy',?,'chat','{}','running',0,0)", (sid,))
                 await conn.commit()

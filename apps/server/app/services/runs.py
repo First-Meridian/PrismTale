@@ -76,8 +76,8 @@ async def reserve(session_id: str, run_id: str, kind: str, body: dict):
         previous = None
         if body.get("retry_of"):
             previous = await get_run(conn, body["retry_of"])
-            if previous and previous["session_id"] == session_id and previous["kind"] == "regenerate":
-                kind = "regenerate"
+            if previous and previous["session_id"] == session_id and previous["kind"] in ("regenerate", "continue"):
+                kind = previous["kind"]
         existing = await get_run(conn, run_id)
         if existing:
             if (existing["session_id"] != session_id or existing["kind"] != kind
@@ -110,6 +110,11 @@ async def reserve(session_id: str, run_id: str, kind: str, body: dict):
                     (session_id, user_id, previous["id"]))
                 completed = await cursor.fetchone()
                 completed_reply = completed["message_id"] if completed else None
+        elif kind == "continue":
+            target = await store.get_message(conn, body["message_id"], document_content=True)
+            if not target or target["session_id"] != session_id or target["role"] != "assistant" or not (target.get("content") or "").strip():
+                raise HTTPException(400, "该回复无法续写")
+            user_id = target.get("reply_to_id")
         elif kind == "regenerate":
             target = await store.get_message(conn, body["message_id"])
             if not target or target["session_id"] != session_id or target["role"] != "assistant":
@@ -164,7 +169,7 @@ async def reserve(session_id: str, run_id: str, kind: str, body: dict):
             # The acknowledgment commits with the user message, before any model request.
             await emit(conn, run_id, "input_saved", {
                 "request_id": run_id, "user_message_id": user_id,
-                "reused": bool(body.get("retry_of") or kind == "regenerate"),
+                "reused": bool(body.get("retry_of") or kind in ("regenerate", "continue")),
             }, commit=False)
         if completed_reply:
             await emit(conn, run_id, "reply_committed", {"message_id": completed_reply, "reused": True}, committed_reply=True, commit=False)
@@ -253,6 +258,7 @@ async def execute(row: dict):
             else:
                 run_body = json.loads(row.get("body_json") or "{}")
                 regen_source = run_body if row["kind"] == "regenerate" else {}
+                continue_source = run_body if row["kind"] == "continue" else {}
                 if run_body.get("retry_of"):
                     target_run = await get_run(conn, run_body["retry_of"])
                     visited: set[str] = set()
@@ -262,6 +268,9 @@ async def execute(row: dict):
                         if target_run["kind"] == "regenerate":
                             regen_source = t_body
                             break
+                        if target_run["kind"] == "continue":
+                            continue_source = t_body
+                            break
                         if not t_body.get("retry_of"):
                             break
                         target_run = await get_run(conn, t_body["retry_of"])
@@ -269,7 +278,8 @@ async def execute(row: dict):
                     session_id,
                     "",
                     regenerate_message_id=regen_source.get("message_id"),
-                    instruction=str(regen_source.get("instruction") or ""),
+                    continue_message_id=continue_source.get("message_id"),
+                    instruction=str(continue_source.get("instruction") or regen_source.get("instruction") or ""),
                     include_draft=bool(regen_source.get("include_draft", True)),
                     user_message_id=row["user_message_id"],
                 )

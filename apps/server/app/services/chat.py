@@ -16,13 +16,16 @@ from prompt_engine import (
     Pipeline,
     apply_regex_rules,
     apply_regex_to_history,
+    apply_variable_macros,
     assemble,
     evaluate_lorebooks,
+    extract_variable_updates,
     format_guidance,
+    render_conditional_template,
     render_turn_macros,
 )
 
-from ..db import session as dbsession, store
+from ..db import documents, session as dbsession, store
 from ..providers.base import ProviderError
 from ..providers.factory import UnsupportedKind, build_provider, capabilities_for
 from ..security import crypto
@@ -35,11 +38,12 @@ from . import (
     regex_rules,
     session_characters,
     tool_chat,
+    variables as var_service,
 )
 from .context import ContextSettings, budget, turn_history
 from .reply_preview import ReplyPreview
 from .reply_normalization import NORMALIZATION_VERSION, normalize_reply_newlines
-from .settings import load_preferences
+from .settings import load_global_macros, load_preferences
 from .tools import AS_REPLY, tool_schemas
 
 DEFAULT_AS_REPLY_CHUNK = 4096
@@ -155,7 +159,12 @@ class TurnPreparation:
                  warnings: list, user_message_id: Optional[str], preset_info: Optional[dict],
                  guidance_meta: Optional[dict] = None, postprocess: Optional[dict] = None,
                  protocol: str = PROTOCOL_TOOL_CONTEXT, stream: bool = True, prefill_text: str = "",
-                 lore_next_states: Optional[dict[str, LoreEntryState]] = None):
+                 lore_next_states: Optional[dict[str, LoreEntryState]] = None,
+                 chat_vars: Optional[dict[str, Any]] = None,
+                 var_mutations: Optional[list[dict[str, Any]]] = None,
+                 continue_base_text: str = "",
+                 continue_target_id: Optional[str] = None,
+                 continue_is_greeting: bool = False):
         self.session_id, self.turn, self.log_id = session_id, turn, log_id
         self.provider_row, self.api_key, self.model = provider_row, api_key, model
         self.messages, self.context_rows = messages, context_rows
@@ -168,6 +177,11 @@ class TurnPreparation:
         self.stream = bool(stream)
         self.prefill_text = prefill_text
         self.lore_next_states = lore_next_states
+        self.chat_vars = dict(chat_vars or {})
+        self.var_mutations = list(var_mutations or [])
+        self.continue_base_text = continue_base_text
+        self.continue_target_id = continue_target_id
+        self.continue_is_greeting = continue_is_greeting
         self.used_assembly = bool(preset_info)
         self.tool_choice = (
             {"type": "function", "function": {"name": tool_chat.SUBMIT}}
@@ -257,9 +271,27 @@ def _classic_plain_guidance(runtime_guidance: Optional[dict]) -> list[dict]:
     return [{"role": "user", "content": content}] if content.strip() else []
 
 
+def _merge_continuation(base: str, cont: str) -> str:
+    if not base:
+        return cont
+    if not cont:
+        return base
+    if cont.startswith(base):
+        return cont
+    # Deduplicate modest tail/prefix overlap (e.g. model repeated the last few words)
+    max_ov = min(len(base), len(cont), 80)
+    for ov in range(max_ov, 3, -1):
+        if base.endswith(cont[:ov]):
+            return base + cont[ov:]
+    if base[-1].isascii() and base[-1].isalnum() and cont[0].isascii() and cont[0].isalnum():
+        return base + " " + cont
+    return base + cont
+
+
 async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                        regenerate_message_id: Optional[str] = None, instruction: str = "",
                        include_draft: bool = True, user_message_id: Optional[str] = None,
+                       continue_message_id: Optional[str] = None,
                        preview: bool = False) -> TurnPreparation:
     clean_direction = (direction or "").strip()
     clean_instruction = (instruction or "").strip()
@@ -267,6 +299,9 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
     based_on_version: Optional[int] = None
     runtime_guidance: Optional[dict] = None
     guidance_meta: Optional[dict] = None
+    continue_base_text = ""
+    continue_target_id: Optional[str] = None
+    continue_is_greeting = False
     async with dbsession.connected() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         session_row = await store.get_session(conn, session_id)
@@ -284,7 +319,15 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
             raise ProviderError("provider_missing", "请先为会话选择一个供应商")
         if not provider_row.get("enabled", 1):
             raise ProviderError("provider_disabled", "当前供应商已停用，请切换供应商")
-        if regenerate_message_id:
+        if continue_message_id:
+            target = await store.get_message(conn, continue_message_id, document_content=True)
+            if not target or target["session_id"] != session_id or target["role"] != "assistant" or not (target.get("content") or "").strip():
+                raise LookupError("找不到可供续写的助手回复")
+            user_message_id = target.get("reply_to_id")
+            continue_base_text = str(target["content"])
+            continue_target_id = str(target["id"])
+            continue_is_greeting = user_message_id is None
+        elif regenerate_message_id:
             target = await store.get_message(conn, regenerate_message_id, document_content=True)
             if not target or target["session_id"] != session_id or target["role"] != "assistant":
                 if not user_message_id or clean_instruction:
@@ -322,6 +365,21 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
         if preview:
             if clean_direction:
                 runtime_guidance = {"field": "turn_direction", "guidance": clean_direction}
+        elif continue_message_id and target is not None:
+            extra_hint = f"\n额外续写要求：{clean_instruction}" if clean_instruction else ""
+            tail_excerpt = continue_base_text[-1200:]
+            runtime_guidance = {
+                "field": "turn_direction",
+                "guidance": (
+                    "请从下方已有回复的末尾自然无缝续写，不要重复已经写过的内容，直接输出后续正文。"
+                    f"{extra_hint}\n\n<continue_from_tail>\n{tail_excerpt}\n</continue_from_tail>"
+                ),
+            }
+            guidance_meta = {
+                "kind": "continue",
+                "text": clean_instruction or "从上文末尾无缝续写",
+                "based_on_message_id": target["id"],
+            }
         elif clean_instruction:
             stripped_draft = (
                 tool_chat.strip_assistant_ui_tags(target.get("content") or "", postprocess=postprocess)
@@ -377,6 +435,8 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
             preset_postprocess=postprocess,
             active_character_ids=active_char_ids,
         )
+        initial_chat_vars = await var_service.get_chat_variables(conn, session_id)
+        global_macro_vars = await load_global_macros(conn)
 
     try:
         api_key = crypto.decrypt(provider_row["api_key_enc"]) if provider_row.get("api_key_enc") and not preview else ""
@@ -453,15 +513,33 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
         int(session_params["seed"]) if isinstance(session_params.get("seed"), int) else 42
     )
 
+    working_chat_vars: dict[str, Any] = dict(initial_chat_vars)
+    working_global_vars: dict[str, Any] = dict(global_macro_vars)
+    prompt_var_mutations: list[dict[str, Any]] = []
+
     def _transform_wi_content(raw_text: str) -> str:
-        return apply_regex_rules(
-            raw_text,
-            engine_rules,
-            placement=5,
-            channel="prompt",
-            user_name=user_name,
-            char_name=char_name,
-        )
+        nonlocal working_chat_vars, working_global_vars
+        text_val = raw_text
+        if "<%" in text_val:
+            text_val = render_conditional_template(text_val, variables=working_chat_vars, global_vars=working_global_vars)
+        if "{{" in text_val:
+            text_val, working_chat_vars, working_global_vars, muts = apply_variable_macros(
+                text_val,
+                chat_vars=working_chat_vars,
+                global_vars=working_global_vars,
+            )
+            if muts:
+                prompt_var_mutations.extend(muts)
+        if engine_rules:
+            text_val = apply_regex_rules(
+                text_val,
+                engine_rules,
+                placement=5,
+                channel="prompt",
+                user_name=user_name,
+                char_name=char_name,
+            )
+        return text_val
 
     lore_result = evaluate_lorebooks(
         active_lorebooks,
@@ -470,7 +548,7 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
         seed=eval_seed,
         states=lore_states,
         extra_scan_text=extra_scan_text,
-        transform_content=_transform_wi_content if engine_rules else None,
+        transform_content=_transform_wi_content,
         user_name=user_name,
         char_name=char_name,
     )
@@ -487,10 +565,11 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
     )
 
     prefill_text = ""
+    vars_state_out: dict[str, Any] = {}
     if effective_protocol == PROTOCOL_CLASSIC_CHAT:
         history_msgs = _classic_history_messages(prompt_rows, context.summary, postprocess=None, already_cleaned=True)
         if pipeline:
-            if not caps.prefill or mode == "preset_no_prefill":
+            if not caps.prefill or mode == "preset_no_prefill" or continue_base_text:
                 pipeline.prefill = {}
             for frag in pipeline.fragments():
                 if frag.fill_field == "reply_instruction":
@@ -500,7 +579,7 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 history_msgs,
                 seed,
                 literal=True,
-                runtime_guidance=runtime_guidance,
+                runtime_guidance=runtime_guidance if (not continue_base_text or not caps.prefill) else ({"field": "turn_direction", "guidance": clean_instruction} if clean_instruction else None),
                 protocol=PROTOCOL_CLASSIC_CHAT,
                 lore_result=lore_result,
             )
@@ -510,8 +589,17 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 {"role": m.role, "content": m.content, "source_ids": list(m.source_ids)}
                 for m in result.messages
             ]
-            rendered_msgs = render_turn_macros(raw_msgs, history=history_msgs, outlets=lore_result.outlets)
+            rendered_msgs = render_turn_macros(
+                raw_msgs,
+                history=history_msgs,
+                outlets=lore_result.outlets,
+                chat_vars=working_chat_vars,
+                global_vars=working_global_vars,
+                vars_state_out=vars_state_out,
+            )
             messages = [{"role": m["role"], "content": m["content"]} for m in rendered_msgs]
+            if continue_base_text and caps.prefill:
+                messages.append({"role": "assistant", "content": continue_base_text})
             report = {"counts": result.counts(), "unknown": result.unknown, "stats": result.stats, "seed": seed}
         else:
             plain_char_block = ""
@@ -530,11 +618,19 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
                 + ([{"role": "system", "content": lore_result.after_char}] if lore_result.after_char else [])
                 + plain_history
-                + _classic_plain_guidance(runtime_guidance)
+                + _classic_plain_guidance(runtime_guidance if (not continue_base_text or not caps.prefill) else ({"field": "turn_direction", "guidance": clean_instruction} if clean_instruction else None))
             )
-            if lore_result.outlets:
-                raw_plain = render_turn_macros(raw_plain, history=history_msgs, outlets=lore_result.outlets)
+            raw_plain = render_turn_macros(
+                raw_plain,
+                history=history_msgs,
+                outlets=lore_result.outlets,
+                chat_vars=working_chat_vars,
+                global_vars=working_global_vars,
+                vars_state_out=vars_state_out,
+            )
             messages = [{"role": m["role"], "content": m["content"]} for m in raw_plain]
+            if continue_base_text and caps.prefill:
+                messages.append({"role": "assistant", "content": continue_base_text})
         tools_mode = "off"
         schemas = None
     else:
@@ -555,7 +651,14 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 lore_result=lore_result,
             )
             messages = tool_chat.expand_messages(result.messages, content, simulated)
-            messages = render_turn_macros(messages, history=prompt_rows, outlets=lore_result.outlets)
+            messages = render_turn_macros(
+                messages,
+                history=prompt_rows,
+                outlets=lore_result.outlets,
+                chat_vars=working_chat_vars,
+                global_vars=working_global_vars,
+                vars_state_out=vars_state_out,
+            )
             report = {"counts": result.counts(), "unknown": result.unknown, "stats": result.stats, "seed": seed}
         else:
             plain_char_block = ""
@@ -578,12 +681,22 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 + tool_chat.plain_guidance(runtime_guidance)
             )
             messages.append(tool_chat.guide())
-            if lore_result.outlets:
-                messages = render_turn_macros(messages, history=prompt_rows, outlets=lore_result.outlets)
+            messages = render_turn_macros(
+                messages,
+                history=prompt_rows,
+                outlets=lore_result.outlets,
+                chat_vars=working_chat_vars,
+                global_vars=working_global_vars,
+                vars_state_out=vars_state_out,
+            )
         if not simulated:
             messages = tool_chat.ensure_tool_turns(messages)
         tools_mode = "simulated" if simulated else "native"
         schemas = None if simulated else tool_schemas(tool_chat.BINDINGS)
+
+    post_prompt_vars = vars_state_out.get("chat_vars", working_chat_vars)
+    if vars_state_out.get("mutations"):
+        prompt_var_mutations.extend(vars_state_out["mutations"])
 
     if context.output_reserve:
         params["max_tokens"] = context.output_reserve
@@ -594,6 +707,12 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
         context=estimate,
         chars=sum(len(message.get("content") or "") for message in messages),
         lorebook=lore_result.trace,
+        variables={
+            "initial": initial_chat_vars,
+            "prompt_mutations": prompt_var_mutations,
+            "reply_updates": [],
+            "final": post_prompt_vars,
+        },
     )
     if estimate["exceeds_limit"] and not preview:
         raise ProviderError("context_limit", "预计输入加预留输出超过上下文上限，请缩短历史、删除不需要的消息或调整上限")
@@ -605,7 +724,12 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                            preset_info=snapshot["info"] if snapshot and mode != "plain" else None,
                            guidance_meta=guidance_meta, postprocess=postprocess,
                            protocol=effective_protocol, stream=effective_stream, prefill_text=prefill_text,
-                           lore_next_states=lore_result.next_states)
+                           lore_next_states=lore_result.next_states,
+                           chat_vars=post_prompt_vars,
+                           var_mutations=prompt_var_mutations,
+                           continue_base_text=continue_base_text,
+                           continue_target_id=continue_target_id,
+                           continue_is_greeting=continue_is_greeting)
     if not preview:
         async with dbsession.connected() as conn:
             prep.log_id = await store.insert_log(conn, session_id=session_id, turn=turn,
@@ -641,36 +765,57 @@ async def _persist(prep: TurnPreparation, status: str, error: Optional[str] = No
             }
             await store.finish_log(conn, prep.log_id, **fields, response_json=json.dumps(resp_payload, ensure_ascii=False))
             return ""
-        await conn.execute("UPDATE messages SET selected=0 WHERE reply_to_id=?", (prep.user_message_id,))
-        session_row = await store.get_session(conn, prep.session_id)
-        params = json.loads(session_row["params_json"] or "{}")
-        user_row = await store.get_message(conn, prep.user_message_id)
-        if user_row and user_row["seq"] <= (params.get("context") or {}).get("summary_through_seq", 0):
-            params["context"].update(summary="", summary_through_seq=0)
-            await conn.execute("UPDATE sessions SET params_json=? WHERE id=?", (json.dumps(params, ensure_ascii=False), prep.session_id))
+        final_content = "".join(prep.chunks)
         reasoning_text = "".join(prep.reasoning_chunks).strip()
-        message = await store.insert_message(conn, session_id=prep.session_id, role="assistant", content="".join(prep.chunks),
-            meta={"model": prep.model, "provider_id": prep.provider_row["id"], "provider_name": prep.provider_row["name"],
-                  "status": "done", "latency_ms": fields["latency_ms"], "run_id": prep.run_id, "submit_call_id": prep.submit_call_id,
-                  "protocol": prep.protocol,
-                  **({"reasoning": reasoning_text} if reasoning_text else {}),
-                  **({"newline_normalization": prep.newline_normalization} if prep.newline_normalization else {}),
-                  **({"guidance": prep.guidance_meta} if prep.guidance_meta else {})},
-            reply_to_id=prep.user_message_id, selected=True, commit=False)
+        if prep.continue_is_greeting and prep.continue_target_id:
+            await documents.revise(conn, prep.continue_target_id, final_content)
+            message_id = prep.continue_target_id
+        else:
+            await conn.execute("UPDATE messages SET selected=0 WHERE reply_to_id=?", (prep.user_message_id,))
+            session_row = await store.get_session(conn, prep.session_id)
+            params = json.loads(session_row["params_json"] or "{}")
+            user_row = await store.get_message(conn, prep.user_message_id)
+            if user_row and user_row["seq"] <= (params.get("context") or {}).get("summary_through_seq", 0):
+                params["context"].update(summary="", summary_through_seq=0)
+                await conn.execute("UPDATE sessions SET params_json=? WHERE id=?", (json.dumps(params, ensure_ascii=False), prep.session_id))
+            message = await store.insert_message(conn, session_id=prep.session_id, role="assistant", content=final_content,
+                meta={"model": prep.model, "provider_id": prep.provider_row["id"], "provider_name": prep.provider_row["name"],
+                      "status": "done", "latency_ms": fields["latency_ms"], "run_id": prep.run_id, "submit_call_id": prep.submit_call_id,
+                      "protocol": prep.protocol,
+                      **({"reasoning": reasoning_text} if reasoning_text else {}),
+                      **({"newline_normalization": prep.newline_normalization} if prep.newline_normalization else {}),
+                      **({"guidance": prep.guidance_meta} if prep.guidance_meta else {})},
+                reply_to_id=prep.user_message_id, selected=True, commit=False)
+            message_id = message["id"]
         if prep.run_id:
-            await conn.execute("UPDATE chat_runs SET message_id=? WHERE id=?", (message["id"], prep.run_id))
+            await conn.execute("UPDATE chat_runs SET message_id=? WHERE id=?", (message_id, prep.run_id))
         if prep.lore_next_states is not None:
             await lorebooks.save_session_lore_states(conn, prep.session_id, prep.lore_next_states, commit=False)
+
+        next_vars, reply_var_ops = extract_variable_updates(final_content, prep.chat_vars)
+        if next_vars or prep.var_mutations or reply_var_ops:
+            await var_service.set_chat_variables(conn, prep.session_id, next_vars, merge=False, commit=False)
+            await var_service.save_message_snapshot(conn, prep.session_id, message_id, next_vars, commit=False)
+        if isinstance(prep.assemble_report.get("variables"), dict):
+            prep.assemble_report["variables"]["reply_updates"] = reply_var_ops
+            prep.assemble_report["variables"]["final"] = next_vars
+
         await store.touch_session(conn, prep.session_id)
-        # finish_log commits the reply, version selection and run pointer together.
+        # finish_log commits the reply, version selection, variables and run pointer together.
         resp_payload = {
-            "message_id": message["id"],
+            "message_id": message_id,
             **({"usage": usage} if usage else {}),
             **({"diagnostics": prep.response_diagnostics} if prep.response_diagnostics else {}),
         }
-        await store.finish_log(conn, prep.log_id, **fields, response_json=json.dumps(resp_payload, ensure_ascii=False))
-        prep.persisted_message_id = message["id"]
-    return message["id"]
+        await store.finish_log(
+            conn,
+            prep.log_id,
+            **fields,
+            response_json=json.dumps(resp_payload, ensure_ascii=False),
+            assemble_report=json.dumps(prep.assemble_report, ensure_ascii=False),
+        )
+        prep.persisted_message_id = message_id
+    return message_id
 
 
 async def _classic_reply_turn(prep: TurnPreparation, provider, cancel) -> AsyncIterator[str]:
@@ -714,7 +859,9 @@ async def _classic_reply_turn(prep: TurnPreparation, provider, cancel) -> AsyncI
         "protocol": PROTOCOL_CLASSIC_CHAT,
     })
 
-    if prep.prefill_text:
+    if prep.continue_base_text:
+        yield sse("reply_preview", {"text": prep.continue_base_text})
+    elif prep.prefill_text:
         yield sse("reply_preview", {"text": prep.prefill_text})
 
     async for event in _call_provider_stream(
@@ -761,7 +908,9 @@ async def _classic_reply_turn(prep: TurnPreparation, provider, cancel) -> AsyncI
     })
 
     raw_reply = "".join(text_parts)
-    if prep.prefill_text and raw_reply and not raw_reply.startswith(prep.prefill_text):
+    if prep.continue_base_text:
+        combined = _merge_continuation(prep.continue_base_text, raw_reply)
+    elif prep.prefill_text and raw_reply and not raw_reply.startswith(prep.prefill_text):
         combined = prep.prefill_text + raw_reply
     else:
         combined = raw_reply
@@ -880,7 +1029,12 @@ async def _reply_turn(prep: TurnPreparation, provider, cancel) -> AsyncIterator[
                                  "tool_names": [call.name for call in calls], "usage": prep.usage or {},
                                  "diagnostics": stream_diag})
     call, args = tool_chat.validated_reply(calls, "".join(text), simulated, diagnostics=stream_diag)
-    normalized = normalize_reply_newlines(args["content"])
+    merged_tool_content = (
+        _merge_continuation(prep.continue_base_text, args["content"])
+        if prep.continue_base_text
+        else args["content"]
+    )
+    normalized = normalize_reply_newlines(merged_tool_content)
     args["content"] = normalized.content
     if not args["content"].strip():
         raise ProviderError("reply_protocol", "submit_reply 需要完整的非空正文 content", True)
@@ -950,3 +1104,92 @@ async def stream_regenerate(session_id: str, message_id: str, *, instruction: st
     async for frame in stream_turn(await prepare_turn(session_id, "", regenerate_message_id=message_id,
                                                       instruction=instruction, include_draft=include_draft)):
         yield frame
+
+
+async def impersonate_turn(session_id: str, *, instruction: str = "") -> dict[str, Any]:
+    """Draft the next user message in the active user persona's voice without writing history."""
+    started = time.monotonic()
+    clean_hint = (instruction or "").strip()
+    async with dbsession.connected() as conn:
+        session_row = await store.get_session(conn, session_id)
+        if session_row is None:
+            raise LookupError("session not found: %s" % session_id)
+        provider_row = await store.get_provider(conn, session_row["provider_id"]) if session_row["provider_id"] else None
+        if not provider_row:
+            raise ProviderError("provider_missing", "请先为会话选择一个供应商")
+        if not provider_row.get("enabled", 1):
+            raise ProviderError("provider_disabled", "当前供应商已停用，请切换供应商")
+        session_params = json.loads(session_row.get("params_json") or "{}")
+        snapshot = frozen_presets.snapshot_of(session_row)
+        context = ContextSettings.model_validate(session_params.get("context") or {})
+        rows, context = await turn_history(conn, session_id, None, context, document_content=True)
+        user_card, active_participants, _managed = session_characters.active_selection_for_turn(snapshot, session_params)
+        user_name = str(user_card.get("name") or "用户") if isinstance(user_card, dict) else "用户"
+        user_profile = str(user_card.get("content") or "") if isinstance(user_card, dict) else ""
+        char_names = ", ".join(str(c.get("name") or "") for c in active_participants if c.get("name")) or "对方"
+
+    try:
+        api_key = crypto.decrypt(provider_row["api_key_enc"]) if provider_row.get("api_key_enc") else ""
+    except Exception as exc:
+        raise ProviderError("auth_error", "无法解密 provider key：%s" % exc) from exc
+
+    system_prompt = (
+        f"你现在需要代替用户「{user_name}」撰写下一条发给「{char_names}」的对话发言。\n"
+        "严格遵循以下要求：\n"
+        "1. 以用户本人的第一人称或当前故事的既定人称自然接续剧情与对话。\n"
+        "2. 只输出用户即将发送的正文草稿本身，不要添加任何解释、引号包裹、前缀标签或元评论。\n"
+        "3. 保持简洁自然，留出空间给对方角色回应。"
+    )
+    if user_profile.strip():
+        system_prompt += f"\n\n【用户身份设定（{user_name}）】\n{user_profile.strip()}"
+
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    if context.summary.strip():
+        messages.append({"role": "system", "content": "【较早对话摘要】\n" + context.summary.strip()})
+    for row in rows[-16:]:
+        clean_body = tool_chat.strip_assistant_ui_tags(row["content"]) if row["role"] == "assistant" else row["content"]
+        if clean_body.strip():
+            messages.append({"role": row["role"], "content": clean_body})
+
+    prompt_tail = f"请以「{user_name}」的身份写出下一条回复草稿。"
+    if clean_hint:
+        prompt_tail += f"\n本轮方向提示：{clean_hint}"
+    messages.append({"role": "user", "content": prompt_tail})
+
+    params: dict[str, Any] = {}
+    sampling = session_params.get("sampling")
+    if isinstance(sampling, dict):
+        for key in ("temperature", "top_p", "max_tokens"):
+            if sampling.get(key) is not None:
+                params[key] = sampling[key]
+    params.setdefault("max_tokens", 1024)
+
+    provider = _factory(provider_row, api_key)
+    cancel_evt = asyncio.Event()
+    text_parts: list[str] = []
+    reasoning_parts: list[str] = []
+    async for event in _call_provider_stream(
+        provider,
+        model=session_row["model_name"] or "",
+        messages=messages,
+        cancel=cancel_evt,
+        tools=None,
+        tool_choice=None,
+        params=params,
+        stream=False,
+    ):
+        if event.type == "text" and event.text:
+            text_parts.append(event.text)
+        elif event.type == "reasoning" and event.text:
+            reasoning_parts.append(event.text)
+        elif event.type == "error":
+            raise ProviderError(event.code, event.message, event.retryable)
+
+    draft = "".join(text_parts).strip()
+    if not draft:
+        raise ProviderError("empty_reply", "模型未生成代写草稿，请重试", True)
+    return {
+        "content": draft,
+        "reasoning": "".join(reasoning_parts).strip() or None,
+        "latency_ms": int((time.monotonic() - started) * 1000),
+    }

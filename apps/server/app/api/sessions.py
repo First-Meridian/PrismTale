@@ -24,6 +24,7 @@ from ..services import (
     session_copies,
     session_import_search,
     session_replace,
+    variables as var_service,
 )
 from ..services.context import ContextSettings, turn_history
 from ..providers.base import ProviderError
@@ -160,6 +161,13 @@ class SessionCharactersUpdateIn(BaseModel):
     refresh_from_library: Optional[bool] = None
 
 
+class SessionMaterialsUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_card_id: Optional[str] = None
+    world_card_id: Optional[str] = None
+    style_card_id: Optional[str] = None
+
+
 class SessionOut(BaseModel):
     id: str
     title: Optional[str] = None
@@ -180,6 +188,8 @@ class SessionOut(BaseModel):
     characters: List[SessionCharacterItem] = Field(default_factory=list)
     user_card_id: Optional[str] = None
     user_name: str = "用户"
+    world_card_id: Optional[str] = None
+    style_card_id: Optional[str] = None
     greeting: Optional[SessionGreetingState] = None
     greeting_options: List[GreetingOptionOut] = Field(default_factory=list)
     has_preset: bool = False
@@ -361,6 +371,7 @@ def session_public(row: Dict[str, Any]) -> Dict[str, Any]:
     characters, user_card_id = session_characters.public_characters(row)
     _parts, _aids, _uid, user_card = session_characters.extract_session_characters(row)
     user_name = str(user_card.get("name") or "用户") if isinstance(user_card, dict) else "用户"
+    world_card_id, style_card_id = session_characters.extract_session_material_ids(row)
     raw_greeting = params.get("greeting")
     greeting = (
         {"card_id": str(raw_greeting["card_id"]), "index": int(raw_greeting["index"])}
@@ -387,6 +398,8 @@ def session_public(row: Dict[str, Any]) -> Dict[str, Any]:
         "characters": characters,
         "user_card_id": user_card_id,
         "user_name": user_name,
+        "world_card_id": world_card_id,
+        "style_card_id": style_card_id,
         "greeting": greeting,
         "greeting_options": _greeting_options_for_row(row),
         "has_preset": bool(frozen or row.get("preset_snapshot_json")),
@@ -869,6 +882,29 @@ async def put_session_characters(session_id: str, body: SessionCharactersUpdateI
         return await _enrich_session_public(conn, updated)
 
 
+@router.put("/sessions/{session_id}/materials", response_model=SessionOut)
+async def put_session_materials(session_id: str, body: SessionMaterialsUpdateIn) -> Dict[str, Any]:
+    async with dbsession.connected() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        await runs.require_idle(conn, session_id)
+        row = await store.get_session(conn, session_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        try:
+            updated = await session_characters.update_session_materials(
+                conn,
+                row,
+                fields_set=set(body.model_fields_set),
+                user_card_id=body.user_card_id,
+                world_card_id=body.world_card_id,
+                style_card_id=body.style_card_id,
+            )
+        except SpecError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        await conn.commit()
+        return await _enrich_session_public(conn, updated)
+
+
 @router.put("/sessions/{session_id}/greeting", response_model=SessionGreetingSwitchOut)
 async def switch_session_greeting(session_id: str, body: SessionGreetingSwitchIn) -> Dict[str, Any]:
     async with dbsession.connected() as conn:
@@ -1070,6 +1106,7 @@ async def list_messages(session_id: str) -> Dict[str, List[Dict[str, Any]]]:
 class MessagePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     selected: Optional[bool] = None
+    excluded: Optional[bool] = None
 
 
 class MessageDeletionOut(BaseModel):
@@ -1116,6 +1153,12 @@ async def patch_message(session_id: str, message_id: str, body: MessagePatch):
                 raise HTTPException(400, "失败或空回复不能选作上下文版本")
             await conn.execute("UPDATE messages SET selected=0 WHERE reply_to_id=?", (row["reply_to_id"],))
             await conn.execute("UPDATE messages SET selected=1 WHERE id=?", (message_id,))
+            await var_service.restore_message_snapshot(conn, session_id, message_id, commit=False)
+        if body.excluded is not None:
+            await conn.execute(
+                "UPDATE messages SET excluded=? WHERE id=? AND session_id=?",
+                (int(bool(body.excluded)), message_id, session_id),
+            )
         # Summaries are derived from the selected history and must not outlive edits.
         session = await store.get_session(conn, session_id)
         params = json.loads(session["params_json"] or "{}")

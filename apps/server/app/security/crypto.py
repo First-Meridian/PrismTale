@@ -82,11 +82,13 @@ def _sid() -> str:
 
 
 def _lock(target: Path, *, directory: bool = False) -> None:
-    """Replace inherited ACLs with exactly: current user (+ SYSTEM).
-
-    ``(OI)(CI)`` only means something on a directory; passing it for a file makes
-    icacls apply a nonsensical ACE, so the permission is chosen by target type.
-    """
+    """Replace inherited ACLs with owner-only access (chmod on POSIX, icacls on Windows)."""
+    if os.name != "nt":
+        try:
+            os.chmod(target, 0o700 if directory else 0o600)
+        except OSError as exc:
+            raise SecretError("无法设置密钥文件权限 %s：%s" % (target, exc)) from exc
+        return
     rights = "(OI)(CI)F" if directory else "F"
     args = [
         "icacls",

@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 
 from ..db import session as dbsession
 from ..db import store
-from ..services import runs, run_trace
+from ..providers.base import ProviderError
+from ..services import chat as chat_service, runs, run_trace
 
 router = APIRouter(tags=["chat"])
 
@@ -38,6 +39,22 @@ class RegenerateIn(BaseModel):
     instruction: str = Field(default="", max_length=20000)
     include_draft: bool = True
     request_id: str = Field(default_factory=lambda: store.new_id("run"), min_length=1, max_length=100)
+
+
+class ContinueIn(BaseModel):
+    message_id: str = Field(min_length=1)
+    instruction: str = Field(default="", max_length=20000)
+    request_id: str = Field(default_factory=lambda: store.new_id("run"), min_length=1, max_length=100)
+
+
+class ImpersonateIn(BaseModel):
+    instruction: str = Field(default="", max_length=5000)
+
+
+class ImpersonateOut(BaseModel):
+    content: str
+    reasoning: Optional[str] = None
+    latency_ms: int = 0
 
 
 class RunOut(BaseModel):
@@ -115,6 +132,36 @@ async def regenerate(session_id: str, body: RegenerateIn) -> StreamingResponse:
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )
+
+
+@router.post("/sessions/{session_id}/continue")
+async def continue_reply(session_id: str, body: ContinueIn) -> StreamingResponse:
+    payload = body.model_dump(exclude={"request_id"})
+    if payload.get("instruction", "").strip():
+        payload["instruction"] = payload["instruction"].strip()
+    else:
+        payload.pop("instruction", None)
+    await runs.reserve(session_id, body.request_id, "continue", payload)
+    return StreamingResponse(
+        runs.events(body.request_id),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )
+
+
+@router.post("/sessions/{session_id}/impersonate", response_model=ImpersonateOut)
+async def impersonate(session_id: str, body: Optional[ImpersonateIn] = None) -> Dict[str, Any]:
+    async with dbsession.connected() as conn:
+        await runs.require_idle(conn, session_id)
+    try:
+        return await chat_service.impersonate_turn(
+            session_id,
+            instruction=body.instruction if body is not None else "",
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ProviderError as exc:
+        raise HTTPException(400, exc.message) from exc
 
 
 @router.get("/sessions/{session_id}/runs", response_model=RunList)

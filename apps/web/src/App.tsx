@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Layers, LoaderCircle, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Pin, Plus, Plug, Search, Settings as SettingsIcon, Sparkles, Sun, Trash2, Upload, Users } from "lucide-react";
+import { BookOpen, CheckCircle2, FileUp, Layers, LoaderCircle, LockKeyhole, LogOut, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Pin, Plus, Plug, Search, Settings as SettingsIcon, Sparkles, Sun, Trash2, Upload, Users } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Dialog } from "./components/Dialog";
-import { api, type Session } from "./lib/api";
+import { api, authApi, importApi, type ImportInspectOut } from "./lib/api";
 import {
   createGenerationSoundTracker,
   reconcileServerSessions,
@@ -45,8 +45,15 @@ export default function App() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selecting, setSelecting] = useState(false);
   const [deleting, setDeleting] = useState<string[]>([]);
+  const [smartImportOpen, setSmartImportOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importInspect, setImportInspect] = useState<ImportInspectOut | null>(null);
+  const [importName, setImportName] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
-  const [importingSession, setImportingSession] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -54,9 +61,17 @@ export default function App() {
   useStreamStore(streamStatusSignature);
   const statusTrackerRef = useRef(createSidebarTracker());
   const soundTrackerRef = useRef(createGenerationSoundTracker());
+  const authStatus = useQuery({
+    queryKey: ["auth-status"],
+    queryFn: authApi.status,
+    retry: false,
+    staleTime: 30000,
+  });
+  const authBlocked = Boolean(authStatus.data?.auth_enabled && !authStatus.data?.authenticated);
   const sessions = useQuery({
     queryKey: ["sessions"],
     queryFn: api.listSessions,
+    enabled: !authStatus.isLoading && !authBlocked,
     refetchInterval: (q) => (q.state.data?.items.some((item) => item.active_run) ? 2000 : false),
   });
   const all = sessions.data?.items ?? [];
@@ -169,26 +184,68 @@ export default function App() {
     },
   });
 
-  const handleImportSessions = async (files: File[]) => {
-    setImportingSession(true);
+  const loginMutation = useMutation({
+    mutationFn: (pwd: string) => authApi.login(pwd),
+    onSuccess: () => {
+      setLoginPassword("");
+      setLoginError(null);
+      void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
+      void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+    },
+    onError: (err) => {
+      setLoginError(err instanceof Error ? err.message : String(err));
+    },
+  });
+
+  const logoutMutation = useMutation({
+    mutationFn: () => authApi.logout(),
+    onSuccess: () => {
+      queryClient.clear();
+      void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
+    },
+  });
+
+  const resetSmartImport = () => {
+    setImportFile(null);
+    setImportInspect(null);
+    setImportName("");
     setImportError(null);
-    let lastImported: Session | null = null;
-    const errors: string[] = [];
-    for (const file of files) {
-      try {
-        const raw = JSON.parse(await file.text()) as unknown;
-        lastImported = await api.importSession(raw);
-      } catch (err) {
-        errors.push(`${file.name}：${err instanceof Error ? err.message : String(err)}`);
-      }
+    setDragOver(false);
+  };
+
+  const inspectSmartFile = async (file: File) => {
+    setImportFile(file);
+    setImportInspect(null);
+    setImportError(null);
+    setImportBusy(true);
+    try {
+      const result = await importApi.inspect(file);
+      setImportInspect(result);
+      setImportName(result.name || "");
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setImportBusy(false);
     }
-    setImportingSession(false);
-    void queryClient.invalidateQueries({ queryKey: ["sessions"] });
-    if (errors.length > 0) {
-      setImportError(errors.join("\n"));
-    } else if (lastImported) {
+  };
+
+  const commitSmartImport = async () => {
+    if (!importFile || importBusy) return;
+    setImportBusy(true);
+    setImportError(null);
+    try {
+      const result = await importApi.commit(importFile, importName.trim() || undefined);
+      for (const key of ["sessions", "characters", "materials", "presets", "lorebooks", "regex-rules"]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+      setSmartImportOpen(false);
+      resetSmartImport();
       setMobileOpen(false);
-      navigate(`/chat/${lastImported.id}`);
+      if (result.route) navigate(result.route);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setImportBusy(false);
     }
   };
 
@@ -197,18 +254,60 @@ export default function App() {
   });
   const compactRoute = location.pathname === "/" || Boolean(currentId) || /^\/presets\/.+/.test(location.pathname);
 
+  if (authBlocked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-ui-bg p-6">
+        <form
+          className="w-full max-w-sm rounded-xl border border-ui-line bg-ui-panel p-6 shadow-lg space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (loginPassword && !loginMutation.isPending) loginMutation.mutate(loginPassword);
+          }}
+        >
+          <div className="flex items-center gap-2.5">
+            <Layers size={20} strokeWidth={1.7} />
+            <h1 className="text-base font-semibold text-ui-ink">PrismTale</h1>
+            <span className="badge ml-auto"><LockKeyhole size={11} />访问保护已启用</span>
+          </div>
+          <p className="text-xs leading-6 text-ui-dim">
+            服务端已配置访问密码（<code>APP_AUTH_PASSWORD</code>）。请输入密码以解锁本工作区。
+          </p>
+          <label className="field">
+            访问密码
+            <input
+              type="password"
+              autoFocus
+              autoComplete="current-password"
+              placeholder="输入访问密码…"
+              value={loginPassword}
+              disabled={loginMutation.isPending}
+              onChange={(event) => setLoginPassword(event.target.value)}
+            />
+          </label>
+          {loginError && <p className="error-banner !mt-0">{loginError}</p>}
+          <button type="submit" className="btn primary w-full" disabled={!loginPassword || loginMutation.isPending}>
+            {loginMutation.isPending ? "验证中…" : "登录进入"}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""} ${mobileOpen ? "sidebar-mobile-open" : ""}`}>
     {mobileOpen && <button className="sidebar-scrim" aria-label="关闭导航" onClick={() => setMobileOpen(false)} />}
     <aside className="app-sidebar" aria-label="主导航">
       <div className="brand-row"><Link className="brand" to="/"><Layers size={18} strokeWidth={1.6} /><span>PrismTale</span></Link><button className="icon-button sidebar-hide" title="收起侧栏" aria-label="收起侧栏" onClick={() => { setCollapsed(true); setMobileOpen(false); }}><PanelLeftClose size={16} /></button></div>
       <div className="flex items-center gap-1.5 mb-2.5">
         <Link to="/" className="new-chat flex-1 !mb-0" onClick={() => setMobileOpen(false)}><Plus size={16} /><span>新建对话</span></Link>
-        <button type="button" className="icon-button sidebar-import-btn" title="从导出的 JSON 文件导入恢复对话" aria-label="导入对话" disabled={importingSession} onClick={() => importInput.current?.click()}><Upload size={15} /></button>
-        <input ref={importInput} type="file" multiple accept=".json" className="hidden" aria-label="选择会话导入文件" onChange={(event) => {
-          const files = Array.from(event.target.files ?? []);
-          event.target.value = "";
-          if (files.length > 0) void handleImportSessions(files);
-        }} />
+        <button
+          type="button"
+          className="icon-button sidebar-import-btn"
+          title="智能导入：自动识别角色卡 (.png/.charx/.json)、预设、世界书、正则、快捷回复与酒馆对话记录 (.jsonl)"
+          aria-label="智能导入文件"
+          onClick={() => { resetSmartImport(); setSmartImportOpen(true); }}
+        >
+          <Upload size={15} />
+        </button>
       </div>
       <div className="sidebar-search"><Search size={15} /><input ref={search} aria-label="搜索会话" placeholder="搜标题或对话正文…" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>Ctrl K</kbd></div>
       <nav className="sidebar-nav">{NAV.map(({ to, label, icon: Icon }) => <NavLink to={to} key={to} className={({ isActive }) => isActive || (to === "/characters" && location.pathname.startsWith("/materials/")) ? "active" : ""}><Icon size={16} strokeWidth={1.7} />{label}</NavLink>)}</nav>
@@ -253,6 +352,18 @@ export default function App() {
         {!sessions.isLoading && !sessions.error && items.length === 0 && <div className="sidebar-empty"><MessageSquare size={24} /><p>{query ? (searchHits.isFetching ? "正在检索消息正文…" : "没有找到匹配的会话或消息") : "从一个问题开始"}</p><small>{query ? "支持搜索会话标题、模型名称与对话正文" : "你的对话会保存在这里"}</small></div>}
       </div>
       {selected.size > 0 && <button className="btn danger mb-3" disabled={remove.isPending} onClick={() => { remove.reset(); setDeleting([...selected]); }}><Trash2 size={16} />删除选中（{selected.size}）</button>}
+      {authStatus.data?.auth_enabled && authStatus.data?.authenticated && (
+        <button
+          type="button"
+          className="theme-toggle !mt-2"
+          disabled={logoutMutation.isPending}
+          onClick={() => logoutMutation.mutate()}
+        >
+          <LogOut size={15} />
+          <span>退出登录</span>
+          <span className="text-xs text-ui-dim">锁定</span>
+        </button>
+      )}
       <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Moon size={17} /> : <Sun size={17} />}<span>{theme === "dark" ? "深色外观" : "浅色外观"}</span><span className="text-xs text-ui-dim">切换</span></button>
     </aside>
     <div className="workspace">
@@ -275,7 +386,98 @@ export default function App() {
         </Routes></Suspense>
       </main>
     </div>
-    {importError && <Dialog title="导入对话提示" onClose={() => setImportError(null)}><p className="error-banner whitespace-pre-wrap">{importError}</p><div className="dialog-actions"><button type="button" className="btn primary" onClick={() => setImportError(null)}>知道了</button></div></Dialog>}
+    {smartImportOpen && (
+      <Dialog title="统一智能导入（自动识别格式）" wide onClose={() => { if (!importBusy) { setSmartImportOpen(false); resetSmartImport(); } }}>
+        <div className="space-y-4">
+          <p className="text-xs leading-6 text-ui-dim">
+            支持拖拽或选择任意 SillyTavern / PrismTale 文件：角色卡（<code>.png</code> / <code>.charx</code> / CCv1–v3 <code>.json</code>）、预设、世界书、正则脚本、快捷回复（Quick Replies）、酒馆聊天记录（<code>.jsonl</code>）或 PrismTale 对话备份，系统将自动识别并预览兼容性报告。
+          </p>
+          <div
+            role="button"
+            tabIndex={0}
+            className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors cursor-pointer ${dragOver ? "border-ui-accent bg-ui-soft" : "border-ui-line bg-ui-bg/60 hover:border-ui-dim"}`}
+            onClick={() => importInput.current?.click()}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); importInput.current?.click(); } }}
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) void inspectSmartFile(file);
+            }}
+          >
+            <FileUp size={26} className="mx-auto mb-2 text-ui-dim" />
+            <p className="text-sm font-medium text-ui-ink">
+              {importFile ? `已选择：${importFile.name}（${(importFile.size / 1024).toFixed(1)} KB）` : "点击选择或将文件拖拽到此区域"}
+            </p>
+            <p className="mt-1 text-xs text-ui-dim">支持 .png / .charx / .json / .jsonl · 最大 25 MB</p>
+          </div>
+          <input
+            ref={importInput}
+            type="file"
+            accept=".png,.charx,.json,.jsonl"
+            className="hidden"
+            aria-label="选择智能导入文件"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void inspectSmartFile(file);
+            }}
+          />
+          {importBusy && !importInspect && (
+            <p className="flex items-center gap-2 text-xs text-ui-dim"><LoaderCircle size={14} className="animate-spin" />正在解析文件结构与兼容性…</p>
+          )}
+          {importError && <p className="error-banner !mt-0 whitespace-pre-wrap">{importError}</p>}
+          {importInspect && (
+            <div className="rounded-lg border border-ui-line bg-ui-bg p-4 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <CheckCircle2 size={15} className="text-green-400" />
+                <span className="font-semibold text-sm text-ui-ink">{importInspect.label}</span>
+                <span className="badge font-mono">{importInspect.kind}</span>
+              </div>
+              <label className="field">
+                导入后名称（可自定义）
+                <input
+                  value={importName}
+                  maxLength={200}
+                  disabled={importBusy}
+                  onChange={(e) => setImportName(e.target.value)}
+                />
+              </label>
+              {importInspect.summary && Object.keys(importInspect.summary).length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(importInspect.summary).map(([k, v]) => (
+                    <span key={k} className="badge font-mono">{k}: {String(v)}</span>
+                  ))}
+                </div>
+              )}
+              {(importInspect.compatibility ?? []).length > 0 && (
+                <ul className="space-y-1 text-ui-dim list-disc pl-4">
+                  {(importInspect.compatibility ?? []).map((item, idx) => <li key={idx}>{item}</li>)}
+                </ul>
+              )}
+              {(importInspect.warnings ?? []).length > 0 && (
+                <div className="warning-banner !mt-0 text-xs">
+                  {(importInspect.warnings ?? []).map((w, idx) => <p key={idx}>· {w}</p>)}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="dialog-actions">
+          <button type="button" className="btn" disabled={importBusy} onClick={() => { setSmartImportOpen(false); resetSmartImport(); }}>取消</button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={importBusy || !importFile || !importInspect}
+            onClick={() => void commitSmartImport()}
+          >
+            {importBusy ? "导入中…" : "确认导入并前往"}
+          </button>
+        </div>
+      </Dialog>
+    )}
     {deleting.length > 0 && <Dialog title="删除会话" onClose={() => { if (!remove.isPending) setDeleting([]); }}><p className="text-sm leading-7 text-ui-dim">确认删除 {deleting.length === 1 ? `「${all.find((item) => item.id === deleting[0])?.title || "未命名会话"}」` : `这 ${deleting.length} 个会话`}？消息和请求记录将一并删除，无法恢复。</p>{remove.error && <p className="error-banner">{String(remove.error)}</p>}<div className="dialog-actions"><button className="btn" disabled={remove.isPending} onClick={() => setDeleting([])}>取消</button><button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting)}><Trash2 size={16} />{remove.isPending ? "删除中…" : "确认删除"}</button></div></Dialog>}
   </div>;
 }

@@ -64,6 +64,15 @@ export type SessionLorebookItem = Schema["SessionLorebookItemOut"];
 export type RegexRuleItem = Schema["RegexRuleOut"];
 export type RegexRuleIn = Schema["RegexRuleIn"];
 export type RegexRulePatch = Schema["RegexRulePatch"];
+export type SessionMaterialsUpdateIn = Schema["SessionMaterialsUpdateIn"];
+export type ImpersonateOut = Schema["ImpersonateOut"];
+export type SessionVariables = Schema["SessionVariablesOut"];
+export type VariableSnapshot = Schema["VariableSnapshotOut"];
+export type ImportInspectOut = Schema["ImportInspectOut"];
+export type ImportCommitOut = Schema["ImportCommitOut"];
+export type AuthStatus = Schema["AuthStatusOut"];
+export type AuthLoginOut = Schema["AuthLoginOut"];
+export type BackupInfo = Schema["BackupInfoOut"];
 
 export class ApiError extends Error {
   status: number;
@@ -251,6 +260,21 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }).then((r) => readJson<Session>(r)),
+  updateSessionMaterials: (
+    sessionId: string,
+    body: SessionMaterialsUpdateIn,
+  ) =>
+    fetch(`/api/sessions/${sessionId}/materials`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => readJson<Session>(r)),
+  impersonate: (sessionId: string, instruction = "") =>
+    fetch(`/api/sessions/${sessionId}/impersonate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ instruction }),
+    }).then((r) => readJson<ImpersonateOut>(r)),
   getSessionLorebooks: (sessionId: string) =>
     fetch(`/api/sessions/${sessionId}/lorebooks`).then((r) => readJson<Schema["SessionLorebookListOut"]>(r)),
   putSessionLorebooks: (
@@ -295,7 +319,7 @@ export const api = {
     fetch(`/api/sessions/${sessionId}/context/messages/${messageId}`, {
       method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     }).then((r) => readJson<Schema["DocumentMessageOut"]>(r)),
-  patchMessage: (sessionId: string, messageId: string, body: { selected?: boolean }) =>
+  patchMessage: (sessionId: string, messageId: string, body: { selected?: boolean; excluded?: boolean }) =>
     fetch(`/api/sessions/${sessionId}/messages/${messageId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => readJson<Message>(r)),
   deleteMessage: (sessionId: string, messageId: string) =>
     fetch(`/api/sessions/${sessionId}/messages/${messageId}`, { method: "DELETE" }).then((r) => readJson<MessageDeletion>(r)),
@@ -503,6 +527,57 @@ export const regexRulesApi = {
     fetch("/api/regex-rules/test", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     }).then((r) => readJson<Schema["RegexTestOut"]>(r)),
+};
+
+export const variablesApi = {
+  get: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}/variables`).then((r) => readJson<SessionVariables>(r)),
+  put: (sessionId: string, variables: Record<string, unknown>, merge = false) =>
+    fetch(`/api/sessions/${sessionId}/variables`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ variables, merge }),
+    }).then((r) => readJson<SessionVariables>(r)),
+  restore: (sessionId: string, messageId: string) =>
+    fetch(`/api/sessions/${sessionId}/variables/restore`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message_id: messageId }),
+    }).then((r) => readJson<SessionVariables>(r)),
+};
+
+export const importApi = {
+  inspect: (file: File) =>
+    fetch(`/api/import/inspect?filename=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: file,
+    }).then((r) => readJson<ImportInspectOut>(r)),
+  commit: (file: File, name?: string) => {
+    const qs = new URLSearchParams({ filename: file.name });
+    if (name && name.trim()) qs.set("name", name.trim());
+    return fetch(`/api/import/commit?${qs.toString()}`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: file,
+    }).then((r) => readJson<ImportCommitOut>(r));
+  },
+};
+
+export const authApi = {
+  status: () => fetch("/api/auth/status").then((r) => readJson<AuthStatus>(r)),
+  login: (password: string) =>
+    fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password }),
+    }).then((r) => readJson<AuthLoginOut>(r)),
+  logout: () =>
+    fetch("/api/auth/logout", { method: "POST" }).then((r) => readJson<AuthStatus>(r)),
+};
+
+export const backupApi = {
+  info: () => fetch("/api/backup/info").then((r) => readJson<BackupInfo>(r)),
 };
 
 export type ToolCallEvent = { id: string; name: string; args?: Record<string, unknown> | null };

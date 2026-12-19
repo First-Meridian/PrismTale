@@ -67,6 +67,21 @@ from .st_import import (
     resolve_order_entry,
     split_at_history,
 )
+from .variables import (
+    TemplateExprError,
+    add_var_path,
+    apply_variable_macros,
+    eval_template_expr,
+    extract_variable_updates,
+    format_var_value,
+    get_var_path,
+    has_var_path,
+    merge_variables,
+    parse_scalar_value,
+    render_conditional_template,
+    set_var_path,
+    unset_var_path,
+)
 
 __version__ = "0.2.0"
 
@@ -133,4 +148,17 @@ __all__ = [
     "export_st",
     "classify",
     "split_at_history",
+    "TemplateExprError",
+    "get_var_path",
+    "has_var_path",
+    "set_var_path",
+    "unset_var_path",
+    "add_var_path",
+    "merge_variables",
+    "parse_scalar_value",
+    "format_var_value",
+    "apply_variable_macros",
+    "eval_template_expr",
+    "render_conditional_template",
+    "extract_variable_updates",
 ]
