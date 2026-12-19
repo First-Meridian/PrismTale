@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, GitBranch, Pencil, RefreshCw, SlidersHorizon
 import { memo, useState } from "react";
 import type { GreetingOption, Message } from "../lib/api";
 import { appendGuidanceSnippet, type GuidanceSnippetItem } from "../lib/guidanceSnippets";
-import type { PostprocessConfig } from "../lib/messageContent";
+import type { DisplayRegexRule, PostprocessConfig, RenderPreferences } from "../lib/messageContent";
 import type { RegenerationView } from "../lib/regeneration";
 import { GuidanceSnippetBar } from "./GuidanceSnippetBar";
 import { CopyButton, Markdown, ReasoningBlock } from "./Markdown";
@@ -42,7 +42,7 @@ function readGuidance(meta: Record<string, unknown> | undefined, variants: Messa
 
 export type GuidanceSnippetOption = GuidanceSnippetItem;
 
-export const MessageVersions = memo(function MessageVersions({ variants, busy, onSelect, onRegenerate, onDelete, onEdit, onChoice, choicesDisabled, onBranch, regeneration, guidanceSnippets, onSaveSnippet, postprocess, eagerBody = true, greetingOptions, canSwitchGreeting = false, onSwitchGreeting }: {
+export const MessageVersions = memo(function MessageVersions({ variants, busy, onSelect, onRegenerate, onDelete, onEdit, onChoice, choicesDisabled, onBranch, regeneration, guidanceSnippets, onSaveSnippet, postprocess, displayRegexRules, renderPrefs, messageDepth = 0, userName, charName, eagerBody = true, greetingOptions, canSwitchGreeting = false, onSwitchGreeting }: {
   variants: Message[]; busy: boolean;
   onSelect: (id: string) => void;
   onRegenerate: (id: string, options?: { instruction: string; includeDraft: boolean }) => void; onDelete: (message: Message) => void;
@@ -53,6 +53,11 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
   guidanceSnippets?: GuidanceSnippetOption[];
   onSaveSnippet?: (content: string) => void;
   postprocess?: PostprocessConfig;
+  displayRegexRules?: readonly DisplayRegexRule[];
+  renderPrefs?: RenderPreferences;
+  messageDepth?: number;
+  userName?: string;
+  charName?: string;
   eagerBody?: boolean;
   greetingOptions?: GreetingOption[];
   canSwitchGreeting?: boolean;
@@ -70,7 +75,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
   const controls = total > 1 && <div className="version-controls"><button type="button" className="icon-button" aria-label="上一版回复" disabled={index === 0} onClick={() => { if (index > 0) setShownId(variants[index - 1].id); }}><ChevronLeft size={15} /></button>
     <span>{index + 1} / {total}</span><button type="button" className="icon-button" aria-label="下一版回复" disabled={index === total - 1} onClick={() => { if (index < total - 1) setShownId(variants[index + 1]?.id ?? pendingId!); }}><ChevronRight size={15} /></button></div>;
   if (pendingId && shownId === pendingId && regeneration) return <StreamingReply
-    turn={{ ...regeneration.turn, committedReplyId: regeneration.committedReplyId }} run={regeneration.run} busy={regeneration.busy} userMessageId={regeneration.userMessageId} postprocess={postprocess}>
+    turn={{ ...regeneration.turn, committedReplyId: regeneration.committedReplyId }} run={regeneration.run} busy={regeneration.busy} userMessageId={regeneration.userMessageId} postprocess={postprocess} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} userName={userName} charName={charName}>
     <div className="message-actions flex-wrap">{controls}<span className="text-xs text-ui-dim">新版本 · {regeneration.committedReplyId ? "已保存" : "尚未保存"}</span></div>
   </StreamingReply>;
   const message = variants[index];
@@ -112,9 +117,28 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
       {Boolean(message.context_revision) && <span className="badge">已编辑</span>}
     </div>
     <div className="message-body">
-      {reasoning.trim() && <ReasoningBlock text={reasoning} />}
+      {reasoning.trim() && (
+        <ReasoningBlock
+          text={reasoning}
+          displayRegexRules={displayRegexRules}
+          messageDepth={messageDepth}
+          userName={userName}
+          charName={charName}
+        />
+      )}
       <DeferredMessageBody key={message.id} text={message.content} eager={eagerBody}>
-        <Markdown text={message.content || "（未返回正文）"} postprocess={postprocess} onChoice={onChoice} choicesDisabled={busy || choicesDisabled} />
+        <Markdown
+          text={message.content || "（未返回正文）"}
+          postprocess={postprocess}
+          displayRegexRules={displayRegexRules}
+          renderPrefs={renderPrefs}
+          messageDepth={messageDepth}
+          messageId={message.id}
+          userName={userName}
+          charName={charName}
+          onChoice={onChoice}
+          choicesDisabled={busy || choicesDisabled}
+        />
       </DeferredMessageBody>
     </div>
     <MessageStats

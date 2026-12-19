@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -58,11 +58,19 @@ class MacroHintsOut(BaseModel):
 
 
 class PreferencesIn(BaseModel):
-    log_retention_turns: int = Field(default=DEFAULT_LOG_RETENTION_TURNS, ge=0, le=5000)
+    log_retention_turns: Optional[int] = Field(default=None, ge=0, le=5000)
+    allow_external_media: Optional[bool] = None
+    enable_html_render: Optional[bool] = None
+    enable_iframe_sandbox: Optional[bool] = None
+    iframe_render_depth: Optional[int] = Field(default=None, ge=0, le=50)
 
 
 class PreferencesOut(BaseModel):
     log_retention_turns: int
+    allow_external_media: bool = False
+    enable_html_render: bool = True
+    enable_iframe_sandbox: bool = True
+    iframe_render_depth: int = 4
     pruned_logs: int = 0
 
 
@@ -113,12 +121,23 @@ async def put_identity(body: IdentityIn) -> Dict[str, Any]:
 async def get_preferences() -> Dict[str, Any]:
     async with dbsession.connected() as conn:
         prefs = await load_preferences(conn)
-    return {"log_retention_turns": prefs["log_retention_turns"], "pruned_logs": 0}
+    return {**prefs, "pruned_logs": 0}
 
 
 @router.put("/settings/preferences", response_model=PreferencesOut)
 async def put_preferences(body: PreferencesIn) -> Dict[str, Any]:
     async with dbsession.connected() as conn:
-        saved = await save_preferences(conn, log_retention_turns=body.log_retention_turns)
-        pruned = await store.prune_all_logs(conn, saved["log_retention_turns"])
-    return {"log_retention_turns": saved["log_retention_turns"], "pruned_logs": pruned}
+        saved = await save_preferences(
+            conn,
+            log_retention_turns=body.log_retention_turns,
+            allow_external_media=body.allow_external_media,
+            enable_html_render=body.enable_html_render,
+            enable_iframe_sandbox=body.enable_iframe_sandbox,
+            iframe_render_depth=body.iframe_render_depth,
+        )
+        pruned = (
+            await store.prune_all_logs(conn, saved["log_retention_turns"])
+            if body.log_retention_turns is not None
+            else 0
+        )
+    return {**saved, "pruned_logs": pruned}

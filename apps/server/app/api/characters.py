@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from ..db import session as dbsession, store
-from ..services import character_cards
+from ..services import character_cards, lorebooks, regex_rules
 
 router = APIRouter(tags=["materials"])
 MaterialKind = Literal["character", "world_background", "writing_style", "guidance"]
@@ -78,10 +78,23 @@ class CharacterCardOut(BaseModel):
     greetings: list[GreetingItemOut] = Field(default_factory=list)
     has_embedded_worldbook: bool = False
     embedded_regex_count: int = 0
+    linked_lorebook_id: Optional[str] = None
+    linked_regex_count: int = 0
     revision: int
     sort_order: int = 0
     created_at: int
     updated_at: int
+
+
+class CharacterUnpackIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    replace_existing: bool = False
+
+
+class CharacterUnpackOut(BaseModel):
+    lorebook_id: Optional[str] = None
+    lorebook_entries: int = 0
+    regex_rules_count: int = 0
 
 
 class CharacterCardList(BaseModel):
@@ -116,6 +129,44 @@ async def create_card(body: CharacterCardIn):
         )
 
 
+async def _unpack_card_assets(conn, card: dict[str, Any], *, replace_existing: bool = False) -> dict[str, Any]:
+    cd = card.get("card_data")
+    if not isinstance(cd, dict):
+        return {"lorebook_id": None, "lorebook_entries": 0, "regex_rules_count": 0}
+    lore_id: Optional[str] = None
+    lore_entries = 0
+    book_raw = cd.get("character_book")
+    if isinstance(book_raw, dict) and book_raw.get("entries"):
+        unpacked_book = await lorebooks.unpack_character_book(
+            conn,
+            card_id=card["id"],
+            card_name=card["name"],
+            character_book=book_raw,
+            replace_existing=replace_existing,
+            commit=False,
+        )
+        if unpacked_book is not None:
+            lore_id = unpacked_book["id"]
+            lore_entries = int(unpacked_book.get("entry_count") or len(unpacked_book.get("entries") or []))
+    rx_count = 0
+    ext = cd.get("extensions")
+    if isinstance(ext, dict) and isinstance(ext.get("regex_scripts"), list) and ext["regex_scripts"]:
+        unpacked_rx = await regex_rules.unpack_character_regexes(
+            conn,
+            card_id=card["id"],
+            card_name=card["name"],
+            extensions=ext,
+            replace_existing=replace_existing,
+            commit=False,
+        )
+        rx_count = len(unpacked_rx)
+    return {
+        "lorebook_id": lore_id,
+        "lorebook_entries": lore_entries,
+        "regex_rules_count": rx_count,
+    }
+
+
 @router.post("/characters/import", response_model=CharacterCardOut, status_code=201)
 @router.post("/materials/import", response_model=CharacterCardOut, status_code=201)
 async def import_card(
@@ -148,7 +199,7 @@ async def import_card(
     except (ValueError, TypeError, ValidationError) as exc:
         raise HTTPException(422, "资料导入失败：" + str(exc)[:300]) from exc
     async with dbsession.connected() as conn:
-        return await character_cards.insert(
+        created = await character_cards.insert(
             conn,
             body.name.strip(),
             body.content,
@@ -158,6 +209,25 @@ async def import_card(
             card_data=body.card_data,
             avatar_bytes=avatar_bytes,
         )
+        if body.kind == "character" and isinstance(created.get("card_data"), dict):
+            await _unpack_card_assets(conn, created, replace_existing=False)
+            await conn.commit()
+            created = await character_cards.get_card(conn, created["id"]) or created
+        return created
+
+
+@router.post("/characters/{card_id}/unpack", response_model=CharacterUnpackOut)
+@router.post("/materials/{card_id}/unpack", response_model=CharacterUnpackOut)
+async def unpack_card(card_id: str, body: Optional[CharacterUnpackIn] = None):
+    replace_existing = bool(body.replace_existing) if body is not None else False
+    async with dbsession.connected() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        card = await character_cards.get_card(conn, card_id)
+        if not card:
+            raise HTTPException(404, "资料不存在")
+        result = await _unpack_card_assets(conn, card, replace_existing=replace_existing)
+        await conn.commit()
+        return result
 
 
 @router.put("/materials/reorder", response_model=CharacterCardList)

@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, CopyPlus, Download, FileText, Layers, LockKeyhole, LoaderCircle, MoreHorizontal, Pencil, Plus, RefreshCw, Replace, ScanSearch, SlidersHorizontal, Square, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, Check, CopyPlus, Download, FileText, Layers, LockKeyhole, LoaderCircle, MoreHorizontal, Pencil, Plus, RefreshCw, Replace, ScanSearch, SlidersHorizontal, Square, Trash2, Users } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
@@ -20,11 +20,11 @@ import { ConversationDocument } from "../components/ConversationDocument";
 import { Inspector } from "../components/Inspector";
 import { FrozenPreset } from "../components/FrozenPreset";
 import { CopyButton } from "../components/Markdown";
-import { api, type CharacterCard, type Message, type Run, type SamplingSettings, type SessionCharacterItem, type SessionCharactersUpdateIn } from "../lib/api";
+import { api, lorebooksApi, type CharacterCard, type Message, type Run, type SamplingSettings, type SessionCharacterItem, type SessionCharactersUpdateIn } from "../lib/api";
 import { activeRun, hasPendingRun, runChatTurn } from "../lib/chatTurn";
 import { readTextDraft, writeTextDraft } from "../lib/drafts";
 import { appendGuidanceSnippet } from "../lib/guidanceSnippets";
-import type { PostprocessConfig } from "../lib/messageContent";
+import type { DisplayRegexRule, PostprocessConfig, RenderPreferences } from "../lib/messageContent";
 import { useMessageNavigation } from "../lib/useMessageNavigation";
 import { useSessionCopy } from "../lib/useSessionCopy";
 import { useMessageDeletion } from "../lib/useMessageDeletion";
@@ -36,6 +36,7 @@ const NO_MESSAGES: Message[] = [];
 const NO_RUNS: Run[] = [];
 const NO_SNIPPETS: CharacterCard[] = [];
 const NO_CHARACTERS: SessionCharacterItem[] = [];
+const NO_DISPLAY_RULES: DisplayRegexRule[] = [];
 
 function readDirectionStorage(key: string): string {
   try {
@@ -81,13 +82,45 @@ export default function Chat() {
   const [connectionOpen, setConnectionOpen] = useState(false);
   const [samplingOpen, setSamplingOpen] = useState(false);
   const [charactersOpen, setCharactersOpen] = useState(false);
+  const [lorebooksOpen, setLorebooksOpen] = useState(false);
   const [characterSearch, setCharacterSearch] = useState("");
+  const preferences = useQuery({
+    queryKey: ["settings", "preferences"],
+    queryFn: () => api.getPreferences(),
+    staleTime: 60000,
+  });
+  const renderPrefs = useMemo<RenderPreferences>(() => ({
+    allowExternalMedia: Boolean(preferences.data?.allow_external_media),
+    enableHtmlRender: preferences.data?.enable_html_render ?? true,
+    enableIframeSandbox: preferences.data?.enable_iframe_sandbox ?? true,
+    iframeRenderDepth: preferences.data?.iframe_render_depth ?? 4,
+  }), [
+    preferences.data?.allow_external_media,
+    preferences.data?.enable_html_render,
+    preferences.data?.enable_iframe_sandbox,
+    preferences.data?.iframe_render_depth,
+  ]);
+  const displayRegexRules = (session.data?.display_regex_rules as DisplayRegexRule[] | undefined) ?? NO_DISPLAY_RULES;
+  const sessionLorebooksQuery = useQuery({
+    queryKey: ["session-lorebooks", sessionId],
+    queryFn: () => api.getSessionLorebooks(sessionId),
+    enabled: lorebooksOpen,
+  });
+  const allLorebooksQuery = useQuery({
+    queryKey: ["lorebooks"],
+    queryFn: () => lorebooksApi.list(),
+    enabled: lorebooksOpen,
+  });
   const characterLibrary = useQuery({
     queryKey: ["characters"],
     queryFn: () => api.listCharacters(),
     enabled: charactersOpen,
   });
   const sessionCharacters = session.data?.characters ?? NO_CHARACTERS;
+  const primaryCharName = useMemo(
+    () => sessionCharacters.find((item) => item.active)?.name ?? sessionCharacters[0]?.name ?? "助手",
+    [sessionCharacters],
+  );
   const activeCharacterIdsKey = useMemo(
     () => sessionCharacters.filter((item) => item.active).map((item) => item.id).join(","),
     [sessionCharacters],
@@ -255,6 +288,16 @@ export default function Chat() {
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       void queryClient.invalidateQueries({ queryKey: ["session-preset", sessionId] });
       void queryClient.invalidateQueries({ queryKey: ["preset-sync", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["session-lorebooks", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
+    },
+  });
+  const updateSessionLorebooks = useMutation({
+    mutationFn: (items: { lorebook_id: string; enabled: boolean; priority: number }[]) =>
+      api.putSessionLorebooks(sessionId, items),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["session-lorebooks", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["session", sessionId] });
       void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
     },
   });
@@ -445,6 +488,17 @@ export default function Chat() {
                 : ""}
           </span>
         </button>
+        <span className="context-divider" />
+        <button
+          type="button"
+          className="frozen-preset-button"
+          disabled={busy}
+          title="查看或开关本会话生效的世界书（全局、角色专属与会话私用）"
+          onClick={() => { updateSessionLorebooks.reset(); setLorebooksOpen(true); }}
+        >
+          <BookOpen size={12} />
+          <span>世界书{session.data?.active_lorebook_count ? ` (${session.data.active_lorebook_count})` : ""}</span>
+        </button>
         <span className="context-divider" /><Layers size={14} />
         {session.data?.frozen_preset ? <>
           <button className="frozen-preset-button" aria-label="查看冻结预设" onClick={() => setPresetOpen(true)} title="查看本对话固定的预设内容">
@@ -492,14 +546,15 @@ export default function Chat() {
         {messages.isLoading && <p className="text-center text-ui-dim">加载消息…</p>}
         {messages.error && <div className="error-banner">消息加载失败。<button className="text-button" onClick={() => void messages.refetch()}>重新加载</button></div>}
         {!messages.isLoading && !messages.error && items.length === 0 && !busy && <div className="chat-empty"><h2>有什么可以帮你？</h2><p>发送消息，与 {session.data?.model.split("/").pop()} 开始对话。</p>{(session.data?.greeting_options?.length ?? 0) > 0 && <button type="button" className="btn subtle" disabled={switchGreeting.isPending} onClick={() => { const first = session.data?.greeting_options?.[0]; if (first) switchGreeting.mutate({ card_id: first.card_id, greeting_index: first.index }); }}>载入角色开场白（{session.data?.greeting_options?.length} 条可选）</button>}</div>}
-        {indexed.visible.map((message) => {
+        {indexed.visible.map((message, visibleIndex) => {
           const actionBusy = busy || savingContext || patchMessage.isPending || setting.isPending || copySession.isPending || deletion.isPending || switchGreeting.isPending;
+          const messageDepth = indexed.visible.length - 1 - visibleIndex;
           if (message.role === "assistant") {
             const replyKey = message.reply_to_id || message.id;
             const variants = indexed.replies.get(replyKey)!;
             return <MessageVersions key={`replies-${replyKey}`} variants={variants} busy={actionBusy}
               onChoice={chooseReply} choicesDisabled={!canSend} onSelect={selectReply} onRegenerate={regenerateReply} onDelete={requestDelete} onEdit={startEdit}
-              onBranch={branchReply} guidanceSnippets={guidanceSnippets} onSaveSnippet={requestSaveSnippet} postprocess={session.data?.postprocess as PostprocessConfig} eagerBody={indexed.eager.has(message.id)} regeneration={regeneration?.userMessageId === replyKey ? regeneration : undefined}
+              onBranch={branchReply} guidanceSnippets={guidanceSnippets} onSaveSnippet={requestSaveSnippet} postprocess={session.data?.postprocess as PostprocessConfig} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} messageDepth={messageDepth} charName={primaryCharName} eagerBody={indexed.eager.has(message.id)} regeneration={regeneration?.userMessageId === replyKey ? regeneration : undefined}
               greetingOptions={session.data?.greeting_options} canSwitchGreeting={canSwitchGreeting}
               onSwitchGreeting={handleSwitchGreeting} />;
           }
@@ -525,7 +580,7 @@ export default function Chat() {
         {turn.pendingUser && !items.some((item) => item.role === "user" && item.seq > turn.baselineSeq) && <article className="message message-user"><div className="message-label">你{Boolean(turn.pendingDirection?.trim()) && <span className="badge">含本轮指导</span>}</div><div className="message-body"><p className="whitespace-pre-wrap break-words">{turn.pendingUser}</p></div>{Boolean(turn.pendingDirection?.trim()) && <details className="message-guidance-note message-user-guidance"><summary><span className="badge">本轮指导</span><span className="message-guidance-preview">{turn.pendingDirection}</span></summary><p>{turn.pendingDirection}</p></details>}<MessageStats text={turn.pendingUser} /></article>}
         {!isRegeneratingTurn && (turn.running || turn.error) && !hasRunTimeline && <DocumentProgress turn={turn} run={currentRun ?? latestRun} busy={busy} />}
         {currentRun?.kind === "summary" && <RunTimeline sessionId={sessionId} run={currentRun} onDocument={() => setDocumentOpen(true)} />}
-        {!isRegeneratingTurn && (busy || turn.previewText || turn.reasoningText) && !waitingForInput && !replyAlreadyVisible && <StreamingReply turn={turn} run={currentRun} busy={busy} postprocess={session.data?.postprocess as PostprocessConfig} />}
+        {!isRegeneratingTurn && (busy || turn.previewText || turn.reasoningText) && !waitingForInput && !replyAlreadyVisible && <StreamingReply turn={turn} run={currentRun} busy={busy} postprocess={session.data?.postprocess as PostprocessConfig} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} charName={primaryCharName} />}
         {!isRegeneratingTurn && runIssues}
       </div>
     </div>
@@ -1058,6 +1113,101 @@ export default function Chat() {
           </div>
           <div className="dialog-actions">
             <button type="button" className="btn primary" disabled={updateCharacters.isPending} onClick={() => setCharactersOpen(false)}>完成</button>
+          </div>
+        </Dialog>
+      );
+    })()}
+    {lorebooksOpen && (() => {
+      const currentItems = sessionLorebooksQuery.data?.items ?? [];
+      const allBooks = allLorebooksQuery.data?.items ?? [];
+      const shownIds = new Set(currentItems.map((item) => item.id));
+      const extraAttachable = allBooks.filter((book) => !shownIds.has(book.id));
+      const saveBindings = (nextList: { lorebook_id: string; enabled: boolean; priority: number }[]) => {
+        updateSessionLorebooks.mutate(nextList);
+      };
+      const buildBaseBindings = () =>
+        currentItems
+          .filter((item) => item.bound || item.source === "session" || item.session_enabled !== item.enabled)
+          .map((item, idx) => ({
+            lorebook_id: item.id,
+            enabled: Boolean(item.session_enabled),
+            priority: item.priority ?? idx,
+          }));
+      return (
+        <Dialog title="本会话世界书" wide onClose={() => { if (!updateSessionLorebooks.isPending) setLorebooksOpen(false); }}>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ui-dim">
+              <span>勾选开关可在本对话中独立启用/停用全局或角色世界书；发送消息时将按关键词与深度自动触发。</span>
+              <Link className="text-button" to="/lorebooks">前往世界书管理</Link>
+            </div>
+            {sessionLorebooksQuery.isLoading ? (
+              <p className="text-xs text-ui-dim">加载中…</p>
+            ) : currentItems.length > 0 ? (
+              <ul className="space-y-2">
+                {currentItems.map((book) => (
+                  <li key={book.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-ui-line bg-ui-bg/60 px-3 py-2 text-sm">
+                    <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(book.session_enabled)}
+                        disabled={busy || updateSessionLorebooks.isPending}
+                        onChange={(e) => {
+                          const base = buildBaseBindings().filter((b) => b.lorebook_id !== book.id);
+                          base.push({ lorebook_id: book.id, enabled: e.target.checked, priority: book.priority ?? 0 });
+                          saveBindings(base);
+                        }}
+                      />
+                      <span className="truncate font-medium text-ui-ink">{book.name}</span>
+                      <span className="badge text-[10px]">
+                        {book.source === "character" ? "角色专属" : book.source === "session" ? "会话绑定" : "全局"}
+                      </span>
+                      <span className="text-xs text-ui-dim">{book.enabled_entry_count ?? 0} 条启用</span>
+                    </label>
+                    <Link className="copy-button text-xs" to={`/lorebooks?book=${encodeURIComponent(book.id)}`}>编辑</Link>
+                    {book.source === "session" && (
+                      <button
+                        type="button"
+                        className="copy-button text-xs text-red-400"
+                        disabled={busy || updateSessionLorebooks.isPending}
+                        onClick={() => {
+                          saveBindings(buildBaseBindings().filter((b) => b.lorebook_id !== book.id));
+                        }}
+                      >
+                        解绑
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-ui-dim">当前会话尚无生效世界书。</p>
+            )}
+            {extraAttachable.length > 0 && (
+              <section className="space-y-2 border-t border-ui-line pt-3">
+                <span className="block text-xs font-medium text-ui-dim">附加其他世界书到本会话</span>
+                <div className="flex flex-wrap gap-2">
+                  {extraAttachable.map((book) => (
+                    <button
+                      key={book.id}
+                      type="button"
+                      className="btn subtle text-xs"
+                      disabled={busy || updateSessionLorebooks.isPending}
+                      onClick={() => {
+                        const base = buildBaseBindings().filter((b) => b.lorebook_id !== book.id);
+                        base.push({ lorebook_id: book.id, enabled: true, priority: base.length + 10 });
+                        saveBindings(base);
+                      }}
+                    >
+                      <Plus size={13} />{book.name}（{book.enabled_entry_count ?? 0}）
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+            {updateSessionLorebooks.error && <p className="error-banner">{updateSessionLorebooks.error.message}</p>}
+          </div>
+          <div className="dialog-actions">
+            <button type="button" className="btn primary" onClick={() => setLorebooksOpen(false)}>完成</button>
           </div>
         </Dialog>
       );

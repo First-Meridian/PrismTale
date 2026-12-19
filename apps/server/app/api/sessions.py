@@ -17,7 +17,9 @@ from ..services import runs, chat as chat_service
 from ..services import (
     character_cards,
     frozen_presets,
+    lorebooks,
     message_deletion,
+    regex_rules,
     session_characters,
     session_copies,
     session_import_search,
@@ -41,6 +43,7 @@ class SessionIn(BaseModel):
     character_ids: List[str] = Field(default_factory=list, max_length=50)
     world_card_id: Optional[str] = None
     style_card_id: Optional[str] = None
+    lorebook_ids: List[str] = Field(default_factory=list, max_length=50)
     protocol: Optional[Literal["tool_context", "classic_chat"]] = None
     stream: Optional[bool] = None
     greeting_card_id: Optional[str] = None
@@ -183,6 +186,42 @@ class SessionOut(BaseModel):
     preset_sync: Optional[PresetSyncInfo] = None
     preset_freeze_error: Optional[str] = None
     fork_origin: Optional[SessionOrigin] = None
+    display_regex_rules: List[Dict[str, Any]] = Field(default_factory=list)
+    active_lorebook_count: int = 0
+
+
+class SessionLorebookBindingIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lorebook_id: str = Field(min_length=1, max_length=120)
+    enabled: bool = True
+    priority: int = 0
+
+
+class SessionLorebookListUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: List[SessionLorebookBindingIn] = Field(default_factory=list, max_length=100)
+
+
+class SessionLorebookItemOut(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    scope: str = "global"
+    owner_id: Optional[str] = None
+    enabled: bool = True
+    config: Dict[str, Any] = Field(default_factory=dict)
+    entry_count: int = 0
+    enabled_entry_count: int = 0
+    created_at: int
+    updated_at: int
+    source: Literal["global", "session", "character"] = "global"
+    bound: bool = False
+    session_enabled: bool = True
+    priority: int = 0
+
+
+class SessionLorebookListOut(BaseModel):
+    items: List[SessionLorebookItemOut] = Field(default_factory=list)
 
 
 class SessionList(BaseModel):
@@ -351,7 +390,23 @@ def session_public(row: Dict[str, Any]) -> Dict[str, Any]:
         "preset_sync": frozen.get("sync") if frozen else None,
         "preset_freeze_error": row.get("preset_freeze_error"),
         "fork_origin": params.get("fork_origin"),
+        "display_regex_rules": [],
+        "active_lorebook_count": 0,
     }
+
+
+async def _enrich_session_public(conn, row: Dict[str, Any]) -> Dict[str, Any]:
+    pub = session_public(row)
+    _participants, active_ids, _user_id, _user_card = session_characters.extract_session_characters(row)
+    lb_items = await lorebooks.list_session_lorebooks(conn, row["id"], active_character_ids=active_ids)
+    pub["active_lorebook_count"] = sum(1 for item in lb_items if item.get("session_enabled"))
+    effective_rules = await regex_rules.effective_engine_rules(
+        conn,
+        preset_postprocess=pub.get("postprocess"),
+        active_character_ids=active_ids,
+    )
+    pub["display_regex_rules"] = regex_rules.serialize_display_rules(effective_rules)
+    return pub
 
 
 def message_public(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -465,9 +520,16 @@ async def create_session(body: SessionIn) -> Dict[str, Any]:
                 selected=True,
                 commit=False,
             )
+        if body.lorebook_ids:
+            await lorebooks.set_session_lorebooks(
+                conn,
+                created["id"],
+                [{"lorebook_id": lid, "enabled": True, "priority": idx} for idx, lid in enumerate(body.lorebook_ids)],
+                commit=False,
+            )
         await conn.commit()
         row = await store.get_session(conn, created["id"])
-    return session_public(row)
+        return await _enrich_session_public(conn, row)
 
 
 @router.get("/sessions/search", response_model=SessionSearchOut)
@@ -611,7 +673,7 @@ async def patch_session(session_id: str, body: SessionPatch) -> Dict[str, Any]:
                 fields["pinned_at"] = store.now() if body.pinned else None
             await store.update_session(conn, session_id, fields)
         row = await store.get_session(conn, session_id)
-    return session_public(row)
+        return await _enrich_session_public(conn, row)
 
 
 @router.get("/sessions/{session_id}/context/messages")
@@ -708,9 +770,40 @@ async def export_session(
 async def get_session(session_id: str) -> Dict[str, Any]:
     async with dbsession.connected() as conn:
         row = await store.get_session(conn, session_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="session not found")
-    return session_public(row)
+        if row is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        return await _enrich_session_public(conn, row)
+
+
+@router.get("/sessions/{session_id}/lorebooks", response_model=SessionLorebookListOut)
+async def get_session_lorebooks(session_id: str) -> Dict[str, Any]:
+    async with dbsession.connected() as conn:
+        row = await store.get_session(conn, session_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        _participants, active_ids, _uid, _ucard = session_characters.extract_session_characters(row)
+        items = await lorebooks.list_session_lorebooks(conn, session_id, active_character_ids=active_ids)
+    return {"items": items}
+
+
+@router.put("/sessions/{session_id}/lorebooks", response_model=SessionLorebookListOut)
+async def put_session_lorebooks(session_id: str, body: SessionLorebookListUpdateIn) -> Dict[str, Any]:
+    async with dbsession.connected() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        await runs.require_idle(conn, session_id)
+        row = await store.get_session(conn, session_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        await lorebooks.set_session_lorebooks(
+            conn,
+            session_id,
+            [item.model_dump() for item in body.items],
+            commit=False,
+        )
+        await conn.commit()
+        _participants, active_ids, _uid, _ucard = session_characters.extract_session_characters(row)
+        items = await lorebooks.list_session_lorebooks(conn, session_id, active_character_ids=active_ids)
+    return {"items": items}
 
 
 @router.put("/sessions/{session_id}/characters", response_model=SessionOut)
@@ -733,7 +826,7 @@ async def put_session_characters(session_id: str, body: SessionCharactersUpdateI
         except SpecError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         await conn.commit()
-    return session_public(updated)
+        return await _enrich_session_public(conn, updated)
 
 
 @router.put("/sessions/{session_id}/greeting", response_model=SessionGreetingSwitchOut)
@@ -887,7 +980,7 @@ async def sync_session_preset(session_id: str) -> Dict[str, Any]:
         except (MacroResolutionError, SpecError, ValueError, TypeError, KeyError) as exc:
             raise HTTPException(422, "无法同步预设：%s" % exc) from exc
         await conn.commit()
-    return session_public(row)
+        return await _enrich_session_public(conn, row)
 
 
 @router.post("/sessions/{session_id}/preset/freeze", response_model=SessionOut)
@@ -900,9 +993,9 @@ async def retry_legacy_freeze(session_id: str) -> Dict[str, Any]:
             raise HTTPException(404, "session not found")
         row = await frozen_presets.ensure_frozen(conn, row, retry=True)
         await conn.commit()
-    if row.get("preset_freeze_error"):
-        raise HTTPException(422, row["preset_freeze_error"])
-    return session_public(row)
+        if row.get("preset_freeze_error"):
+            raise HTTPException(422, row["preset_freeze_error"])
+        return await _enrich_session_public(conn, row)
 
 
 @router.get("/sessions/{session_id}/messages", response_model=MessageList)

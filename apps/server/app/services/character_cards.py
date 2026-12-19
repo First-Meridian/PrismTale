@@ -222,7 +222,40 @@ def public(row) -> dict:
     has_wb, regex_count = _embedded_metadata_summary(card_data)
     result["has_embedded_worldbook"] = has_wb
     result["embedded_regex_count"] = regex_count
+    result["linked_lorebook_id"] = None
+    result["linked_regex_count"] = 0
     return result
+
+
+async def _enrich_linked_assets(conn, cards: list[dict]) -> list[dict]:
+    char_cards = [c for c in cards if c.get("kind") == "character" and c.get("id")]
+    if not char_cards:
+        return cards
+    ids = [str(c["id"]) for c in char_cards]
+    placeholders = ",".join("?" for _ in ids)
+    lore_cur = await conn.execute(
+        f"SELECT owner_id, id FROM lorebooks WHERE scope='character' AND owner_id IN ({placeholders}) ORDER BY created_at ASC",
+        ids,
+    )
+    lore_by_owner: dict[str, str] = {}
+    for row in await lore_cur.fetchall():
+        oid = str(row["owner_id"])
+        if oid not in lore_by_owner:
+            lore_by_owner[oid] = str(row["id"])
+    await lore_cur.close()
+
+    rx_cur = await conn.execute(
+        f"SELECT owner_id, COUNT(*) AS cnt FROM regex_rules WHERE owner_kind='character' AND owner_id IN ({placeholders}) GROUP BY owner_id",
+        ids,
+    )
+    rx_by_owner = {str(row["owner_id"]): int(row["cnt"] or 0) for row in await rx_cur.fetchall()}
+    await rx_cur.close()
+
+    for card in char_cards:
+        cid = str(card["id"])
+        card["linked_lorebook_id"] = lore_by_owner.get(cid)
+        card["linked_regex_count"] = rx_by_owner.get(cid, 0)
+    return cards
 
 
 # --------------------------------------------------------------------------- #
@@ -240,7 +273,10 @@ async def list_cards(conn, kind: str = "character") -> list[dict]:
             "SELECT * FROM character_cards WHERE kind=? AND deleted_at IS NULL ORDER BY updated_at DESC, id",
             (kind,),
         )
-    return [public(row) for row in await cursor.fetchall()]
+    items = [public(row) for row in await cursor.fetchall()]
+    if kind == "character":
+        await _enrich_linked_assets(conn, items)
+    return items
 
 
 async def get_card(conn, card_id: str, *, include_deleted: bool = False) -> dict | None:
@@ -248,7 +284,12 @@ async def get_card(conn, card_id: str, *, include_deleted: bool = False) -> dict
     if not include_deleted:
         sql += " AND deleted_at IS NULL"
     row = await (await conn.execute(sql, (card_id,))).fetchone()
-    return public(row) if row else None
+    if not row:
+        return None
+    card = public(row)
+    if card.get("kind") == "character":
+        await _enrich_linked_assets(conn, [card])
+    return card
 
 
 async def get_card_raw(conn, card_id: str, *, include_deleted: bool = False) -> dict | None:

@@ -2,12 +2,12 @@ import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Run } from "../lib/api";
 import type { TurnState } from "../stores/stream";
-import type { PostprocessConfig } from "../lib/messageContent";
+import type { DisplayRegexRule, PostprocessConfig, RenderPreferences } from "../lib/messageContent";
 import { CopyButton, Markdown, ReasoningBlock } from "./Markdown";
 import { MessageStats } from "./MessageStats";
 
-export function StreamingReply({ turn, run, busy, userMessageId, postprocess, children }: {
-  turn: TurnState; run?: Run; busy: boolean; userMessageId?: string; postprocess?: PostprocessConfig; children?: ReactNode;
+export function StreamingReply({ turn, run, busy, userMessageId, postprocess, displayRegexRules, renderPrefs, userName, charName, children }: {
+  turn: TurnState; run?: Run; busy: boolean; userMessageId?: string; postprocess?: PostprocessConfig; displayRegexRules?: readonly DisplayRegexRule[]; renderPrefs?: RenderPreferences; userName?: string; charName?: string; children?: ReactNode;
 }) {
   const preview = Boolean(turn.previewText && !turn.committedReplyId);
   const text = preview ? turn.previewText : turn.text;
@@ -29,7 +29,7 @@ export function StreamingReply({ turn, run, busy, userMessageId, postprocess, ch
     </div>
     <div className={`message-body ${children && !text && !reasoning ? "message-version-pending" : ""}`}>
       {reasoning && <ReasoningBlock text={reasoning} streaming={busy && !text} defaultOpen={!text} />}
-      {text ? <Markdown text={text} streaming postprocess={postprocess} />
+      {text ? <Markdown text={text} streaming postprocess={postprocess} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} messageDepth={0} userName={userName} charName={charName} />
         : reasoning ? (busy ? <div className="thinking-dots" role="status" aria-label="思考中"><i /><i /><i /></div> : null)
         : children ? <p role="status">{stopped ? "本次未生成正式回复，可切换查看旧版本。" : turn.committedReplyId ? "正在加载已保存的新版本…" : "等待模型生成新版本…"}</p>
         : <div className="thinking-dots" role="status" aria-label="正在等待模型回复"><i /><i /><i /></div>}

@@ -20,12 +20,15 @@ export default function Settings() {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [retentionInput, setRetentionInput] = useState<string>("20");
   const [prefsNotice, setPrefsNotice] = useState<string>("");
+  const [renderNotice, setRenderNotice] = useState<string>("");
+  const [iframeDepthInput, setIframeDepthInput] = useState<string>("4");
 
   useEffect(() => {
     if (prefs.data !== undefined) {
       setRetentionInput(String(prefs.data.log_retention_turns));
+      setIframeDepthInput(String(prefs.data.iframe_render_depth ?? 4));
     }
-  }, [prefs.data?.log_retention_turns]);
+  }, [prefs.data?.log_retention_turns, prefs.data?.iframe_render_depth]);
 
   const save = useMutation({
     mutationFn: (snapshot: { key: string; value: string }[]) => {
@@ -50,7 +53,7 @@ export default function Settings() {
   const retentionDirty = prefs.data !== undefined && retentionValid && parsedRetention !== prefs.data.log_retention_turns;
 
   const savePrefs = useMutation({
-    mutationFn: (turns: number) => api.putPreferences(turns),
+    mutationFn: (turns: number) => api.putPreferences({ log_retention_turns: turns }),
     onSuccess: (result) => {
       queryClient.setQueryData(["settings", "preferences"], result);
       void queryClient.invalidateQueries({ queryKey: ["logs"] });
@@ -59,6 +62,19 @@ export default function Settings() {
           ? `已保存设置，并顺带清理精简了 ${result.pruned_logs} 条历史旧请求报文。`
           : "已保存日志保留策略。",
       );
+    },
+  });
+
+  const saveRenderPrefs = useMutation({
+    mutationFn: (patch: {
+      allow_external_media?: boolean;
+      enable_html_render?: boolean;
+      enable_iframe_sandbox?: boolean;
+      iframe_render_depth?: number;
+    }) => api.putPreferences(patch),
+    onSuccess: (result) => {
+      queryClient.setQueryData(["settings", "preferences"], result);
+      setRenderNotice("已保存内容渲染与安全偏好。");
     },
   });
 
@@ -83,6 +99,100 @@ export default function Settings() {
       )}
 
       <SoundSettingsCard />
+
+      <div className="settings-card border-b border-ui-line">
+        <div className="flex items-center justify-between text-xs text-ui-dim">
+          <span className="font-semibold uppercase tracking-wide">内容渲染与安全</span>
+          <span className="font-mono">L1 DOMPurify + L2 无同源沙盒</span>
+        </div>
+        <p className="mt-3 mb-4 text-xs leading-6 text-ui-dim">
+          控制 AI 回复与状态栏美化正则的 HTML 渲染级别。L1 级纯 HTML/CSS 通过 DOMPurify 清洗并限制在单条消息作用域内；L2 级含脚本的交互卡片运行在无 <code>allow-same-origin</code> 的独立沙盒 iframe 中，无法访问宿主数据与接口。
+        </p>
+        <div className="space-y-3 text-sm">
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={prefs.data?.enable_html_render ?? true}
+              disabled={saveRenderPrefs.isPending || prefs.isLoading}
+              onChange={(e) => {
+                setRenderNotice("");
+                saveRenderPrefs.mutate({ enable_html_render: e.target.checked });
+              }}
+            />
+            <span>
+              <strong className="block text-sm font-medium text-ui-ink">启用安全 HTML / CSS 状态栏渲染（L1）</strong>
+              <small className="text-xs text-ui-dim">支持角色卡与酒馆正则生成的表格、状态栏与美化卡片；关闭后回退为纯 Markdown。</small>
+            </span>
+          </label>
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={prefs.data?.enable_iframe_sandbox ?? true}
+              disabled={saveRenderPrefs.isPending || prefs.isLoading || !(prefs.data?.enable_html_render ?? true)}
+              onChange={(e) => {
+                setRenderNotice("");
+                saveRenderPrefs.mutate({ enable_iframe_sandbox: e.target.checked });
+              }}
+            />
+            <span>
+              <strong className="block text-sm font-medium text-ui-ink">启用交互式 HTML 沙盒 iframe（L2）</strong>
+              <small className="text-xs text-ui-dim">自动隔离含 <code>&lt;script&gt;</code> 或完整 <code>&lt;html&gt;</code> 的前端美化卡片，通过安全消息通道自适应高度。</small>
+            </span>
+          </label>
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={prefs.data?.allow_external_media ?? false}
+              disabled={saveRenderPrefs.isPending || prefs.isLoading}
+              onChange={(e) => {
+                setRenderNotice("");
+                saveRenderPrefs.mutate({ allow_external_media: e.target.checked });
+              }}
+            />
+            <span>
+              <strong className="block text-sm font-medium text-ui-ink">允许加载外部图片与音视频链接</strong>
+              <small className="text-xs text-ui-dim">默认关闭以防外链追踪；开启后将正常渲染 Markdown 与 HTML 中的远程图片。</small>
+            </span>
+          </label>
+          <div className="flex flex-wrap items-end gap-3 pt-1 max-w-md">
+            <label className="field flex-1">
+              默认自动挂载交互沙盒的最近楼层数（0 – 50）
+              <input
+                type="number"
+                min={0}
+                max={50}
+                step={1}
+                value={iframeDepthInput}
+                disabled={saveRenderPrefs.isPending || prefs.isLoading}
+                onChange={(e) => {
+                  setIframeDepthInput(e.target.value);
+                  setRenderNotice("");
+                }}
+              />
+              <small>超出该深度的较早楼层显示轻量占位卡片，点击即可按需激活。</small>
+            </label>
+            <button
+              type="button"
+              className="btn subtle"
+              disabled={
+                saveRenderPrefs.isPending ||
+                !Number.isInteger(Number(iframeDepthInput)) ||
+                Number(iframeDepthInput) < 0 ||
+                Number(iframeDepthInput) > 50 ||
+                Number(iframeDepthInput) === (prefs.data?.iframe_render_depth ?? 4)
+              }
+              onClick={() => saveRenderPrefs.mutate({ iframe_render_depth: Number(iframeDepthInput) })}
+            >
+              保存深度
+            </button>
+          </div>
+          {saveRenderPrefs.error && <p className="error-banner">{saveRenderPrefs.error.message}</p>}
+          {renderNotice && <p className="text-xs text-green-400" role="status">{renderNotice}</p>}
+        </div>
+      </div>
 
       <div className="settings-card border-b border-ui-line">
         <div className="flex items-center justify-between text-xs text-ui-dim">

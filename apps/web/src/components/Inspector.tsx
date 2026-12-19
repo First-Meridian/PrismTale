@@ -11,6 +11,119 @@ type RequestMessageItem = {
   tool_call_id?: string;
 };
 
+type LoreTraceEntry = {
+  title?: string;
+  lorebook?: string;
+  reason?: string;
+  matched_key?: string;
+  recursion_step?: number;
+  position?: number;
+  depth?: number | null;
+  order?: number;
+  tokens?: number;
+  outlet_name?: string;
+  cooldown_until_turn?: number;
+  delay?: number;
+  group?: string;
+  probability?: number;
+};
+
+type LoreTrace = {
+  lorebooks_evaluated?: string[];
+  activated?: LoreTraceEntry[];
+  dropped_by_budget?: LoreTraceEntry[];
+  skipped_by_cooldown?: LoreTraceEntry[];
+  skipped_by_delay?: LoreTraceEntry[];
+  skipped_by_group?: LoreTraceEntry[];
+  skipped_by_probability?: LoreTraceEntry[];
+  tokens_used?: number;
+  token_budget?: number;
+  recursion_steps_used?: number;
+};
+
+const LORE_REASON_LABEL: Record<string, string> = {
+  constant: "常驻",
+  keyword: "关键词",
+  recursion: "递归",
+  sticky: "粘性保持",
+};
+
+const LORE_POS_LABEL: Record<number, string> = {
+  0: "角色前",
+  1: "角色后",
+  2: "示例前",
+  3: "示例后",
+  4: "@D 深度",
+  5: "作者注前",
+  6: "作者注后",
+  7: "Outlet 出口",
+};
+
+function LorebookAuditPanel({ trace }: { trace: LoreTrace }) {
+  const activated = Array.isArray(trace.activated) ? trace.activated : [];
+  const dropped = Array.isArray(trace.dropped_by_budget) ? trace.dropped_by_budget : [];
+  const cooldown = Array.isArray(trace.skipped_by_cooldown) ? trace.skipped_by_cooldown : [];
+  const evaluated = Array.isArray(trace.lorebooks_evaluated) ? trace.lorebooks_evaluated : [];
+  if (evaluated.length === 0 && activated.length === 0 && dropped.length === 0 && cooldown.length === 0) {
+    return null;
+  }
+  return (
+    <details className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2" open={activated.length > 0 || dropped.length > 0}>
+      <summary className="flex flex-wrap items-center gap-2 cursor-pointer select-none">
+        <span className="font-semibold text-ui-ink">世界书触发审计</span>
+        <span className="badge">已触发 {activated.length} 条</span>
+        {dropped.length > 0 && <span className="badge text-orange-400">超预算截断 {dropped.length} 条</span>}
+        {cooldown.length > 0 && <span className="badge">冷却跳过 {cooldown.length} 条</span>}
+        <span className="ml-auto font-mono text-[10px] text-ui-dim">
+          {trace.tokens_used ?? 0} / {trace.token_budget ? trace.token_budget : "∞"} tok · 递归 {trace.recursion_steps_used ?? 0} 层
+        </span>
+      </summary>
+      <div className="mt-2 border-t border-ui-line pt-2 space-y-2 text-[11px]">
+        {evaluated.length > 0 && (
+          <p className="text-ui-dim">参与扫描世界书：{evaluated.join("、")}</p>
+        )}
+        {activated.length > 0 ? (
+          <ul className="space-y-1">
+            {activated.map((entry, idx) => (
+              <li key={idx} className="flex flex-wrap items-center gap-1.5 rounded border border-ui-line/70 bg-ui-panel px-2 py-1">
+                <strong className="text-ui-ink">{entry.title || "未命名条目"}</strong>
+                {entry.lorebook && <span className="text-ui-dim">[{entry.lorebook}]</span>}
+                <span className="badge">{LORE_REASON_LABEL[entry.reason ?? ""] ?? entry.reason ?? "触发"}</span>
+                {entry.matched_key && <span className="font-mono text-ui-dim">命中: {entry.matched_key}</span>}
+                <span className="badge">
+                  {LORE_POS_LABEL[entry.position ?? 0] ?? `位置 ${entry.position}`}
+                  {entry.position === 4 && entry.depth != null ? ` D${entry.depth}` : ""}
+                  {entry.position === 7 && entry.outlet_name ? ` ::${entry.outlet_name}` : ""}
+                </span>
+                <span className="ml-auto font-mono text-ui-dim">order={entry.order ?? 100} · ~{entry.tokens ?? 0} tok</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-ui-dim">本轮无世界书条目命中。</p>
+        )}
+        {dropped.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-orange-400 font-medium">因 Token 预算上限被截断：</p>
+            <ul className="space-y-1">
+              {dropped.map((entry, idx) => (
+                <li key={idx} className="text-ui-dim">
+                  · {entry.title || "未命名条目"}（{entry.lorebook}，~{entry.tokens ?? 0} tok，order={entry.order ?? 100}）
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {cooldown.length > 0 && (
+          <p className="text-ui-dim">
+            冷却跳过：{cooldown.map((c) => `${c.title || "未命名"}（至第 ${c.cooldown_until_turn} 轮）`).join("、")}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
+
 /** Inspector: structured card + raw JSON view of what actually went out per turn. */
 export function Inspector({ sessionId }: { sessionId: string }) {
   const logs = useQuery({
@@ -89,6 +202,10 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                         const req = (detail.data.request ?? {}) as Record<string, unknown>;
                         const payloadMessages = (Array.isArray(req.messages) ? req.messages : []) as RequestMessageItem[];
                         const reqParams = (req.params ?? {}) as Record<string, unknown>;
+                        const assembleReport = (detail.data.assemble_report ?? {}) as Record<string, unknown>;
+                        const loreTrace = assembleReport.lorebook && typeof assembleReport.lorebook === "object"
+                          ? (assembleReport.lorebook as LoreTrace)
+                          : null;
                         const rawJson = JSON.stringify(req, null, 2);
                         return (
                           <>
@@ -122,6 +239,8 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                                 <CopyButton text={rawJson} label="复制 JSON" />
                               </div>
                             </div>
+
+                            {loreTrace && <LorebookAuditPanel trace={loreTrace} />}
 
                             {viewMode === "json" ? (
                               <pre className="max-h-[54vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ui-line bg-ui-bg p-3 font-mono text-[11px] leading-6">

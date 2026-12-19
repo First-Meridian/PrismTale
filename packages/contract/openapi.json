@@ -169,6 +169,22 @@
             "title": "Kind",
             "type": "string"
           },
+          "linked_lorebook_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Lorebook Id"
+          },
+          "linked_regex_count": {
+            "default": 0,
+            "title": "Linked Regex Count",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -295,6 +311,45 @@
           }
         },
         "title": "CharacterEntry",
+        "type": "object"
+      },
+      "CharacterUnpackIn": {
+        "additionalProperties": false,
+        "properties": {
+          "replace_existing": {
+            "default": false,
+            "title": "Replace Existing",
+            "type": "boolean"
+          }
+        },
+        "title": "CharacterUnpackIn",
+        "type": "object"
+      },
+      "CharacterUnpackOut": {
+        "properties": {
+          "lorebook_entries": {
+            "default": 0,
+            "title": "Lorebook Entries",
+            "type": "integer"
+          },
+          "lorebook_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lorebook Id"
+          },
+          "regex_rules_count": {
+            "default": 0,
+            "title": "Regex Rules Count",
+            "type": "integer"
+          }
+        },
+        "title": "CharacterUnpackOut",
         "type": "object"
       },
       "ChatIn": {
@@ -974,6 +1029,1155 @@
         "title": "LogOut",
         "type": "object"
       },
+      "LoreEntryIn": {
+        "additionalProperties": false,
+        "properties": {
+          "case_sensitive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Sensitive"
+          },
+          "comment": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Comment",
+            "type": "string"
+          },
+          "constant": {
+            "default": false,
+            "title": "Constant",
+            "type": "boolean"
+          },
+          "content": {
+            "default": "",
+            "maxLength": 500000,
+            "title": "Content",
+            "type": "string"
+          },
+          "cooldown": {
+            "default": 0,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Cooldown",
+            "type": "integer"
+          },
+          "delay": {
+            "default": 0,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Delay",
+            "type": "integer"
+          },
+          "delay_until_recursion": {
+            "default": 0,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Delay Until Recursion",
+            "type": "integer"
+          },
+          "depth": {
+            "default": 4,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "exclude_recursion": {
+            "default": false,
+            "title": "Exclude Recursion",
+            "type": "boolean"
+          },
+          "group": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Group",
+            "type": "string"
+          },
+          "group_weight": {
+            "default": 100,
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Group Weight",
+            "type": "integer"
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Keys",
+            "type": "array"
+          },
+          "match_whole_words": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Whole Words"
+          },
+          "order": {
+            "default": 100,
+            "title": "Order",
+            "type": "integer"
+          },
+          "outlet_name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Outlet Name",
+            "type": "string"
+          },
+          "position": {
+            "default": 0,
+            "maximum": 7.0,
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "prevent_recursion": {
+            "default": false,
+            "title": "Prevent Recursion",
+            "type": "boolean"
+          },
+          "probability": {
+            "default": 100,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Probability",
+            "type": "integer"
+          },
+          "role": {
+            "default": 0,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Role",
+            "type": "integer"
+          },
+          "secondary_keys": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Secondary Keys",
+            "type": "array"
+          },
+          "selective": {
+            "default": true,
+            "title": "Selective",
+            "type": "boolean"
+          },
+          "selective_logic": {
+            "default": 0,
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Selective Logic",
+            "type": "integer"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          },
+          "sticky": {
+            "default": 0,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Sticky",
+            "type": "integer"
+          },
+          "uid": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uid"
+          },
+          "use_probability": {
+            "default": true,
+            "title": "Use Probability",
+            "type": "boolean"
+          },
+          "use_regex": {
+            "default": false,
+            "title": "Use Regex",
+            "type": "boolean"
+          }
+        },
+        "title": "LoreEntryIn",
+        "type": "object"
+      },
+      "LoreEntryOut": {
+        "properties": {
+          "case_sensitive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Sensitive"
+          },
+          "comment": {
+            "title": "Comment",
+            "type": "string"
+          },
+          "constant": {
+            "default": false,
+            "title": "Constant",
+            "type": "boolean"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "cooldown": {
+            "default": 0,
+            "title": "Cooldown",
+            "type": "integer"
+          },
+          "delay": {
+            "default": 0,
+            "title": "Delay",
+            "type": "integer"
+          },
+          "delay_until_recursion": {
+            "default": 0,
+            "title": "Delay Until Recursion",
+            "type": "integer"
+          },
+          "depth": {
+            "default": 4,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "exclude_recursion": {
+            "default": false,
+            "title": "Exclude Recursion",
+            "type": "boolean"
+          },
+          "group": {
+            "default": "",
+            "title": "Group",
+            "type": "string"
+          },
+          "group_weight": {
+            "default": 100,
+            "title": "Group Weight",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keys",
+            "type": "array"
+          },
+          "lorebook_id": {
+            "title": "Lorebook Id",
+            "type": "string"
+          },
+          "match_whole_words": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Whole Words"
+          },
+          "order": {
+            "default": 100,
+            "title": "Order",
+            "type": "integer"
+          },
+          "outlet_name": {
+            "default": "",
+            "title": "Outlet Name",
+            "type": "string"
+          },
+          "position": {
+            "default": 0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "prevent_recursion": {
+            "default": false,
+            "title": "Prevent Recursion",
+            "type": "boolean"
+          },
+          "probability": {
+            "default": 100,
+            "title": "Probability",
+            "type": "integer"
+          },
+          "role": {
+            "default": 0,
+            "title": "Role",
+            "type": "integer"
+          },
+          "secondary_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Secondary Keys",
+            "type": "array"
+          },
+          "selective": {
+            "default": true,
+            "title": "Selective",
+            "type": "boolean"
+          },
+          "selective_logic": {
+            "default": 0,
+            "title": "Selective Logic",
+            "type": "integer"
+          },
+          "sort_order": {
+            "default": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "sticky": {
+            "default": 0,
+            "title": "Sticky",
+            "type": "integer"
+          },
+          "uid": {
+            "title": "Uid",
+            "type": "integer"
+          },
+          "use_probability": {
+            "default": true,
+            "title": "Use Probability",
+            "type": "boolean"
+          },
+          "use_regex": {
+            "default": false,
+            "title": "Use Regex",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "lorebook_id",
+          "uid",
+          "comment",
+          "content"
+        ],
+        "title": "LoreEntryOut",
+        "type": "object"
+      },
+      "LoreEntryPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "case_sensitive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Sensitive"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "constant": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constant"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "maxLength": 500000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "cooldown": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cooldown"
+          },
+          "delay": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay"
+          },
+          "delay_until_recursion": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Until Recursion"
+          },
+          "depth": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "exclude_recursion": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Recursion"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "group_weight": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Weight"
+          },
+          "keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keys"
+          },
+          "match_whole_words": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Whole Words"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order"
+          },
+          "outlet_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outlet Name"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "maximum": 7.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "prevent_recursion": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prevent Recursion"
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "secondary_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secondary Keys"
+          },
+          "selective": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selective"
+          },
+          "selective_logic": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selective Logic"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          },
+          "sticky": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sticky"
+          },
+          "uid": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uid"
+          },
+          "use_probability": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use Probability"
+          },
+          "use_regex": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use Regex"
+          }
+        },
+        "title": "LoreEntryPatch",
+        "type": "object"
+      },
+      "LorebookConfigModel": {
+        "properties": {
+          "case_sensitive": {
+            "default": false,
+            "title": "Case Sensitive",
+            "type": "boolean"
+          },
+          "include_character_fields": {
+            "default": false,
+            "title": "Include Character Fields",
+            "type": "boolean"
+          },
+          "match_whole_words": {
+            "default": false,
+            "title": "Match Whole Words",
+            "type": "boolean"
+          },
+          "max_recursion_steps": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Max Recursion Steps",
+            "type": "integer"
+          },
+          "recursive_scanning": {
+            "default": true,
+            "title": "Recursive Scanning",
+            "type": "boolean"
+          },
+          "scan_depth": {
+            "default": 4,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Scan Depth",
+            "type": "integer"
+          },
+          "token_budget": {
+            "default": 2048,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Token Budget",
+            "type": "integer"
+          }
+        },
+        "title": "LorebookConfigModel",
+        "type": "object"
+      },
+      "LorebookDetailOut": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/LorebookConfigModel"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "integer"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "enabled_entry_count": {
+            "default": 0,
+            "title": "Enabled Entry Count",
+            "type": "integer"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LoreEntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "entry_count": {
+            "default": 0,
+            "title": "Entry Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "scope": {
+            "default": "global",
+            "title": "Scope",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "LorebookDetailOut",
+        "type": "object"
+      },
+      "LorebookIn": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/LorebookConfigModel"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LoreEntryIn"
+            },
+            "maxItems": 5000,
+            "title": "Entries",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "scope": {
+            "default": "global",
+            "enum": [
+              "global",
+              "character",
+              "persona",
+              "session"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "LorebookIn",
+        "type": "object"
+      },
+      "LorebookListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LorebookSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "title": "LorebookListOut",
+        "type": "object"
+      },
+      "LorebookPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LorebookConfigModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "global",
+                  "character",
+                  "persona",
+                  "session"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "title": "LorebookPatch",
+        "type": "object"
+      },
+      "LorebookSummaryOut": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/LorebookConfigModel"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "integer"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "enabled_entry_count": {
+            "default": 0,
+            "title": "Enabled Entry Count",
+            "type": "integer"
+          },
+          "entry_count": {
+            "default": 0,
+            "title": "Entry Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "scope": {
+            "default": "global",
+            "title": "Scope",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "LorebookSummaryOut",
+        "type": "object"
+      },
+      "LorebookTestIn": {
+        "additionalProperties": false,
+        "properties": {
+          "current_turn": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Current Turn",
+            "type": "integer"
+          },
+          "extra_scan_text": {
+            "default": "",
+            "title": "Extra Scan Text",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "seed": {
+            "default": 42,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "title": "LorebookTestIn",
+        "type": "object"
+      },
+      "LorebookTestOut": {
+        "properties": {
+          "after_char": {
+            "items": {
+              "type": "string"
+            },
+            "title": "After Char",
+            "type": "array"
+          },
+          "before_char": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Before Char",
+            "type": "array"
+          },
+          "depth_injections": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Depth Injections",
+            "type": "array"
+          },
+          "outlets": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Outlets",
+            "type": "object"
+          },
+          "trace": {
+            "additionalProperties": true,
+            "title": "Trace",
+            "type": "object"
+          }
+        },
+        "title": "LorebookTestOut",
+        "type": "object"
+      },
       "MacroHint": {
         "properties": {
           "description": {
@@ -1356,12 +2560,64 @@
       },
       "PreferencesIn": {
         "properties": {
+          "allow_external_media": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow External Media"
+          },
+          "enable_html_render": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enable Html Render"
+          },
+          "enable_iframe_sandbox": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enable Iframe Sandbox"
+          },
+          "iframe_render_depth": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iframe Render Depth"
+          },
           "log_retention_turns": {
-            "default": 20,
-            "maximum": 5000.0,
-            "minimum": 0.0,
-            "title": "Log Retention Turns",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 5000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Retention Turns"
           }
         },
         "title": "PreferencesIn",
@@ -1369,6 +2625,26 @@
       },
       "PreferencesOut": {
         "properties": {
+          "allow_external_media": {
+            "default": false,
+            "title": "Allow External Media",
+            "type": "boolean"
+          },
+          "enable_html_render": {
+            "default": true,
+            "title": "Enable Html Render",
+            "type": "boolean"
+          },
+          "enable_iframe_sandbox": {
+            "default": true,
+            "title": "Enable Iframe Sandbox",
+            "type": "boolean"
+          },
+          "iframe_render_depth": {
+            "default": 4,
+            "title": "Iframe Render Depth",
+            "type": "integer"
+          },
           "log_retention_turns": {
             "title": "Log Retention Turns",
             "type": "integer"
@@ -2395,6 +3671,615 @@
         "title": "RegenerateIn",
         "type": "object"
       },
+      "RegexFolderToggleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "folder": {
+            "maxLength": 200,
+            "title": "Folder",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "owner_kind": {
+            "default": "global",
+            "enum": [
+              "global",
+              "preset",
+              "character"
+            ],
+            "title": "Owner Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "enabled"
+        ],
+        "title": "RegexFolderToggleIn",
+        "type": "object"
+      },
+      "RegexRuleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "find_regex": {
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Find Regex",
+            "type": "string"
+          },
+          "folder": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Folder",
+            "type": "string"
+          },
+          "markdown_only": {
+            "default": false,
+            "title": "Markdown Only",
+            "type": "boolean"
+          },
+          "max_depth": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Depth"
+          },
+          "min_depth": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Depth"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "owner_kind": {
+            "default": "global",
+            "enum": [
+              "global",
+              "preset",
+              "character"
+            ],
+            "title": "Owner Kind",
+            "type": "string"
+          },
+          "placement": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Placement",
+            "type": "array"
+          },
+          "prompt_only": {
+            "default": false,
+            "title": "Prompt Only",
+            "type": "boolean"
+          },
+          "replace_string": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Replace String",
+            "type": "string"
+          },
+          "run_on_edit": {
+            "default": false,
+            "title": "Run On Edit",
+            "type": "boolean"
+          },
+          "sort_order": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "substitute_regex": {
+            "default": 0,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Substitute Regex",
+            "type": "integer"
+          },
+          "trim_strings": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Trim Strings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "find_regex"
+        ],
+        "title": "RegexRuleIn",
+        "type": "object"
+      },
+      "RegexRuleListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RegexRuleOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "title": "RegexRuleListOut",
+        "type": "object"
+      },
+      "RegexRuleOut": {
+        "properties": {
+          "created_at": {
+            "default": 0,
+            "title": "Created At",
+            "type": "integer"
+          },
+          "disabled": {
+            "default": false,
+            "title": "Disabled",
+            "type": "boolean"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "find_regex": {
+            "title": "Find Regex",
+            "type": "string"
+          },
+          "folder": {
+            "default": "",
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "markdown_only": {
+            "default": false,
+            "title": "Markdown Only",
+            "type": "boolean"
+          },
+          "max_depth": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Depth"
+          },
+          "min_depth": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Depth"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "owner_kind": {
+            "default": "global",
+            "title": "Owner Kind",
+            "type": "string"
+          },
+          "placement": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Placement",
+            "type": "array"
+          },
+          "prompt_only": {
+            "default": false,
+            "title": "Prompt Only",
+            "type": "boolean"
+          },
+          "replace_string": {
+            "default": "",
+            "title": "Replace String",
+            "type": "string"
+          },
+          "run_on_edit": {
+            "default": false,
+            "title": "Run On Edit",
+            "type": "boolean"
+          },
+          "sort_order": {
+            "default": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "substitute_regex": {
+            "default": 0,
+            "title": "Substitute Regex",
+            "type": "integer"
+          },
+          "trim_strings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Trim Strings",
+            "type": "array"
+          },
+          "updated_at": {
+            "default": 0,
+            "title": "Updated At",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "find_regex"
+        ],
+        "title": "RegexRuleOut",
+        "type": "object"
+      },
+      "RegexRulePatch": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "find_regex": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Find Regex"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "markdown_only": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markdown Only"
+          },
+          "max_depth": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Depth"
+          },
+          "min_depth": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Depth"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "owner_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "global",
+                  "preset",
+                  "character"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Kind"
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 10,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placement"
+          },
+          "prompt_only": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Only"
+          },
+          "replace_string": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace String"
+          },
+          "run_on_edit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run On Edit"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          },
+          "substitute_regex": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitute Regex"
+          },
+          "trim_strings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trim Strings"
+          }
+        },
+        "title": "RegexRulePatch",
+        "type": "object"
+      },
+      "RegexTestIn": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "default": "display",
+            "enum": [
+              "prompt",
+              "display",
+              "persist"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "char_name": {
+            "default": "Assistant",
+            "title": "Char Name",
+            "type": "string"
+          },
+          "depth": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "inline_rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegexRuleIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "placement": {
+            "default": 2,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Placement",
+            "type": "integer"
+          },
+          "rule_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Ids"
+          },
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          },
+          "user_name": {
+            "default": "User",
+            "title": "User Name",
+            "type": "string"
+          }
+        },
+        "title": "RegexTestIn",
+        "type": "object"
+      },
+      "RegexTestOut": {
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          }
+        },
+        "required": [
+          "output",
+          "changed"
+        ],
+        "title": "RegexTestOut",
+        "type": "object"
+      },
       "ReplaceExcerptOut": {
         "properties": {
           "after": {
@@ -3229,6 +5114,14 @@
             ],
             "title": "Greeting Index"
           },
+          "lorebook_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Lorebook Ids",
+            "type": "array"
+          },
           "model": {
             "minLength": 1,
             "title": "Model",
@@ -3354,6 +5247,154 @@
         "title": "SessionList",
         "type": "object"
       },
+      "SessionLorebookBindingIn": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "lorebook_id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Lorebook Id",
+            "type": "string"
+          },
+          "priority": {
+            "default": 0,
+            "title": "Priority",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lorebook_id"
+        ],
+        "title": "SessionLorebookBindingIn",
+        "type": "object"
+      },
+      "SessionLorebookItemOut": {
+        "properties": {
+          "bound": {
+            "default": false,
+            "title": "Bound",
+            "type": "boolean"
+          },
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "integer"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "enabled_entry_count": {
+            "default": 0,
+            "title": "Enabled Entry Count",
+            "type": "integer"
+          },
+          "entry_count": {
+            "default": 0,
+            "title": "Entry Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "priority": {
+            "default": 0,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "scope": {
+            "default": "global",
+            "title": "Scope",
+            "type": "string"
+          },
+          "session_enabled": {
+            "default": true,
+            "title": "Session Enabled",
+            "type": "boolean"
+          },
+          "source": {
+            "default": "global",
+            "enum": [
+              "global",
+              "session",
+              "character"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SessionLorebookItemOut",
+        "type": "object"
+      },
+      "SessionLorebookListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SessionLorebookItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "title": "SessionLorebookListOut",
+        "type": "object"
+      },
+      "SessionLorebookListUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SessionLorebookBindingIn"
+            },
+            "maxItems": 100,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "title": "SessionLorebookListUpdateIn",
+        "type": "object"
+      },
       "SessionOrigin": {
         "properties": {
           "kind": {
@@ -3394,6 +5435,11 @@
       },
       "SessionOut": {
         "properties": {
+          "active_lorebook_count": {
+            "default": 0,
+            "title": "Active Lorebook Count",
+            "type": "integer"
+          },
           "active_run": {
             "default": false,
             "title": "Active Run",
@@ -3412,6 +5458,14 @@
           "created_at": {
             "title": "Created At",
             "type": "integer"
+          },
+          "display_regex_rules": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Display Regex Rules",
+            "type": "array"
           },
           "fork_origin": {
             "anyOf": [
@@ -4528,6 +6582,65 @@
         ]
       }
     },
+    "/api/characters/{card_id}/unpack": {
+      "post": {
+        "operationId": "unpack_card_api_characters__card_id__unpack_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CharacterUnpackIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterUnpackOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unpack Card",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -4641,6 +6754,582 @@
         "summary": "Get Log",
         "tags": [
           "logs"
+        ]
+      }
+    },
+    "/api/lorebooks": {
+      "get": {
+        "operationId": "list_lorebooks_api_lorebooks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "global",
+                    "character",
+                    "persona",
+                    "session"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LorebookListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Lorebooks",
+        "tags": [
+          "lorebooks"
+        ]
+      },
+      "post": {
+        "operationId": "create_lorebook_api_lorebooks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LorebookIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LorebookDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Lorebook",
+        "tags": [
+          "lorebooks"
+        ]
+      }
+    },
+    "/api/lorebooks/import": {
+      "post": {
+        "operationId": "import_lorebook_api_lorebooks_import_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "global",
+              "enum": [
+                "global",
+                "character",
+                "persona",
+                "session"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LorebookDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Lorebook",
+        "tags": [
+          "lorebooks"
+        ]
+      }
+    },
+    "/api/lorebooks/{lorebook_id}": {
+      "delete": {
+        "operationId": "delete_lorebook_api_lorebooks__lorebook_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lorebook_id",
+            "required": true,
+            "schema": {
+              "title": "Lorebook Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Lorebook",
+        "tags": [
+          "lorebooks"
+        ]
+      },
+      "get": {
+        "operationId": "get_lorebook_api_lorebooks__lorebook_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lorebook_id",
+            "required": true,
+            "schema": {
+              "title": "Lorebook Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LorebookDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Lorebook",
+        "tags": [
+          "lorebooks"
+        ]
+      },
+      "patch": {
+        "operationId": "patch_lorebook_api_lorebooks__lorebook_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lorebook_id",
+            "required": true,
+            "schema": {
+              "title": "Lorebook Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LorebookPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LorebookDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Lorebook",
+        "tags": [
+          "lorebooks"
+        ]
+      }
+    },
+    "/api/lorebooks/{lorebook_id}/entries": {
+      "post": {
+        "operationId": "add_lorebook_entry_api_lorebooks__lorebook_id__entries_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lorebook_id",
+            "required": true,
+            "schema": {
+              "title": "Lorebook Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoreEntryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreEntryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Lorebook Entry",
+        "tags": [
+          "lorebooks"
+        ]
+      }
+    },
+    "/api/lorebooks/{lorebook_id}/entries/{entry_id}": {
+      "delete": {
+        "operationId": "delete_lorebook_entry_api_lorebooks__lorebook_id__entries__entry_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lorebook_id",
+            "required": true,
+            "schema": {
+              "title": "Lorebook Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Lorebook Entry",
+        "tags": [
+          "lorebooks"
+        ]
+      },
+      "patch": {
+        "operationId": "update_lorebook_entry_api_lorebooks__lorebook_id__entries__entry_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lorebook_id",
+            "required": true,
+            "schema": {
+              "title": "Lorebook Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoreEntryPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreEntryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Lorebook Entry",
+        "tags": [
+          "lorebooks"
+        ]
+      }
+    },
+    "/api/lorebooks/{lorebook_id}/export": {
+      "get": {
+        "operationId": "export_lorebook_api_lorebooks__lorebook_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lorebook_id",
+            "required": true,
+            "schema": {
+              "title": "Lorebook Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Lorebook",
+        "tags": [
+          "lorebooks"
+        ]
+      }
+    },
+    "/api/lorebooks/{lorebook_id}/test": {
+      "post": {
+        "operationId": "test_lorebook_api_lorebooks__lorebook_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lorebook_id",
+            "required": true,
+            "schema": {
+              "title": "Lorebook Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LorebookTestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LorebookTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Lorebook",
+        "tags": [
+          "lorebooks"
         ]
       }
     },
@@ -5049,6 +7738,65 @@
           }
         },
         "summary": "Export Card",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/materials/{card_id}/unpack": {
+      "post": {
+        "operationId": "unpack_card_api_materials__card_id__unpack_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CharacterUnpackIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterUnpackOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unpack Card",
         "tags": [
           "materials"
         ]
@@ -6013,6 +8761,471 @@
         ]
       }
     },
+    "/api/regex-rules": {
+      "get": {
+        "operationId": "list_regex_rules_api_regex_rules_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "owner_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "global",
+                    "preset",
+                    "character"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegexRuleListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Regex Rules",
+        "tags": [
+          "regex_rules"
+        ]
+      },
+      "post": {
+        "operationId": "create_regex_rule_api_regex_rules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegexRuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegexRuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Regex Rule",
+        "tags": [
+          "regex_rules"
+        ]
+      }
+    },
+    "/api/regex-rules/export": {
+      "get": {
+        "operationId": "export_regex_rules_api_regex_rules_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "owner_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "global",
+                    "preset",
+                    "character"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Regex Rules",
+        "tags": [
+          "regex_rules"
+        ]
+      }
+    },
+    "/api/regex-rules/folder-toggle": {
+      "put": {
+        "operationId": "toggle_regex_folder_api_regex_rules_folder_toggle_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegexFolderToggleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Toggle Regex Folder Api Regex Rules Folder Toggle Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Toggle Regex Folder",
+        "tags": [
+          "regex_rules"
+        ]
+      }
+    },
+    "/api/regex-rules/import": {
+      "post": {
+        "operationId": "import_regex_rules_api_regex_rules_import_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "owner_kind",
+            "required": false,
+            "schema": {
+              "default": "global",
+              "enum": [
+                "global",
+                "preset",
+                "character"
+              ],
+              "title": "Owner Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Folder",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegexRuleListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Regex Rules",
+        "tags": [
+          "regex_rules"
+        ]
+      }
+    },
+    "/api/regex-rules/test": {
+      "post": {
+        "operationId": "test_regex_rules_api_regex_rules_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegexTestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegexTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Regex Rules",
+        "tags": [
+          "regex_rules"
+        ]
+      }
+    },
+    "/api/regex-rules/{rule_id}": {
+      "delete": {
+        "operationId": "delete_regex_rule_api_regex_rules__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Regex Rule",
+        "tags": [
+          "regex_rules"
+        ]
+      },
+      "patch": {
+        "operationId": "patch_regex_rule_api_regex_rules__rule_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegexRulePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegexRuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Regex Rule",
+        "tags": [
+          "regex_rules"
+        ]
+      }
+    },
     "/api/sessions": {
       "get": {
         "operationId": "list_sessions_api_sessions_get",
@@ -6845,6 +10058,98 @@
           }
         },
         "summary": "Switch Session Greeting",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/sessions/{session_id}/lorebooks": {
+      "get": {
+        "operationId": "get_session_lorebooks_api_sessions__session_id__lorebooks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionLorebookListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Session Lorebooks",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "put": {
+        "operationId": "put_session_lorebooks_api_sessions__session_id__lorebooks_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionLorebookListUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionLorebookListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Session Lorebooks",
         "tags": [
           "sessions"
         ]

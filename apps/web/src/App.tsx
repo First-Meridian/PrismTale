@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Layers, LoaderCircle, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Pin, Plus, Plug, Search, Settings as SettingsIcon, Sun, Trash2, Upload, Users } from "lucide-react";
+import { BookOpen, Layers, LoaderCircle, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Pin, Plus, Plug, Search, Settings as SettingsIcon, Sparkles, Sun, Trash2, Upload, Users } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Dialog } from "./components/Dialog";
@@ -22,9 +22,13 @@ import Presets from "./routes/Presets";
 const Providers = lazy(() => import("./routes/Providers"));
 const Settings = lazy(() => import("./routes/Settings"));
 const Materials = lazy(() => import("./routes/Materials"));
+const Lorebooks = lazy(() => import("./routes/Lorebooks"));
+const RegexRules = lazy(() => import("./routes/RegexRules"));
 
 const NAV = [
   { to: "/presets", label: "预设库", icon: Layers },
+  { to: "/lorebooks", label: "世界书", icon: BookOpen },
+  { to: "/regex", label: "正则", icon: Sparkles },
   { to: "/characters", label: "资料库", icon: Users },
   { to: "/providers", label: "供应商", icon: Plug },
   { to: "/settings", label: "设置", icon: SettingsIcon },
@@ -259,6 +263,8 @@ export default function App() {
           <Route path="/chat/:sessionId" element={<Chat key={currentId} />} />
           <Route path="/presets" element={<Presets />} />
           <Route path="/presets/:presetId" element={<PresetEditor key={location.pathname} />} />
+          <Route path="/lorebooks" element={<Lorebooks />} />
+          <Route path="/regex" element={<RegexRules />} />
           <Route path="/providers" element={<Providers />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/characters" element={<Materials key="character" kind="character" />} />

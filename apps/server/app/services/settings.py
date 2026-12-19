@@ -27,6 +27,20 @@ GLOBAL_MACROS_KEY = "macros"
 IDENTITY_KEY = "identity"
 PREFERENCES_KEY = "preferences"
 DEFAULT_LOG_RETENTION_TURNS = 20
+DEFAULT_ALLOW_EXTERNAL_MEDIA = False
+DEFAULT_ENABLE_HTML_RENDER = True
+DEFAULT_ENABLE_IFRAME_SANDBOX = True
+DEFAULT_IFRAME_RENDER_DEPTH = 4
+
+
+def default_preferences() -> Dict[str, Any]:
+    return {
+        "log_retention_turns": DEFAULT_LOG_RETENTION_TURNS,
+        "allow_external_media": DEFAULT_ALLOW_EXTERNAL_MEDIA,
+        "enable_html_render": DEFAULT_ENABLE_HTML_RENDER,
+        "enable_iframe_sandbox": DEFAULT_ENABLE_IFRAME_SANDBOX,
+        "iframe_render_depth": DEFAULT_IFRAME_RENDER_DEPTH,
+    }
 
 
 def default_identity() -> Dict[str, Any]:
@@ -120,24 +134,54 @@ async def save_global_macros(conn: aiosqlite.Connection, macros: Dict[str, Any])
 
 
 async def load_preferences(conn: aiosqlite.Connection) -> Dict[str, Any]:
+    defaults = default_preferences()
     raw = await store.get_setting(conn, PREFERENCES_KEY)
     if not raw:
-        return {"log_retention_turns": DEFAULT_LOG_RETENTION_TURNS}
+        return defaults
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError:
-        return {"log_retention_turns": DEFAULT_LOG_RETENTION_TURNS}
+        return defaults
     if not isinstance(parsed, dict):
-        return {"log_retention_turns": DEFAULT_LOG_RETENTION_TURNS}
+        return defaults
     turns = parsed.get("log_retention_turns", DEFAULT_LOG_RETENTION_TURNS)
     try:
         clamped = max(0, min(5000, int(turns)))
     except (TypeError, ValueError):
         clamped = DEFAULT_LOG_RETENTION_TURNS
-    return {"log_retention_turns": clamped}
+    raw_depth = parsed.get("iframe_render_depth", DEFAULT_IFRAME_RENDER_DEPTH)
+    try:
+        clamped_depth = max(0, min(50, int(raw_depth)))
+    except (TypeError, ValueError):
+        clamped_depth = DEFAULT_IFRAME_RENDER_DEPTH
+    return {
+        "log_retention_turns": clamped,
+        "allow_external_media": bool(parsed.get("allow_external_media", DEFAULT_ALLOW_EXTERNAL_MEDIA)),
+        "enable_html_render": bool(parsed.get("enable_html_render", DEFAULT_ENABLE_HTML_RENDER)),
+        "enable_iframe_sandbox": bool(parsed.get("enable_iframe_sandbox", DEFAULT_ENABLE_IFRAME_SANDBOX)),
+        "iframe_render_depth": clamped_depth,
+    }
 
 
-async def save_preferences(conn: aiosqlite.Connection, *, log_retention_turns: int) -> Dict[str, Any]:
-    cleaned = {"log_retention_turns": max(0, min(5000, int(log_retention_turns)))}
-    await store.set_setting(conn, PREFERENCES_KEY, json.dumps(cleaned, ensure_ascii=False))
-    return cleaned
+async def save_preferences(
+    conn: aiosqlite.Connection,
+    *,
+    log_retention_turns: int | None = None,
+    allow_external_media: bool | None = None,
+    enable_html_render: bool | None = None,
+    enable_iframe_sandbox: bool | None = None,
+    iframe_render_depth: int | None = None,
+) -> Dict[str, Any]:
+    current = await load_preferences(conn)
+    if log_retention_turns is not None:
+        current["log_retention_turns"] = max(0, min(5000, int(log_retention_turns)))
+    if allow_external_media is not None:
+        current["allow_external_media"] = bool(allow_external_media)
+    if enable_html_render is not None:
+        current["enable_html_render"] = bool(enable_html_render)
+    if enable_iframe_sandbox is not None:
+        current["enable_iframe_sandbox"] = bool(enable_iframe_sandbox)
+    if iframe_render_depth is not None:
+        current["iframe_render_depth"] = max(0, min(50, int(iframe_render_depth)))
+    await store.set_setting(conn, PREFERENCES_KEY, json.dumps(current, ensure_ascii=False))
+    return current

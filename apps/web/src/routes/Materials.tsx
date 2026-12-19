@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChevronsUp, Download, GripVertical, ImagePlus, Plus, Search, Trash2, Upload, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, ChevronsUp, Download, GripVertical, ImagePlus, PackageOpen, Plus, Search, Sparkles, Trash2, Upload, Users } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, type CharacterCard, type MaterialKind } from "../lib/api";
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { materialKinds } from "../lib/materialKinds";
 import { Dialog } from "../components/Dialog";
 import { MessageStats } from "../components/MessageStats";
@@ -136,6 +136,24 @@ function CardEditor({ card, kind, onClose }: { card?: CharacterCard; kind: Mater
     },
   });
 
+  const [linkedLoreId, setLinkedLoreId] = useState<string | null>(card?.linked_lorebook_id ?? null);
+  const [linkedRxCount, setLinkedRxCount] = useState<number>(card?.linked_regex_count ?? 0);
+  const [unpackNotice, setUnpackNotice] = useState<string>("");
+  const unpackAssets = useMutation({
+    mutationFn: (replace: boolean) => api.unpackMaterial(card!.id, replace),
+    onSuccess: (res) => {
+      setLinkedLoreId(res.lorebook_id ?? null);
+      setLinkedRxCount(res.regex_rules_count ?? 0);
+      setUnpackNotice(
+        `拆包完成：世界书 ${res.lorebook_entries ?? 0} 条、角色正则 ${res.regex_rules_count ?? 0} 条。`,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["characters"] });
+      void queryClient.invalidateQueries({ queryKey: ["materials", kind] });
+      void queryClient.invalidateQueries({ queryKey: ["lorebooks"] });
+      void queryClient.invalidateQueries({ queryKey: ["regex-rules"] });
+    },
+  });
+
   const save = useMutation({
     mutationFn: (submitted: typeof initial) => {
       const useStructured = isCharacter && editorMode === "structured" && submitted.card_data;
@@ -189,7 +207,7 @@ function CardEditor({ card, kind, onClose }: { card?: CharacterCard; kind: Mater
               <div className="flex flex-wrap items-center gap-2">
                 <strong className="text-sm">{value.name.trim() || "未命名角色"}</strong>
                 {card?.card_spec && card.card_spec !== "native" && <span className="badge">{card.card_spec.replace("chara_card_", "CC").toUpperCase()}</span>}
-                {card?.has_embedded_worldbook && <span className="badge">含内嵌世界书（已无损保留）</span>}
+                {card?.has_embedded_worldbook && <span className="badge">含内嵌世界书</span>}
                 {(card?.embedded_regex_count ?? 0) > 0 && <span className="badge">含 {card?.embedded_regex_count} 条内嵌正则</span>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -201,6 +219,27 @@ function CardEditor({ card, kind, onClose }: { card?: CharacterCard; kind: Mater
                     {avatarUrl && (
                       <button type="button" className="btn subtle" disabled={removeAvatar.isPending} onClick={() => removeAvatar.mutate()}>
                         <Trash2 size={14} />移除头像
+                      </button>
+                    )}
+                    {linkedLoreId && (
+                      <Link className="btn subtle" to={`/lorebooks?book=${encodeURIComponent(linkedLoreId)}`}>
+                        <BookOpen size={14} />查看绑定世界书
+                      </Link>
+                    )}
+                    {linkedRxCount > 0 && (
+                      <Link className="btn subtle" to={`/regex?owner_kind=character&owner_id=${encodeURIComponent(card.id)}`}>
+                        <Sparkles size={14} />角色正则（{linkedRxCount}）
+                      </Link>
+                    )}
+                    {(card.has_embedded_worldbook || (card.embedded_regex_count ?? 0) > 0) && (
+                      <button
+                        type="button"
+                        className="btn subtle"
+                        disabled={unpackAssets.isPending}
+                        onClick={() => unpackAssets.mutate(Boolean(linkedLoreId || linkedRxCount > 0))}
+                      >
+                        <PackageOpen size={14} />
+                        {unpackAssets.isPending ? "拆包中…" : linkedLoreId || linkedRxCount > 0 ? "重新拆包" : "拆包世界书与正则"}
                       </button>
                     )}
                     <a className="btn subtle" href={`/api/characters/${card.id}/export?format=png`} download>
@@ -226,8 +265,9 @@ function CardEditor({ card, kind, onClose }: { card?: CharacterCard; kind: Mater
                   <span className="text-xs text-ui-dim">保存角色卡后可上传头像或导出为酒馆 CCv3 PNG / JSON 卡。</span>
                 )}
               </div>
-              {(uploadAvatar.error || removeAvatar.error) && (
-                <p className="text-xs text-red-400">{uploadAvatar.error?.message || removeAvatar.error?.message}</p>
+              {unpackNotice && <p className="text-xs text-green-400">{unpackNotice}</p>}
+              {(uploadAvatar.error || removeAvatar.error || unpackAssets.error) && (
+                <p className="text-xs text-red-400">{uploadAvatar.error?.message || removeAvatar.error?.message || unpackAssets.error?.message}</p>
               )}
             </div>
           </div>

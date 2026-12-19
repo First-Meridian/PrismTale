@@ -52,6 +52,7 @@ from .constants import (
     STATE_SKIPPED,
     TURN_DYNAMIC_MACROS,
 )
+from .lorebook import LoreEvaluationResult
 from .macros import MacroEngine, MacroTrace, MacroResolutionError
 from .shape import to_gemini, to_openai
 from .spec import Layer, Pipeline
@@ -369,23 +370,31 @@ def build_turn_context(history: Sequence[Dict[str, Any]]) -> Dict[str, str]:
     }
 
 
+_OUTLET_RE = re.compile(r"\{\{\s*outlet::([^}]+?)\s*\}\}")
+
+
 def render_turn_macros(
     messages: Sequence[Dict[str, Any]],
     *,
     history: Sequence[Dict[str, Any]],
     now: Optional[datetime] = None,
     global_vars: Optional[Dict[str, str]] = None,
+    outlets: Optional[Dict[str, Sequence[str]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Evaluate turn-time dynamic macros (e.g. ``{{lastUserMessage}}``) on literal messages."""
+    """Evaluate turn-time dynamic macros (e.g. ``{{lastUserMessage}}``, ``{{outlet::name}}``)."""
     turn_ctx = build_turn_context(history)
     token_re = re.compile(
         r"\{\{\s*(" + "|".join(re.escape(name) for name in sorted(TURN_DYNAMIC_MACROS)) + r")\s*\}\}"
     )
+    outlet_map = {str(k).strip(): "\n\n".join(str(v) for v in vals if str(v).strip()) for k, vals in (outlets or {}).items()}
 
     def _sub(text: str) -> str:
         if not text or "{{" not in text:
             return text
-        return token_re.sub(lambda m: turn_ctx.get(m.group(1), ""), text)
+        out = token_re.sub(lambda m: turn_ctx.get(m.group(1), ""), text)
+        if "{{outlet::" in out or "{{" in out and "outlet::" in out:
+            out = _OUTLET_RE.sub(lambda m: outlet_map.get(m.group(1).strip(), ""), out)
+        return out
 
     rendered: List[Dict[str, Any]] = []
     for msg in messages:
@@ -420,6 +429,7 @@ def assemble(
     preserve_turn_macros: bool = False,
     card_fields: Optional[Dict[str, str]] = None,
     global_vars: Optional[Dict[str, str]] = None,
+    lore_result: Optional[LoreEvaluationResult] = None,
 ) -> AssemblyResult:
     """Assemble a Pipeline: start -> pre_history -> ordered -> history ->
     post_history -> end -> depth -> merge -> prefill.
@@ -487,7 +497,13 @@ def assemble(
         except MacroResolutionError as exc:
             raise MacroResolutionError("%s [%s]：%s" % (name, identifier, exc)) from exc
 
+    lore_before_text = "\n\n".join(lore_result.before_char) if (lore_result and lore_result.before_char) else ""
+    lore_after_text = "\n\n".join(lore_result.after_char) if (lore_result and lore_result.after_char) else ""
+    consumed_lore_before = False
+    consumed_lore_after = False
+
     def render_fragment(layer: Layer, frag: Any) -> Optional[str]:
+        nonlocal consumed_lore_before, consumed_lore_after
         field = frag.fill_field or layer.fill_field
         raw = frag.content or ""
         if not frag.enabled:
@@ -496,6 +512,18 @@ def assemble(
         if not layer.enabled and not frag.locked:
             report.append(BlockReport(frag.order, frag.id, frag.name, frag.role, len(raw), 0, STATE_SKIPPED))
             return None
+        if field == "world_info_before" and lore_before_text:
+            consumed_lore_before = True
+            combined_raw = (raw.rstrip() + "\n\n" + lore_before_text) if raw.strip() else lore_before_text
+            rendered[frag.id] = combined_raw
+            report.append(BlockReport(frag.order, frag.id, frag.name, frag.role, len(combined_raw), len(combined_raw), STATE_EMITTED))
+            return combined_raw
+        if field == "world_info_after" and lore_after_text:
+            consumed_lore_after = True
+            combined_raw = (raw.rstrip() + "\n\n" + lore_after_text) if raw.strip() else lore_after_text
+            rendered[frag.id] = combined_raw
+            report.append(BlockReport(frag.order, frag.id, frag.name, frag.role, len(combined_raw), len(combined_raw), STATE_EMITTED))
+            return combined_raw
         out = render_text(raw, frag.id, frag.name, GUIDANCE_PLACEHOLDERS.get(field, ()))
         rendered[frag.id] = out
         if not out.strip():
@@ -569,6 +597,20 @@ def assemble(
     for phase in (ANCHOR_START, ANCHOR_PRE_HISTORY, "ordered"):
         emit_phase(phase)
 
+    # Fallback injection when a preset has no explicit world_info_before/world_info_after slots.
+    if lore_before_text and not consumed_lore_before:
+        insert_at = next(
+            (i for i, m in enumerate(blocks) if m.runtime_field == "conversation_context" or "<history>" in m.source_ids),
+            len(blocks),
+        )
+        blocks.insert(insert_at, Message(ROLE_SYSTEM, lore_before_text, ["世界书（角色前）"], "", COLLAPSE_NEVER, ["<lore_before>"]))
+    if lore_after_text and not consumed_lore_after:
+        insert_at = next(
+            (i for i, m in enumerate(blocks) if m.runtime_field == "conversation_context" or "<history>" in m.source_ids),
+            len(blocks),
+        )
+        blocks.insert(insert_at, Message(ROLE_SYSTEM, lore_after_text, ["世界书（角色后）"], "", COLLAPSE_NEVER, ["<lore_after>"]))
+
     if not (effective_protocol == PROTOCOL_CLASSIC_CHAT and has_active_context_slot):
         blocks.extend(_history_messages())
 
@@ -577,15 +619,31 @@ def assemble(
 
     messages = _merge_by_collapse(blocks)
 
-    depth_entries = sorted(
-        buckets.get("depth", []),
-        key=lambda item: (
-            ((item[3].injection or item[2].injection).order),
-            item[0],
-            item[1],
-        ),
-    )
-    for _order, _fid, layer, frag in depth_entries:
+    combined_depth_items: List[Any] = []
+    for order_val, fid, layer, frag in buckets.get("depth", []):
+        inj = frag.injection or layer.injection
+        combined_depth_items.append((inj.order, order_val, fid, "fragment", (layer, frag)))
+    if lore_result and lore_result.depth_injections:
+        for idx, d_inj in enumerate(lore_result.depth_injections):
+            combined_depth_items.append((d_inj.order, idx, f"lore:{d_inj.entry_id}", "lore", d_inj))
+
+    combined_depth_items.sort(key=lambda item: (item[0], item[1], item[2]))
+    for _inj_order, _order, _fid, item_kind, payload in combined_depth_items:
+        if item_kind == "lore":
+            at = max(0, len(messages) - payload.depth)
+            messages.insert(
+                at,
+                Message(
+                    payload.role,
+                    payload.content,
+                    [f"世界书：{payload.title or payload.lorebook_name}"],
+                    "",
+                    COLLAPSE_NEVER,
+                    [f"<lore:{payload.entry_id}>"],
+                ),
+            )
+            continue
+        layer, frag = payload
         injection = frag.injection or layer.injection
         if emit_runtime(layer, frag, messages, max(0, len(messages) - injection.depth)):
             continue

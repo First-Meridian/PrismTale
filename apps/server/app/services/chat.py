@@ -11,8 +11,13 @@ from typing import Any, AsyncIterator, Callable, Optional
 from prompt_engine import (
     PROTOCOL_CLASSIC_CHAT,
     PROTOCOL_TOOL_CONTEXT,
+    LoreEntryState,
+    LoreEvaluationResult,
     Pipeline,
+    apply_regex_rules,
+    apply_regex_to_history,
     assemble,
+    evaluate_lorebooks,
     format_guidance,
     render_turn_macros,
 )
@@ -22,7 +27,15 @@ from ..providers.base import ProviderError
 from ..providers.factory import UnsupportedKind, build_provider, capabilities_for
 from ..security import crypto
 from . import cancel as cancel_registry
-from . import character_cards, frozen_presets, preset_fields, session_characters, tool_chat
+from . import (
+    character_cards,
+    frozen_presets,
+    lorebooks,
+    preset_fields,
+    regex_rules,
+    session_characters,
+    tool_chat,
+)
 from .context import ContextSettings, budget, turn_history
 from .reply_preview import ReplyPreview
 from .reply_normalization import NORMALIZATION_VERSION, normalize_reply_newlines
@@ -141,7 +154,8 @@ class TurnPreparation:
                  tools_mode: str, tools_schemas: Optional[list], params: dict,
                  warnings: list, user_message_id: Optional[str], preset_info: Optional[dict],
                  guidance_meta: Optional[dict] = None, postprocess: Optional[dict] = None,
-                 protocol: str = PROTOCOL_TOOL_CONTEXT, stream: bool = True, prefill_text: str = ""):
+                 protocol: str = PROTOCOL_TOOL_CONTEXT, stream: bool = True, prefill_text: str = "",
+                 lore_next_states: Optional[dict[str, LoreEntryState]] = None):
         self.session_id, self.turn, self.log_id = session_id, turn, log_id
         self.provider_row, self.api_key, self.model = provider_row, api_key, model
         self.messages, self.context_rows = messages, context_rows
@@ -153,6 +167,7 @@ class TurnPreparation:
         self.protocol = protocol
         self.stream = bool(stream)
         self.prefill_text = prefill_text
+        self.lore_next_states = lore_next_states
         self.used_assembly = bool(preset_info)
         self.tool_choice = (
             {"type": "function", "function": {"name": tool_chat.SUBMIT}}
@@ -188,22 +203,46 @@ class TurnPreparation:
         }
 
 
-def _classic_history_messages(rows: list, summary: str, *, postprocess: Optional[dict]) -> list[dict]:
+def _classic_history_messages(
+    rows: list,
+    summary: str,
+    *,
+    postprocess: Optional[dict],
+    already_cleaned: bool = False,
+) -> list[dict]:
     items: list[dict] = []
     if summary and summary.strip():
         items.append({"role": "system", "content": "【较早对话摘要】\n" + summary.strip()})
     for row in rows:
         raw_content = row["content"]
-        content = (
-            tool_chat.strip_assistant_ui_tags(raw_content, postprocess=postprocess)
-            if row["role"] == "assistant"
-            else raw_content
-        )
+        if already_cleaned:
+            content = raw_content
+        else:
+            content = (
+                tool_chat.strip_assistant_ui_tags(raw_content, postprocess=postprocess)
+                if row["role"] == "assistant"
+                else raw_content
+            )
         msg = {"role": row["role"], "content": content}
         if row.get("id"):
             msg["id"] = row["id"]
         items.append(msg)
     return items
+
+
+def _apply_plain_depth_injections(history_msgs: list[dict], lore_result: LoreEvaluationResult) -> list[dict]:
+    out = [{"role": m["role"], "content": m["content"]} for m in history_msgs]
+    if not lore_result.depth_injections:
+        return out
+    by_depth: dict[int, list] = {}
+    for item in lore_result.depth_injections:
+        by_depth.setdefault(max(0, int(item.depth)), []).append(item)
+    for depth in sorted(by_depth.keys(), reverse=True):
+        group = sorted(by_depth[depth], key=lambda x: x.order)
+        idx = max(0, len(out) - depth)
+        for offset, item in enumerate(group):
+            out.insert(idx + offset, {"role": item.role, "content": item.content})
+    return out
 
 
 def _classic_plain_guidance(runtime_guidance: Optional[dict]) -> list[dict]:
@@ -323,6 +362,22 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                                            text if preview else "", document_content=True)
         turn = await store.next_turn(conn, session_id)
 
+        user_card, active_participants, _managed = session_characters.active_selection_for_turn(
+            snapshot, session_params
+        )
+        active_char_ids = [str(c["id"]) for c in active_participants if c.get("id")]
+        user_name = str(user_card.get("name") or "用户") if isinstance(user_card, dict) else "用户"
+        char_name = str(active_participants[0].get("name") or "助手") if active_participants else "助手"
+        active_lorebooks = await lorebooks.load_active_engine_lorebooks(
+            conn, session_id, active_character_ids=active_char_ids
+        )
+        lore_states = await lorebooks.load_session_lore_states(conn, session_id)
+        engine_rules = await regex_rules.effective_engine_rules(
+            conn,
+            preset_postprocess=postprocess,
+            active_character_ids=active_char_ids,
+        )
+
     try:
         api_key = crypto.decrypt(provider_row["api_key_enc"]) if provider_row.get("api_key_enc") and not preview else ""
     except Exception as exc:
@@ -365,9 +420,73 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
     if not caps.system_multiple:
         warnings.append("当前供应商会将 system 提示合并到请求顶层；需严格保留 system 与上下文的位置时，请使用 OpenAI 兼容接口")
 
+    # Strip configured assistant UI tags once, evaluate dynamic lorebooks, then apply multi-scope prompt regexes.
+    strip_only_postprocess = (
+        {"strip_tags": postprocess.get("strip_tags")}
+        if isinstance(postprocess, dict) and "strip_tags" in postprocess
+        else None
+    )
+    ui_stripped_rows = [
+        {
+            **row,
+            "content": (
+                tool_chat.strip_assistant_ui_tags(row["content"], postprocess=strip_only_postprocess)
+                if row["role"] == "assistant"
+                else row["content"]
+            ),
+        }
+        for row in rows
+    ]
+    extra_scan_parts: list[str] = []
+    if any(b.config.include_character_fields for b in active_lorebooks):
+        for card in active_participants:
+            cd = card.get("card_data") if isinstance(card.get("card_data"), dict) else {}
+            for field_key in ("description", "personality", "scenario"):
+                val = cd.get(field_key)
+                if isinstance(val, str) and val.strip():
+                    extra_scan_parts.append(val)
+            if not cd and isinstance(card.get("content"), str) and card["content"].strip():
+                extra_scan_parts.append(card["content"])
+    extra_scan_text = "\n\n".join(extra_scan_parts)
+    lore_turn = max(1, sum(1 for r in rows if r.get("role") == "user"))
+    eval_seed = seed if seed is not None else (
+        int(session_params["seed"]) if isinstance(session_params.get("seed"), int) else 42
+    )
+
+    def _transform_wi_content(raw_text: str) -> str:
+        return apply_regex_rules(
+            raw_text,
+            engine_rules,
+            placement=5,
+            channel="prompt",
+            user_name=user_name,
+            char_name=char_name,
+        )
+
+    lore_result = evaluate_lorebooks(
+        active_lorebooks,
+        ui_stripped_rows,
+        current_turn=lore_turn,
+        seed=eval_seed,
+        states=lore_states,
+        extra_scan_text=extra_scan_text,
+        transform_content=_transform_wi_content if engine_rules else None,
+    )
+    prompt_rows = (
+        apply_regex_to_history(
+            ui_stripped_rows,
+            engine_rules,
+            channel="prompt",
+            user_name=user_name,
+            char_name=char_name,
+        )
+        if engine_rules
+        else ui_stripped_rows
+    )
+
     prefill_text = ""
     if effective_protocol == PROTOCOL_CLASSIC_CHAT:
-        history_msgs = _classic_history_messages(rows, context.summary, postprocess=postprocess)
+        history_msgs = _classic_history_messages(prompt_rows, context.summary, postprocess=None, already_cleaned=True)
         if pipeline:
             if not caps.prefill or mode == "preset_no_prefill":
                 pipeline.prefill = {}
@@ -381,29 +500,31 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 literal=True,
                 runtime_guidance=runtime_guidance,
                 protocol=PROTOCOL_CLASSIC_CHAT,
+                lore_result=lore_result,
             )
             if result.messages and result.messages[-1].source_ids == ["<prefill>"]:
                 prefill_text = result.messages[-1].content
             messages = [{"role": m.role, "content": m.content} for m in result.messages]
-            messages = render_turn_macros(messages, history=history_msgs)
+            messages = render_turn_macros(messages, history=history_msgs, outlets=lore_result.outlets)
             report = {"counts": result.counts(), "unknown": result.unknown, "stats": result.stats, "seed": seed}
         else:
             plain_char_block = ""
-            if not snapshot:
-                user_card, active_participants, _managed = session_characters.active_selection_for_turn(
-                    snapshot, session_params
+            if not snapshot and active_participants:
+                plain_char_block = character_cards.render_field(
+                    "character_profiles",
+                    {"user": user_card, "participants": active_participants},
                 )
-                if active_participants:
-                    plain_char_block = character_cards.render_field(
-                        "character_profiles",
-                        {"user": user_card, "participants": active_participants},
-                    )
+            plain_history = _apply_plain_depth_injections(history_msgs, lore_result)
             messages = (
                 [{"role": "system", "content": store.SYSTEM_PROMPT}]
+                + ([{"role": "system", "content": lore_result.before_char}] if lore_result.before_char else [])
                 + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
-                + [{"role": m["role"], "content": m["content"]} for m in history_msgs]
+                + ([{"role": "system", "content": lore_result.after_char}] if lore_result.after_char else [])
+                + plain_history
                 + _classic_plain_guidance(runtime_guidance)
             )
+            if lore_result.outlets:
+                messages = render_turn_macros(messages, history=history_msgs, outlets=lore_result.outlets)
         tools_mode = "off"
         schemas = None
     else:
@@ -412,30 +533,43 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
         simulated = not caps.tools or bool(pipeline and pipeline.tools.get("mode") == "simulated")
         if not caps.tools:
             warnings.append("当前供应商不支持原生工具，使用文本工具协议提交回复")
-        content = tool_chat.context_content(rows, context.summary, postprocess=postprocess)
+        content = tool_chat.context_content(prompt_rows, context.summary, postprocess={"strip_tags": []})
         if pipeline:
-            result = assemble(pipeline, [], seed, literal=True, runtime_guidance=runtime_guidance, protocol=PROTOCOL_TOOL_CONTEXT)
+            result = assemble(
+                pipeline,
+                [],
+                seed,
+                literal=True,
+                runtime_guidance=runtime_guidance,
+                protocol=PROTOCOL_TOOL_CONTEXT,
+                lore_result=lore_result,
+            )
             messages = tool_chat.expand_messages(result.messages, content, simulated)
-            messages = render_turn_macros(messages, history=rows)
+            messages = render_turn_macros(messages, history=prompt_rows, outlets=lore_result.outlets)
             report = {"counts": result.counts(), "unknown": result.unknown, "stats": result.stats, "seed": seed}
         else:
             plain_char_block = ""
-            if not snapshot:
-                user_card, active_participants, _managed = session_characters.active_selection_for_turn(
-                    snapshot, session_params
+            if not snapshot and active_participants:
+                plain_char_block = character_cards.render_field(
+                    "character_profiles",
+                    {"user": user_card, "participants": active_participants},
                 )
-                if active_participants:
-                    plain_char_block = character_cards.render_field(
-                        "character_profiles",
-                        {"user": user_card, "participants": active_participants},
-                    )
+            depth_msgs = [
+                {"role": item.role, "content": item.content}
+                for item in sorted(lore_result.depth_injections, key=lambda x: (-x.depth, x.order))
+            ]
             messages = (
                 [{"role": "system", "content": store.SYSTEM_PROMPT}]
+                + ([{"role": "system", "content": lore_result.before_char}] if lore_result.before_char else [])
                 + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
+                + ([{"role": "system", "content": lore_result.after_char}] if lore_result.after_char else [])
+                + depth_msgs
                 + tool_chat.context_messages(content, simulated)
                 + tool_chat.plain_guidance(runtime_guidance)
             )
             messages.append(tool_chat.guide())
+            if lore_result.outlets:
+                messages = render_turn_macros(messages, history=prompt_rows, outlets=lore_result.outlets)
         if not simulated:
             messages = tool_chat.ensure_tool_turns(messages)
         tools_mode = "simulated" if simulated else "native"
@@ -446,7 +580,11 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
     estimate = budget(messages, schemas, context, params)
     if context.context_window and not context.output_reserve and not (isinstance(sampling, dict) and sampling.get("max_tokens") is not None):
         params["max_tokens"] = estimate["output_reserve"]
-    report.update(context=estimate, chars=sum(len(message.get("content") or "") for message in messages))
+    report.update(
+        context=estimate,
+        chars=sum(len(message.get("content") or "") for message in messages),
+        lorebook=lore_result.trace,
+    )
     if estimate["exceeds_limit"] and not preview:
         raise ProviderError("context_limit", "预计输入加预留输出超过上下文上限，请缩短历史、删除不需要的消息或调整上限")
     prep = TurnPreparation(session_id=session_id, turn=turn, log_id="", provider_row=provider_row,
@@ -456,7 +594,8 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                            params=params, warnings=warnings, user_message_id=user_message_id,
                            preset_info=snapshot["info"] if snapshot and mode != "plain" else None,
                            guidance_meta=guidance_meta, postprocess=postprocess,
-                           protocol=effective_protocol, stream=effective_stream, prefill_text=prefill_text)
+                           protocol=effective_protocol, stream=effective_stream, prefill_text=prefill_text,
+                           lore_next_states=lore_result.next_states)
     if not preview:
         async with dbsession.connected() as conn:
             prep.log_id = await store.insert_log(conn, session_id=session_id, turn=turn,
@@ -510,6 +649,8 @@ async def _persist(prep: TurnPreparation, status: str, error: Optional[str] = No
             reply_to_id=prep.user_message_id, selected=True, commit=False)
         if prep.run_id:
             await conn.execute("UPDATE chat_runs SET message_id=? WHERE id=?", (message["id"], prep.run_id))
+        if prep.lore_next_states is not None:
+            await lorebooks.save_session_lore_states(conn, prep.session_id, prep.lore_next_states, commit=False)
         await store.touch_session(conn, prep.session_id)
         # finish_log commits the reply, version selection and run pointer together.
         resp_payload = {

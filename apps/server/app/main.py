@@ -13,7 +13,7 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import characters, chat, health, logs, presets, providers, sessions, settings
+from .api import characters, chat, health, logs, lorebooks, presets, providers, regex_rules, sessions, settings
 from .db import session
 from .security import crypto
 from .services import presets as preset_service
@@ -76,6 +76,8 @@ def create_app() -> FastAPI:
         presets.router,
         settings.router,
         characters.router,
+        lorebooks.router,
+        regex_rules.router,
     ):
         app.include_router(router, prefix="/api")
     return app

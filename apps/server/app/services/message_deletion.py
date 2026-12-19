@@ -95,6 +95,7 @@ async def clear_session_messages(conn, session_id: str) -> dict:
     await conn.execute("DELETE FROM request_logs WHERE session_id=?", (session_id,))
     await conn.execute("DELETE FROM chat_runs WHERE session_id=?", (session_id,))
     await conn.execute("DELETE FROM session_documents WHERE session_id=?", (session_id,))
+    await conn.execute("DELETE FROM session_lore_state WHERE session_id=?", (session_id,))
     await conn.execute(
         "DELETE FROM document_message_revisions WHERE message_id IN (SELECT id FROM messages WHERE session_id=?)",
         (session_id,),

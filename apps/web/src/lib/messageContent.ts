@@ -1,3 +1,119 @@
+export {
+  buildSandboxedSrcdoc,
+  DEFAULT_RENDER_PREFERENCES,
+  detectHtmlBlockKind,
+  detectUnclosedTags,
+  repairUnclosedTags,
+  sanitizeL1Html,
+  scopeCss,
+  splitRichSegments,
+  type HtmlBlockKind,
+  type RenderPreferences,
+  type RichSegment,
+} from "./htmlSanitizer.ts";
+
+export type DisplayRegexRule = {
+  id?: string;
+  name?: string;
+  find_regex?: string;
+  replace_string?: string;
+  trim_strings?: string[];
+  placement?: number[];
+  disabled?: boolean;
+  markdown_only?: boolean;
+  prompt_only?: boolean;
+  substitute_regex?: number;
+  min_depth?: number | null;
+  max_depth?: number | null;
+  owner_kind?: string;
+};
+
+function escapeRegExpLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function expandRegexMacros(pattern: string, mode: number, userName: string, charName: string): string {
+  if (mode !== 1 && mode !== 2) return pattern;
+  return pattern.replace(/\{\{\s*(user|char)\s*\}\}/gi, (_m, token: string) => {
+    const raw = token.toLowerCase() === "user" ? userName : charName;
+    return mode === 2 ? escapeRegExpLiteral(raw) : raw;
+  });
+}
+
+export function applyDisplayRegexRules(
+  text: string,
+  rules: readonly DisplayRegexRule[] | undefined,
+  options: {
+    placement?: number;
+    depth?: number | null;
+    userName?: string;
+    charName?: string;
+  } = {},
+): string {
+  if (!text || !Array.isArray(rules) || rules.length === 0) return text;
+  const placement = options.placement ?? 2;
+  const depth = options.depth ?? null;
+  const userName = options.userName ?? "用户";
+  const charName = options.charName ?? "助手";
+
+  let current = text;
+  for (const rule of rules) {
+    if (!rule || rule.disabled || rule.prompt_only) continue;
+    const placements = Array.isArray(rule.placement) && rule.placement.length > 0 ? rule.placement : [2];
+    if (!placements.includes(placement)) continue;
+    if (depth !== null && depth !== undefined) {
+      if (typeof rule.min_depth === "number" && depth < rule.min_depth) continue;
+      if (typeof rule.max_depth === "number" && depth > rule.max_depth) continue;
+    }
+    const rawFind = String(rule.find_regex ?? "");
+    if (!rawFind) continue;
+    const expandedFind = expandRegexMacros(rawFind, Number(rule.substitute_regex ?? 0), userName, charName);
+    const wrapped = expandedFind.match(/^\/([\s\S]*)\/([gimsuy]*)$/);
+    let regex: RegExp;
+    try {
+      regex = wrapped ? new RegExp(wrapped[1], wrapped[2]) : new RegExp(expandedFind, "gm");
+    } catch {
+      continue;
+    }
+    const trims = Array.isArray(rule.trim_strings)
+      ? rule.trim_strings.filter((item: unknown): item is string => typeof item === "string" && item.length > 0)
+      : [];
+    const replaceStr = String(rule.replace_string ?? "");
+
+    try {
+      current = current.replace(regex, (...args: unknown[]) => {
+        const fullMatch = String(args[0] ?? "");
+        // Capture groups lie between args[1] and the offset number
+        const groups: string[] = [];
+        for (let idx = 1; idx < args.length; idx++) {
+          if (typeof args[idx] === "number") break;
+          groups.push(typeof args[idx] === "string" ? (args[idx] as string) : "");
+        }
+        let trimmedMatch = fullMatch;
+        for (const t of trims) {
+          trimmedMatch = trimmedMatch.split(t).join("");
+        }
+        if (!replaceStr.includes("$") && !replaceStr.includes("{{match}}")) {
+          return replaceStr;
+        }
+        return replaceStr.replace(/\$(\$|&|\d{1,2})|\{\{match\}\}/g, (tok, code?: string) => {
+          if (tok === "{{match}}") return trimmedMatch;
+          if (code === "$") return "$";
+          if (code === "&") return trimmedMatch;
+          if (code) {
+            const gIdx = Number(code) - 1;
+            if (gIdx >= 0 && gIdx < groups.length) return groups[gIdx];
+          }
+          return tok;
+        });
+      });
+    } catch {
+      continue;
+    }
+  }
+  return current;
+}
+
 export type MessagePart = {
   kind: "markdown" | "pose" | "choices" | "thinking";
   text: string;

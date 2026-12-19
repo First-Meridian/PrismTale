@@ -104,6 +104,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/characters/{card_id}/unpack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpack Card */
+        post: operations["unpack_card_api_characters__card_id__unpack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -149,6 +166,129 @@ export interface paths {
         get: operations["get_log_api_logs__log_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lorebooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Lorebooks */
+        get: operations["list_lorebooks_api_lorebooks_get"];
+        put?: never;
+        /** Create Lorebook */
+        post: operations["create_lorebook_api_lorebooks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lorebooks/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Lorebook */
+        post: operations["import_lorebook_api_lorebooks_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lorebooks/{lorebook_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lorebook */
+        get: operations["get_lorebook_api_lorebooks__lorebook_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Lorebook */
+        delete: operations["delete_lorebook_api_lorebooks__lorebook_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Lorebook */
+        patch: operations["patch_lorebook_api_lorebooks__lorebook_id__patch"];
+        trace?: never;
+    };
+    "/api/lorebooks/{lorebook_id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Lorebook Entry */
+        post: operations["add_lorebook_entry_api_lorebooks__lorebook_id__entries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lorebooks/{lorebook_id}/entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Lorebook Entry */
+        delete: operations["delete_lorebook_entry_api_lorebooks__lorebook_id__entries__entry_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Lorebook Entry */
+        patch: operations["update_lorebook_entry_api_lorebooks__lorebook_id__entries__entry_id__patch"];
+        trace?: never;
+    };
+    "/api/lorebooks/{lorebook_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Lorebook */
+        get: operations["export_lorebook_api_lorebooks__lorebook_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lorebooks/{lorebook_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Lorebook */
+        post: operations["test_lorebook_api_lorebooks__lorebook_id__test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -254,6 +394,23 @@ export interface paths {
         get: operations["export_card_api_materials__card_id__export_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{card_id}/unpack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpack Card */
+        post: operations["unpack_card_api_materials__card_id__unpack_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -550,6 +707,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/regex-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Regex Rules */
+        get: operations["list_regex_rules_api_regex_rules_get"];
+        put?: never;
+        /** Create Regex Rule */
+        post: operations["create_regex_rule_api_regex_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regex-rules/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Regex Rules */
+        get: operations["export_regex_rules_api_regex_rules_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regex-rules/folder-toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Toggle Regex Folder */
+        put: operations["toggle_regex_folder_api_regex_rules_folder_toggle_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regex-rules/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Regex Rules */
+        post: operations["import_regex_rules_api_regex_rules_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regex-rules/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Regex Rules */
+        post: operations["test_regex_rules_api_regex_rules_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regex-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Regex Rule */
+        delete: operations["delete_regex_rule_api_regex_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Regex Rule */
+        patch: operations["patch_regex_rule_api_regex_rules__rule_id__patch"];
+        trace?: never;
+    };
     "/api/sessions": {
         parameters: {
             query?: never;
@@ -801,6 +1062,24 @@ export interface paths {
         get?: never;
         /** Switch Session Greeting */
         put: operations["switch_session_greeting_api_sessions__session_id__greeting_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/lorebooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Session Lorebooks */
+        get: operations["get_session_lorebooks_api_sessions__session_id__lorebooks_get"];
+        /** Put Session Lorebooks */
+        put: operations["put_session_lorebooks_api_sessions__session_id__lorebooks_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1170,6 +1449,13 @@ export interface components {
              * @enum {string}
              */
             kind: "character" | "world_background" | "writing_style" | "guidance";
+            /** Linked Lorebook Id */
+            linked_lorebook_id?: string | null;
+            /**
+             * Linked Regex Count
+             * @default 0
+             */
+            linked_regex_count: number;
             /** Name */
             name: string;
             /** Revision */
@@ -1222,6 +1508,29 @@ export interface components {
              * @default
              */
             profile: string;
+        };
+        /** CharacterUnpackIn */
+        CharacterUnpackIn: {
+            /**
+             * Replace Existing
+             * @default false
+             */
+            replace_existing: boolean;
+        };
+        /** CharacterUnpackOut */
+        CharacterUnpackOut: {
+            /**
+             * Lorebook Entries
+             * @default 0
+             */
+            lorebook_entries: number;
+            /** Lorebook Id */
+            lorebook_id?: string | null;
+            /**
+             * Regex Rules Count
+             * @default 0
+             */
+            regex_rules_count: number;
         };
         /** ChatIn */
         ChatIn: {
@@ -1471,6 +1780,525 @@ export interface components {
             /** Turn */
             turn: number;
         };
+        /** LoreEntryIn */
+        LoreEntryIn: {
+            /** Case Sensitive */
+            case_sensitive?: boolean | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /**
+             * Constant
+             * @default false
+             */
+            constant: boolean;
+            /**
+             * Content
+             * @default
+             */
+            content: string;
+            /**
+             * Cooldown
+             * @default 0
+             */
+            cooldown: number;
+            /**
+             * Delay
+             * @default 0
+             */
+            delay: number;
+            /**
+             * Delay Until Recursion
+             * @default 0
+             */
+            delay_until_recursion: number;
+            /**
+             * Depth
+             * @default 4
+             */
+            depth: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Exclude Recursion
+             * @default false
+             */
+            exclude_recursion: boolean;
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /**
+             * Group Weight
+             * @default 100
+             */
+            group_weight: number;
+            /** Keys */
+            keys?: string[];
+            /** Match Whole Words */
+            match_whole_words?: boolean | null;
+            /**
+             * Order
+             * @default 100
+             */
+            order: number;
+            /**
+             * Outlet Name
+             * @default
+             */
+            outlet_name: string;
+            /**
+             * Position
+             * @default 0
+             */
+            position: number;
+            /**
+             * Prevent Recursion
+             * @default false
+             */
+            prevent_recursion: boolean;
+            /**
+             * Probability
+             * @default 100
+             */
+            probability: number;
+            /**
+             * Role
+             * @default 0
+             */
+            role: number;
+            /** Secondary Keys */
+            secondary_keys?: string[];
+            /**
+             * Selective
+             * @default true
+             */
+            selective: boolean;
+            /**
+             * Selective Logic
+             * @default 0
+             */
+            selective_logic: number;
+            /** Sort Order */
+            sort_order?: number | null;
+            /**
+             * Sticky
+             * @default 0
+             */
+            sticky: number;
+            /** Uid */
+            uid?: number | null;
+            /**
+             * Use Probability
+             * @default true
+             */
+            use_probability: boolean;
+            /**
+             * Use Regex
+             * @default false
+             */
+            use_regex: boolean;
+        };
+        /** LoreEntryOut */
+        LoreEntryOut: {
+            /** Case Sensitive */
+            case_sensitive?: boolean | null;
+            /** Comment */
+            comment: string;
+            /**
+             * Constant
+             * @default false
+             */
+            constant: boolean;
+            /** Content */
+            content: string;
+            /**
+             * Cooldown
+             * @default 0
+             */
+            cooldown: number;
+            /**
+             * Delay
+             * @default 0
+             */
+            delay: number;
+            /**
+             * Delay Until Recursion
+             * @default 0
+             */
+            delay_until_recursion: number;
+            /**
+             * Depth
+             * @default 4
+             */
+            depth: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Exclude Recursion
+             * @default false
+             */
+            exclude_recursion: boolean;
+            /**
+             * Group
+             * @default
+             */
+            group: string;
+            /**
+             * Group Weight
+             * @default 100
+             */
+            group_weight: number;
+            /** Id */
+            id: string;
+            /** Keys */
+            keys?: string[];
+            /** Lorebook Id */
+            lorebook_id: string;
+            /** Match Whole Words */
+            match_whole_words?: boolean | null;
+            /**
+             * Order
+             * @default 100
+             */
+            order: number;
+            /**
+             * Outlet Name
+             * @default
+             */
+            outlet_name: string;
+            /**
+             * Position
+             * @default 0
+             */
+            position: number;
+            /**
+             * Prevent Recursion
+             * @default false
+             */
+            prevent_recursion: boolean;
+            /**
+             * Probability
+             * @default 100
+             */
+            probability: number;
+            /**
+             * Role
+             * @default 0
+             */
+            role: number;
+            /** Secondary Keys */
+            secondary_keys?: string[];
+            /**
+             * Selective
+             * @default true
+             */
+            selective: boolean;
+            /**
+             * Selective Logic
+             * @default 0
+             */
+            selective_logic: number;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Sticky
+             * @default 0
+             */
+            sticky: number;
+            /** Uid */
+            uid: number;
+            /**
+             * Use Probability
+             * @default true
+             */
+            use_probability: boolean;
+            /**
+             * Use Regex
+             * @default false
+             */
+            use_regex: boolean;
+        };
+        /** LoreEntryPatch */
+        LoreEntryPatch: {
+            /** Case Sensitive */
+            case_sensitive?: boolean | null;
+            /** Comment */
+            comment?: string | null;
+            /** Constant */
+            constant?: boolean | null;
+            /** Content */
+            content?: string | null;
+            /** Cooldown */
+            cooldown?: number | null;
+            /** Delay */
+            delay?: number | null;
+            /** Delay Until Recursion */
+            delay_until_recursion?: number | null;
+            /** Depth */
+            depth?: number | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Exclude Recursion */
+            exclude_recursion?: boolean | null;
+            /** Group */
+            group?: string | null;
+            /** Group Weight */
+            group_weight?: number | null;
+            /** Keys */
+            keys?: string[] | null;
+            /** Match Whole Words */
+            match_whole_words?: boolean | null;
+            /** Order */
+            order?: number | null;
+            /** Outlet Name */
+            outlet_name?: string | null;
+            /** Position */
+            position?: number | null;
+            /** Prevent Recursion */
+            prevent_recursion?: boolean | null;
+            /** Probability */
+            probability?: number | null;
+            /** Role */
+            role?: number | null;
+            /** Secondary Keys */
+            secondary_keys?: string[] | null;
+            /** Selective */
+            selective?: boolean | null;
+            /** Selective Logic */
+            selective_logic?: number | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Sticky */
+            sticky?: number | null;
+            /** Uid */
+            uid?: number | null;
+            /** Use Probability */
+            use_probability?: boolean | null;
+            /** Use Regex */
+            use_regex?: boolean | null;
+        };
+        /** LorebookConfigModel */
+        LorebookConfigModel: {
+            /**
+             * Case Sensitive
+             * @default false
+             */
+            case_sensitive: boolean;
+            /**
+             * Include Character Fields
+             * @default false
+             */
+            include_character_fields: boolean;
+            /**
+             * Match Whole Words
+             * @default false
+             */
+            match_whole_words: boolean;
+            /**
+             * Max Recursion Steps
+             * @default 3
+             */
+            max_recursion_steps: number;
+            /**
+             * Recursive Scanning
+             * @default true
+             */
+            recursive_scanning: boolean;
+            /**
+             * Scan Depth
+             * @default 4
+             */
+            scan_depth: number;
+            /**
+             * Token Budget
+             * @default 2048
+             */
+            token_budget: number;
+        };
+        /** LorebookDetailOut */
+        LorebookDetailOut: {
+            config?: components["schemas"]["LorebookConfigModel"];
+            /** Created At */
+            created_at: number;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Enabled Entry Count
+             * @default 0
+             */
+            enabled_entry_count: number;
+            /** Entries */
+            entries?: components["schemas"]["LoreEntryOut"][];
+            /**
+             * Entry Count
+             * @default 0
+             */
+            entry_count: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            /**
+             * Scope
+             * @default global
+             */
+            scope: string;
+            /** Updated At */
+            updated_at: number;
+        };
+        /** LorebookIn */
+        LorebookIn: {
+            config?: components["schemas"]["LorebookConfigModel"];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Entries */
+            entries?: components["schemas"]["LoreEntryIn"][];
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            /**
+             * Scope
+             * @default global
+             * @enum {string}
+             */
+            scope: "global" | "character" | "persona" | "session";
+        };
+        /** LorebookListOut */
+        LorebookListOut: {
+            /** Items */
+            items?: components["schemas"]["LorebookSummaryOut"][];
+        };
+        /** LorebookPatch */
+        LorebookPatch: {
+            config?: components["schemas"]["LorebookConfigModel"] | null;
+            /** Description */
+            description?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Owner Id */
+            owner_id?: string | null;
+            /** Scope */
+            scope?: ("global" | "character" | "persona" | "session") | null;
+        };
+        /** LorebookSummaryOut */
+        LorebookSummaryOut: {
+            config?: components["schemas"]["LorebookConfigModel"];
+            /** Created At */
+            created_at: number;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Enabled Entry Count
+             * @default 0
+             */
+            enabled_entry_count: number;
+            /**
+             * Entry Count
+             * @default 0
+             */
+            entry_count: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            /**
+             * Scope
+             * @default global
+             */
+            scope: string;
+            /** Updated At */
+            updated_at: number;
+        };
+        /** LorebookTestIn */
+        LorebookTestIn: {
+            /**
+             * Current Turn
+             * @default 1
+             */
+            current_turn: number;
+            /**
+             * Extra Scan Text
+             * @default
+             */
+            extra_scan_text: string;
+            /** Messages */
+            messages?: {
+                [key: string]: string;
+            }[];
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+        };
+        /** LorebookTestOut */
+        LorebookTestOut: {
+            /** After Char */
+            after_char?: string[];
+            /** Before Char */
+            before_char?: string[];
+            /** Depth Injections */
+            depth_injections?: {
+                [key: string]: unknown;
+            }[];
+            /** Outlets */
+            outlets?: {
+                [key: string]: string[];
+            };
+            /** Trace */
+            trace?: {
+                [key: string]: unknown;
+            };
+        };
         /** MacroHint */
         MacroHint: {
             /**
@@ -1628,14 +2456,39 @@ export interface components {
         };
         /** PreferencesIn */
         PreferencesIn: {
-            /**
-             * Log Retention Turns
-             * @default 20
-             */
-            log_retention_turns: number;
+            /** Allow External Media */
+            allow_external_media?: boolean | null;
+            /** Enable Html Render */
+            enable_html_render?: boolean | null;
+            /** Enable Iframe Sandbox */
+            enable_iframe_sandbox?: boolean | null;
+            /** Iframe Render Depth */
+            iframe_render_depth?: number | null;
+            /** Log Retention Turns */
+            log_retention_turns?: number | null;
         };
         /** PreferencesOut */
         PreferencesOut: {
+            /**
+             * Allow External Media
+             * @default false
+             */
+            allow_external_media: boolean;
+            /**
+             * Enable Html Render
+             * @default true
+             */
+            enable_html_render: boolean;
+            /**
+             * Enable Iframe Sandbox
+             * @default true
+             */
+            enable_iframe_sandbox: boolean;
+            /**
+             * Iframe Render Depth
+             * @default 4
+             */
+            iframe_render_depth: number;
             /** Log Retention Turns */
             log_retention_turns: number;
             /**
@@ -2042,6 +2895,247 @@ export interface components {
             /** Request Id */
             request_id?: string;
         };
+        /** RegexFolderToggleIn */
+        RegexFolderToggleIn: {
+            /** Enabled */
+            enabled: boolean;
+            /** Folder */
+            folder: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            /**
+             * Owner Kind
+             * @default global
+             * @enum {string}
+             */
+            owner_kind: "global" | "preset" | "character";
+        };
+        /** RegexRuleIn */
+        RegexRuleIn: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Find Regex */
+            find_regex: string;
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
+            /**
+             * Markdown Only
+             * @default false
+             */
+            markdown_only: boolean;
+            /** Max Depth */
+            max_depth?: number | null;
+            /** Min Depth */
+            min_depth?: number | null;
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            /**
+             * Owner Kind
+             * @default global
+             * @enum {string}
+             */
+            owner_kind: "global" | "preset" | "character";
+            /** Placement */
+            placement?: number[];
+            /**
+             * Prompt Only
+             * @default false
+             */
+            prompt_only: boolean;
+            /**
+             * Replace String
+             * @default
+             */
+            replace_string: string;
+            /**
+             * Run On Edit
+             * @default false
+             */
+            run_on_edit: boolean;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Substitute Regex
+             * @default 0
+             */
+            substitute_regex: number;
+            /** Trim Strings */
+            trim_strings?: string[];
+        };
+        /** RegexRuleListOut */
+        RegexRuleListOut: {
+            /** Items */
+            items?: components["schemas"]["RegexRuleOut"][];
+        };
+        /** RegexRuleOut */
+        RegexRuleOut: {
+            /**
+             * Created At
+             * @default 0
+             */
+            created_at: number;
+            /**
+             * Disabled
+             * @default false
+             */
+            disabled: boolean;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Find Regex */
+            find_regex: string;
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
+            /** Id */
+            id: string;
+            /**
+             * Markdown Only
+             * @default false
+             */
+            markdown_only: boolean;
+            /** Max Depth */
+            max_depth?: number | null;
+            /** Min Depth */
+            min_depth?: number | null;
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            /**
+             * Owner Kind
+             * @default global
+             */
+            owner_kind: string;
+            /** Placement */
+            placement?: number[];
+            /**
+             * Prompt Only
+             * @default false
+             */
+            prompt_only: boolean;
+            /**
+             * Replace String
+             * @default
+             */
+            replace_string: string;
+            /**
+             * Run On Edit
+             * @default false
+             */
+            run_on_edit: boolean;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Substitute Regex
+             * @default 0
+             */
+            substitute_regex: number;
+            /** Trim Strings */
+            trim_strings?: string[];
+            /**
+             * Updated At
+             * @default 0
+             */
+            updated_at: number;
+        };
+        /** RegexRulePatch */
+        RegexRulePatch: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Find Regex */
+            find_regex?: string | null;
+            /** Folder */
+            folder?: string | null;
+            /** Markdown Only */
+            markdown_only?: boolean | null;
+            /** Max Depth */
+            max_depth?: number | null;
+            /** Min Depth */
+            min_depth?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Owner Id */
+            owner_id?: string | null;
+            /** Owner Kind */
+            owner_kind?: ("global" | "preset" | "character") | null;
+            /** Placement */
+            placement?: number[] | null;
+            /** Prompt Only */
+            prompt_only?: boolean | null;
+            /** Replace String */
+            replace_string?: string | null;
+            /** Run On Edit */
+            run_on_edit?: boolean | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Substitute Regex */
+            substitute_regex?: number | null;
+            /** Trim Strings */
+            trim_strings?: string[] | null;
+        };
+        /** RegexTestIn */
+        RegexTestIn: {
+            /**
+             * Channel
+             * @default display
+             * @enum {string}
+             */
+            channel: "prompt" | "display" | "persist";
+            /**
+             * Char Name
+             * @default Assistant
+             */
+            char_name: string;
+            /**
+             * Depth
+             * @default 0
+             */
+            depth: number;
+            inline_rule?: components["schemas"]["RegexRuleIn"] | null;
+            /**
+             * Placement
+             * @default 2
+             */
+            placement: number;
+            /** Rule Ids */
+            rule_ids?: string[] | null;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /**
+             * User Name
+             * @default User
+             */
+            user_name: string;
+        };
+        /** RegexTestOut */
+        RegexTestOut: {
+            /** Changed */
+            changed: boolean;
+            /** Output */
+            output: string;
+        };
         /** ReplaceExcerptOut */
         ReplaceExcerptOut: {
             /** After */
@@ -2276,6 +3370,8 @@ export interface components {
             greeting_card_id?: string | null;
             /** Greeting Index */
             greeting_index?: number | null;
+            /** Lorebook Ids */
+            lorebook_ids?: string[];
             /** Model */
             model: string;
             /** Preset Id */
@@ -2302,6 +3398,94 @@ export interface components {
             /** Items */
             items: components["schemas"]["SessionOut"][];
         };
+        /** SessionLorebookBindingIn */
+        SessionLorebookBindingIn: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Lorebook Id */
+            lorebook_id: string;
+            /**
+             * Priority
+             * @default 0
+             */
+            priority: number;
+        };
+        /** SessionLorebookItemOut */
+        SessionLorebookItemOut: {
+            /**
+             * Bound
+             * @default false
+             */
+            bound: boolean;
+            /** Config */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** Created At */
+            created_at: number;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Enabled Entry Count
+             * @default 0
+             */
+            enabled_entry_count: number;
+            /**
+             * Entry Count
+             * @default 0
+             */
+            entry_count: number;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id?: string | null;
+            /**
+             * Priority
+             * @default 0
+             */
+            priority: number;
+            /**
+             * Scope
+             * @default global
+             */
+            scope: string;
+            /**
+             * Session Enabled
+             * @default true
+             */
+            session_enabled: boolean;
+            /**
+             * Source
+             * @default global
+             * @enum {string}
+             */
+            source: "global" | "session" | "character";
+            /** Updated At */
+            updated_at: number;
+        };
+        /** SessionLorebookListOut */
+        SessionLorebookListOut: {
+            /** Items */
+            items?: components["schemas"]["SessionLorebookItemOut"][];
+        };
+        /** SessionLorebookListUpdateIn */
+        SessionLorebookListUpdateIn: {
+            /** Items */
+            items?: components["schemas"]["SessionLorebookBindingIn"][];
+        };
         /** SessionOrigin */
         SessionOrigin: {
             /**
@@ -2319,6 +3503,11 @@ export interface components {
         /** SessionOut */
         SessionOut: {
             /**
+             * Active Lorebook Count
+             * @default 0
+             */
+            active_lorebook_count: number;
+            /**
              * Active Run
              * @default false
              */
@@ -2328,6 +3517,10 @@ export interface components {
             context?: components["schemas"]["ContextSettings"];
             /** Created At */
             created_at: number;
+            /** Display Regex Rules */
+            display_regex_rules?: {
+                [key: string]: unknown;
+            }[];
             fork_origin?: components["schemas"]["SessionOrigin"] | null;
             frozen_preset?: components["schemas"]["FrozenPresetInfo"] | null;
             greeting?: components["schemas"]["SessionGreetingState"] | null;
@@ -2856,6 +4049,41 @@ export interface operations {
             };
         };
     };
+    unpack_card_api_characters__card_id__unpack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CharacterUnpackIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterUnpackOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     health_api_health_get: {
         parameters: {
             query?: never;
@@ -2927,6 +4155,372 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_lorebooks_api_lorebooks_get: {
+        parameters: {
+            query?: {
+                scope?: ("global" | "character" | "persona" | "session") | null;
+                owner_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LorebookListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_lorebook_api_lorebooks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LorebookIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LorebookDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_lorebook_api_lorebooks_import_post: {
+        parameters: {
+            query?: {
+                name?: string | null;
+                scope?: "global" | "character" | "persona" | "session";
+                owner_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LorebookDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lorebook_api_lorebooks__lorebook_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lorebook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LorebookDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_lorebook_api_lorebooks__lorebook_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lorebook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_lorebook_api_lorebooks__lorebook_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lorebook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LorebookPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LorebookDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_lorebook_entry_api_lorebooks__lorebook_id__entries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lorebook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoreEntryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_lorebook_entry_api_lorebooks__lorebook_id__entries__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lorebook_id: string;
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_lorebook_entry_api_lorebooks__lorebook_id__entries__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lorebook_id: string;
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoreEntryPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_lorebook_api_lorebooks__lorebook_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lorebook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_lorebook_api_lorebooks__lorebook_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lorebook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LorebookTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LorebookTestOut"];
                 };
             };
             /** @description Validation Error */
@@ -3215,6 +4809,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpack_card_api_materials__card_id__unpack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CharacterUnpackIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterUnpackOut"];
                 };
             };
             /** @description Validation Error */
@@ -3925,6 +5554,274 @@ export interface operations {
             };
         };
     };
+    list_regex_rules_api_regex_rules_get: {
+        parameters: {
+            query?: {
+                owner_kind?: ("global" | "preset" | "character") | null;
+                owner_id?: string | null;
+                folder?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegexRuleListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_regex_rule_api_regex_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegexRuleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegexRuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_regex_rules_api_regex_rules_export_get: {
+        parameters: {
+            query?: {
+                owner_kind?: ("global" | "preset" | "character") | null;
+                owner_id?: string | null;
+                folder?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    toggle_regex_folder_api_regex_rules_folder_toggle_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegexFolderToggleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_regex_rules_api_regex_rules_import_post: {
+        parameters: {
+            query?: {
+                owner_kind?: "global" | "preset" | "character";
+                owner_id?: string | null;
+                folder?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegexRuleListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_regex_rules_api_regex_rules_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegexTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegexTestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_regex_rule_api_regex_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_regex_rule_api_regex_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegexRulePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegexRuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_sessions_api_sessions_get: {
         parameters: {
             query?: never;
@@ -4506,6 +6403,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionGreetingSwitchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_lorebooks_api_sessions__session_id__lorebooks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionLorebookListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_session_lorebooks_api_sessions__session_id__lorebooks_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionLorebookListUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionLorebookListOut"];
                 };
             };
             /** @description Validation Error */

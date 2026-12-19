@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, ChevronDown, Layers, LoaderCircle, SlidersHorizontal } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, presetsApi } from "../lib/api";
+import { api, lorebooksApi, presetsApi } from "../lib/api";
 import { Dialog } from "../components/Dialog";
 import { GuidanceSnippetBar } from "../components/GuidanceSnippetBar";
 import { Select } from "../components/Select";
@@ -31,9 +31,11 @@ export default function Home() {
   const worlds = useQuery({ queryKey: ["materials", "world_background"], queryFn: () => api.listMaterials("world_background") });
   const styles = useQuery({ queryKey: ["materials", "writing_style"], queryFn: () => api.listMaterials("writing_style") });
   const guidanceLibrary = useQuery({ queryKey: ["materials", "guidance"], queryFn: () => api.listMaterials("guidance") });
+  const lorebooksQuery = useQuery({ queryKey: ["lorebooks"], queryFn: () => lorebooksApi.list() });
   const guidanceSnippets = guidanceLibrary.data?.items ?? [];
   const [worldCardId, setWorldCardId] = useState("");
   const [styleCardId, setStyleCardId] = useState("");
+  const [lorebookIds, setLorebookIds] = useState<string[]>([]);
   const [protocol, setProtocol] = useState<"" | "classic_chat" | "tool_context">("");
   const [streamMode, setStreamMode] = useState<"default" | "on" | "off">("default");
   const [greetingChoice, setGreetingChoice] = useState<string>("auto");
@@ -88,6 +90,7 @@ export default function Home() {
         character_ids: characterIds,
         world_card_id: worldCardId || null,
         style_card_id: styleCardId || null,
+        ...(lorebookIds.length > 0 ? { lorebook_ids: lorebookIds } : {}),
         seed: seed.trim() === "" ? null : Number(seed),
         ...(protocol ? { protocol } : {}),
         ...(streamMode === "default" ? {} : { stream: streamMode === "on" }),
@@ -260,6 +263,35 @@ export default function Home() {
             disabled={create.isPending || worlds.isLoading || Boolean(presetId && !preset.data)} onChange={setWorldCardId} />
           <SessionMaterialSelect label="文风及示例" items={styles.data?.items ?? []} slot={slots?.writing_style} value={styleCardId}
             disabled={create.isPending || styles.isLoading || Boolean(presetId && !preset.data)} onChange={setStyleCardId} />
+          {(lorebooksQuery.data?.items ?? []).filter((b) => b.scope === "session").length > 0 && (
+            <div className="space-y-2 rounded-lg border border-ui-line bg-ui-bg/50 p-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-ui-dim">额外绑定会话私用世界书（全局与角色世界书自动生效）</span>
+                <Link to="/lorebooks" className="text-button">管理世界书</Link>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(lorebooksQuery.data?.items ?? []).filter((b) => b.scope === "session").map((book) => {
+                  const checked = lorebookIds.includes(book.id);
+                  return (
+                    <label key={book.id} className="flex items-center gap-1.5 rounded border border-ui-line bg-ui-panel px-2.5 py-1 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={create.isPending}
+                        onChange={(e) =>
+                          setLorebookIds((prev) =>
+                            e.target.checked ? [...prev, book.id] : prev.filter((id) => id !== book.id),
+                          )
+                        }
+                      />
+                      <span>{book.name}</span>
+                      <small className="text-ui-dim">({book.enabled_entry_count ?? 0})</small>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {(worlds.error || styles.error) && <p className="error-banner">资料库加载失败：{worlds.error?.message || styles.error?.message}<button className="text-button" onClick={() => { void worlds.refetch(); void styles.refetch(); }}>重试</button></p>}
           <p className="text-xs text-ui-dim">世界观和文风各选一份，在<Link to="/materials/world" className="text-button">资料库</Link>管理正文和示例。</p>
           {!validCards && <p className="error-banner">所选资料或填充位置已不可用，请重新选择资料或预设。</p>}

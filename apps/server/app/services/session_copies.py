@@ -85,4 +85,15 @@ async def copy_session(conn, session_id: str, *, title: str | None = None, messa
         for row in rows if row.get("reply_to_id") in message_ids
     ])
     await copy_revisions(conn, message_ids)
+    await conn.execute(
+        "INSERT OR IGNORE INTO session_lorebooks(session_id, lorebook_id, enabled, priority) "
+        "SELECT ?, lorebook_id, enabled, priority FROM session_lorebooks WHERE session_id = ?",
+        (new_id, session_id),
+    )
+    if message_id is None:
+        await conn.execute(
+            "INSERT OR IGNORE INTO session_lore_state(session_id, entry_id, sticky_until_turn, cooldown_until_turn) "
+            "SELECT ?, entry_id, sticky_until_turn, cooldown_until_turn FROM session_lore_state WHERE session_id = ?",
+            (new_id, session_id),
+        )
     return await store.get_session(conn, new_id)

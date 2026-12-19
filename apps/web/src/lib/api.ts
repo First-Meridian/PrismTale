@@ -51,6 +51,19 @@ export type SessionGreetingSwitchIn = Schema["SessionGreetingSwitchIn"];
 export type SessionGreetingSwitchOut = Schema["SessionGreetingSwitchOut"];
 export type SessionSearchHit = Schema["SessionSearchHit"];
 export type Preferences = Schema["PreferencesOut"];
+export type PreferencesPatch = Schema["PreferencesIn"];
+export type CharacterUnpackOut = Schema["CharacterUnpackOut"];
+export type LorebookSummary = Schema["LorebookSummaryOut"];
+export type LorebookDetail = Schema["LorebookDetailOut"];
+export type LoreEntry = Schema["LoreEntryOut"];
+export type LoreEntryIn = Schema["LoreEntryIn"];
+export type LoreEntryPatch = Schema["LoreEntryPatch"];
+export type LorebookConfig = Schema["LorebookConfigModel"];
+export type LorebookTestOut = Schema["LorebookTestOut"];
+export type SessionLorebookItem = Schema["SessionLorebookItemOut"];
+export type RegexRuleItem = Schema["RegexRuleOut"];
+export type RegexRuleIn = Schema["RegexRuleIn"];
+export type RegexRulePatch = Schema["RegexRulePatch"];
 
 export class ApiError extends Error {
   status: number;
@@ -92,6 +105,9 @@ export const api = {
   deleteMaterialAvatar: (id: string) => fetch(`/api/materials/${id}/avatar`, {
     method: "DELETE",
   }).then((r) => readJson<CharacterCard>(r)),
+  unpackMaterial: (id: string, replace_existing = false) => fetch(`/api/characters/${id}/unpack`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ replace_existing }),
+  }).then((r) => readJson<CharacterUnpackOut>(r)),
   reorderMaterials: (kind: MaterialKind, ids: string[]) => fetch("/api/materials/reorder", {
     method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, ids }),
   }).then((r) => readJson<Schema["CharacterCardList"]>(r)),
@@ -235,6 +251,17 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }).then((r) => readJson<Session>(r)),
+  getSessionLorebooks: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}/lorebooks`).then((r) => readJson<Schema["SessionLorebookListOut"]>(r)),
+  putSessionLorebooks: (
+    sessionId: string,
+    items: Schema["SessionLorebookBindingIn"][],
+  ) =>
+    fetch(`/api/sessions/${sessionId}/lorebooks`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ items }),
+    }).then((r) => readJson<Schema["SessionLorebookListOut"]>(r)),
   switchSessionGreeting: (
     sessionId: string,
     body: SessionGreetingSwitchIn,
@@ -297,11 +324,11 @@ export const api = {
     }).then((r) => readJson<{ macros: Record<string, string> }>(r)),
   getPreferences: () =>
     fetch("/api/settings/preferences").then((r) => readJson<Preferences>(r)),
-  putPreferences: (log_retention_turns: number) =>
+  putPreferences: (body: number | PreferencesPatch) =>
     fetch("/api/settings/preferences", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ log_retention_turns }),
+      body: JSON.stringify(typeof body === "number" ? { log_retention_turns: body } : body),
     }).then((r) => readJson<Preferences>(r)),
   getIdentity: () =>
     fetch("/api/settings/identity").then((r) =>
@@ -382,6 +409,96 @@ export const presetsApi = {
     fetch(`/api/presets/${presetId}/export/st`).then((r) =>
       readJson<Record<string, unknown>>(r),
     ),
+};
+
+export const lorebooksApi = {
+  list: (params?: { scope?: string; owner_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.scope) qs.set("scope", params.scope);
+    if (params?.owner_id) qs.set("owner_id", params.owner_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return fetch(`/api/lorebooks${suffix}`).then((r) => readJson<Schema["LorebookListOut"]>(r));
+  },
+  get: (id: string) => fetch(`/api/lorebooks/${id}`).then((r) => readJson<LorebookDetail>(r)),
+  create: (body: Schema["LorebookIn"]) =>
+    fetch("/api/lorebooks", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<LorebookDetail>(r)),
+  update: (id: string, body: Schema["LorebookPatch"]) =>
+    fetch(`/api/lorebooks/${id}`, {
+      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<LorebookDetail>(r)),
+  delete: async (id: string) => {
+    const response = await fetch(`/api/lorebooks/${id}`, { method: "DELETE" });
+    if (!response.ok) await readJson<never>(response);
+  },
+  importSt: (payload: unknown, params?: { name?: string; scope?: string; owner_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.name) qs.set("name", params.name);
+    if (params?.scope) qs.set("scope", params.scope);
+    if (params?.owner_id) qs.set("owner_id", params.owner_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return fetch(`/api/lorebooks/import${suffix}`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+    }).then((r) => readJson<LorebookDetail>(r));
+  },
+  addEntry: (lorebookId: string, body: LoreEntryIn) =>
+    fetch(`/api/lorebooks/${lorebookId}/entries`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<LoreEntry>(r)),
+  updateEntry: (lorebookId: string, entryId: string, body: LoreEntryPatch) =>
+    fetch(`/api/lorebooks/${lorebookId}/entries/${entryId}`, {
+      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<LoreEntry>(r)),
+  deleteEntry: async (lorebookId: string, entryId: string) => {
+    const response = await fetch(`/api/lorebooks/${lorebookId}/entries/${entryId}`, { method: "DELETE" });
+    if (!response.ok) await readJson<never>(response);
+  },
+  test: (lorebookId: string, body: Schema["LorebookTestIn"]) =>
+    fetch(`/api/lorebooks/${lorebookId}/test`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<LorebookTestOut>(r)),
+};
+
+export const regexRulesApi = {
+  list: (params?: { owner_kind?: string; owner_id?: string; folder?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.owner_kind) qs.set("owner_kind", params.owner_kind);
+    if (params?.owner_id) qs.set("owner_id", params.owner_id);
+    if (params?.folder !== undefined) qs.set("folder", params.folder);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return fetch(`/api/regex-rules${suffix}`).then((r) => readJson<Schema["RegexRuleListOut"]>(r));
+  },
+  create: (body: RegexRuleIn) =>
+    fetch("/api/regex-rules", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<RegexRuleItem>(r)),
+  update: (id: string, body: RegexRulePatch) =>
+    fetch(`/api/regex-rules/${id}`, {
+      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<RegexRuleItem>(r)),
+  delete: async (id: string) => {
+    const response = await fetch(`/api/regex-rules/${id}`, { method: "DELETE" });
+    if (!response.ok) await readJson<never>(response);
+  },
+  importSt: (payload: unknown, params?: { owner_kind?: string; owner_id?: string; folder?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.owner_kind) qs.set("owner_kind", params.owner_kind);
+    if (params?.owner_id) qs.set("owner_id", params.owner_id);
+    if (params?.folder) qs.set("folder", params.folder);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return fetch(`/api/regex-rules/import${suffix}`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+    }).then((r) => readJson<Schema["RegexRuleListOut"]>(r));
+  },
+  toggleFolder: (body: Schema["RegexFolderToggleIn"]) =>
+    fetch("/api/regex-rules/folder-toggle", {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<{ updated: number }>(r)),
+  test: (body: Schema["RegexTestIn"]) =>
+    fetch("/api/regex-rules/test", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<Schema["RegexTestOut"]>(r)),
 };
 
 export type ToolCallEvent = { id: string; name: string; args?: Record<string, unknown> | null };

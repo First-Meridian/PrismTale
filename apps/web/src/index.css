@@ -613,3 +613,43 @@ kbd { font-size: 10px; border: 1px solid var(--ui-line); border-radius: 4px; pad
 [data-theme=light] .text-cyan-300 { color: #167080; }[data-theme=light] [class*="bg-cyan-950"] { background: #e6f4f7; }
 [data-theme=light] .text-teal-300 { color: #216e60; }[data-theme=light] [class*="bg-teal-950"] { background: #e6f5ee; }
 [data-theme=light] .text-fuchsia-300 { color: #9d428f; }[data-theme=light] [class*="bg-fuchsia-950"] { background: #f7eaf5; }
+
+/* Milestone B: L1 safe HTML & L2 Sandboxed Iframe cards */
+.l1-html-block {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+  word-break: break-word;
+}
+.l1-html-block img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.sandboxed-html-frame-wrap {
+  width: 100%;
+  margin: 8px 0;
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: transparent;
+}
+.sandboxed-html-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  min-height: 48px;
+}
+.iframe-deferred-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 12px 14px;
+  border: 1px dashed var(--ui-line);
+  border-radius: 10px;
+  background: var(--ui-panel);
+}

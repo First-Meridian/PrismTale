@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, type DocumentMessagePatch, type Message } from "../lib/api";
 import { clearDraft, readDraft, writeDraft } from "../lib/drafts";
-import { stripAssistantUiTags, type PostprocessConfig } from "../lib/messageContent";
+import { detectUnclosedTags, repairUnclosedTags, stripAssistantUiTags, type PostprocessConfig } from "../lib/messageContent";
 import { MessageStats } from "./MessageStats";
 
 export function DocumentMessageEditor({ sessionId, messageId, content, disabled, postprocess, onClose }: {
@@ -55,6 +55,7 @@ export function DocumentMessageEditor({ sessionId, messageId, content, disabled,
     },
   });
   const stale = content !== draft.expected_content;
+  const unclosedTags = detectUnclosedTags(draft.content);
   const canSubmit = !disabled && !save.isPending && !stale && Boolean(draft.content.trim()) && draft.content !== draft.expected_content;
   const discard = () => { clearDraft(draftKey); onClose(); };
   return <form className="document-editor" onSubmit={(event) => {
@@ -74,6 +75,22 @@ export function DocumentMessageEditor({ sessionId, messageId, content, disabled,
         }
       }} /></label>
     <MessageStats text={draft.content} />
+    {unclosedTags.length > 0 && (
+      <div className="warning-banner flex flex-wrap items-center justify-between gap-2">
+        <span>检测到未闭合标签：{unclosedTags.map((tag) => `<${tag}>`).join("、")}</span>
+        <button
+          type="button"
+          className="btn subtle text-xs"
+          disabled={disabled || save.isPending}
+          onClick={() => {
+            setDraft({ ...draft, content: repairUnclosedTags(draft.content) });
+            save.reset();
+          }}
+        >
+          一键补全闭合标签
+        </button>
+      </div>
+    )}
     <p className="text-xs text-ui-dim">保存后同步更新聊天窗口与后续发送上下文；助手消息中的 &lt;pose&gt; 与 &lt;choices&gt; 会保留在界面，但发送给模型时自动剥离。</p>
     <p className="text-xs text-ui-dim">草稿自动保存在当前浏览器，暂存关闭后可再次打开继续编辑（Ctrl + Enter 保存）。</p>
     {disabled && <p className="text-xs text-ui-dim">本轮执行结束后可以保存修改。</p>}
