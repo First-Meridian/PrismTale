@@ -117,8 +117,18 @@ def test_simulated_tool_protocol_streams_decoded_content_only(kind):
                 yield Event(type="text", text=' world"}}\n```')
 
         chat.set_provider_factory(lambda *_: Simulated())
+        async with dbsession.connected() as conn:
+            from prompt_engine import Fragment, Layer, Pipeline
+            sim_pipe = Pipeline(
+                id="sim_tools",
+                name="Simulated Tools",
+                layers=[Layer(id="sys", name="Sys", fragments=[Fragment(id="f1", name="Sys", content="sys")])],
+                tools={"mode": "simulated"},
+                protocol="tool_context",
+            )
+            preset_row = await store.insert_preset(conn, name="Simulated Tools", spec_json=sim_pipe.to_json(), lineage_id="sim", version=1)
         async with client() as http:
-            sid = (await setup(http, kind=kind, document_mode=True))["id"]
+            sid = (await setup(http, kind=kind, preset_id=preset_row["id"], document_mode=True))["id"]
             await runs.reserve(sid, "simulated", "chat", {"text": "question"})
             reader = runs.events("simulated")
             initial = frames("".join(await through_preview(reader)))

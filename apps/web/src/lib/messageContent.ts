@@ -1,5 +1,5 @@
 export type MessagePart = {
-  kind: "markdown" | "pose" | "choices";
+  kind: "markdown" | "pose" | "choices" | "thinking";
   text: string;
   start: number;
   closed: boolean;
@@ -13,10 +13,10 @@ function escapedAt(text: string, index: number) {
 
 export function splitMessageContent(text: string, streaming = false): MessagePart[] {
   const parts: MessagePart[] = [];
-  const tokens = /(^ {0,3}(`{3,}|~{3,})[^\r\n]*(?:\r?\n|$))|(`+)|(<(\/?)(pose|choices)\s*>)/gim;
+  const tokens = /(^ {0,3}(`{3,}|~{3,})[^\r\n]*(?:\r?\n|$))|(`+)|(<(\/?)(pose|choices|think|thinking)\s*>)/gim;
   let plainStart = 0;
   let protectedUntil = 0;
-  let opened: { kind: "pose" | "choices"; start: number; contentStart: number } | undefined;
+  let opened: { kind: "pose" | "choices" | "thinking"; tag: string; start: number; contentStart: number } | undefined;
   const append = (part: MessagePart) => {
     if (part.text.trim() || part.kind !== "markdown") parts.push(part);
   };
@@ -43,12 +43,13 @@ export function splitMessageContent(text: string, streaming = false): MessagePar
       }
       continue;
     }
-    const kind = match[6].toLowerCase() as "pose" | "choices";
+    const rawTag = match[6].toLowerCase();
+    const kind = (rawTag === "think" || rawTag === "thinking" ? "thinking" : rawTag) as "pose" | "choices" | "thinking";
     if (!match[5] && !opened) {
       append({ kind: "markdown", text: text.slice(plainStart, match.index), start: plainStart, closed: true });
-      opened = { kind, start: match.index, contentStart: tokens.lastIndex };
-    } else if (match[5] && opened?.kind === kind) {
-      append({ kind, text: text.slice(opened.contentStart, match.index), start: opened.start, closed: true });
+      opened = { kind, tag: rawTag, start: match.index, contentStart: tokens.lastIndex };
+    } else if (match[5] && opened?.tag === rawTag) {
+      append({ kind: opened.kind, text: text.slice(opened.contentStart, match.index), start: opened.start, closed: true });
       opened = undefined;
       plainStart = tokens.lastIndex;
     }
@@ -58,8 +59,8 @@ export function splitMessageContent(text: string, streaming = false): MessagePar
   if (streaming) {
     const angle = text.lastIndexOf("<");
     const suffix = text.slice(angle).toLowerCase();
-    if (angle >= protectedUntil && (["<pose>", "</pose>", "<choices>", "</choices>"].some((tag) => tag.startsWith(suffix))
-      || /^<\/?(?:pose|choices)\s*$/.test(suffix)) && !escapedAt(text, angle)) visibleEnd = angle;
+    if (angle >= protectedUntil && (["<pose>", "</pose>", "<choices>", "</choices>", "<think>", "</think>", "<thinking>", "</thinking>"].some((tag) => tag.startsWith(suffix))
+      || /^<\/?(?:pose|choices|think|thinking)\s*$/.test(suffix)) && !escapedAt(text, angle)) visibleEnd = angle;
   }
   if (opened) {
     append({ kind: opened.kind, text: text.slice(opened.contentStart, visibleEnd), start: opened.start, closed: false });

@@ -1,4 +1,4 @@
-export type SpecInjection = { mode: string; anchor: string; depth: number };
+export type SpecInjection = { mode: string; anchor: string; depth: number; order?: number };
 
 // v1 wire names: a SpecLayer contains SpecFragments; the UI calls these block/layer.
 export type SpecFragment = {
@@ -55,7 +55,10 @@ export type SpecTools = { mode: string; choice?: string; max_rounds?: number; bi
 export type Spec = {
   name?: string;
   layers: SpecLayer[];
-  prefill?: { enabled?: boolean; text?: string };
+  protocol?: "tool_context" | "classic_chat";
+  stream?: boolean;
+  macro_mode?: "lenient" | "strict";
+  prefill?: { enabled?: boolean; role?: string; text?: string };
   vars?: Record<string, string>;
   macros?: Record<string, string>;
   postprocess?: { strip_tags?: string[]; rules?: SpecRule[] };

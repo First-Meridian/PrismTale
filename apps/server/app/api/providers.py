@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 from typing import Any, Dict, List, Optional
 
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..db import session as dbsession
 from ..db import store
+from ..providers.base import validate_proxy_url
 from ..providers.catalog import ModelListError, list_models
 from ..providers.factory import REGISTRY
 from ..security import crypto
@@ -26,6 +28,14 @@ class ProviderIn(BaseModel):
     #: models picked while adding; stored so the chat page can offer them offline
     models: List[str] = Field(default_factory=list)
     default_model: Optional[str] = None
+    headers: Dict[str, str] = Field(default_factory=dict)
+    proxy_url: Optional[str] = None
+    use_system_proxy: bool = False
+
+    @field_validator("proxy_url")
+    @classmethod
+    def check_proxy(cls, value: Optional[str]) -> Optional[str]:
+        return validate_proxy_url(value)
 
 
 class ProviderPatch(BaseModel):
@@ -34,6 +44,14 @@ class ProviderPatch(BaseModel):
     api_key: Optional[str] = None
     default_model: Optional[str] = None
     enabled: Optional[bool] = None
+    headers: Optional[Dict[str, str]] = None
+    proxy_url: Optional[str] = None
+    use_system_proxy: Optional[bool] = None
+
+    @field_validator("proxy_url")
+    @classmethod
+    def check_proxy(cls, value: Optional[str]) -> Optional[str]:
+        return validate_proxy_url(value)
 
 
 class ProviderOut(BaseModel):
@@ -44,6 +62,9 @@ class ProviderOut(BaseModel):
     api_key_set: bool
     default_model: Optional[str] = None
     models: List[str] = Field(default_factory=list)
+    headers: Dict[str, str] = Field(default_factory=dict)
+    proxy_url: Optional[str] = None
+    use_system_proxy: bool = False
     created_at: int
     enabled: bool = True
 
@@ -83,10 +104,29 @@ class ModelProbeIn(BaseModel):
     api_key: str = ""
     #: reuse a saved key instead of asking the user to retype it
     provider_id: Optional[str] = None
+    headers: Dict[str, str] = Field(default_factory=dict)
+    proxy_url: Optional[str] = None
+    use_system_proxy: bool = False
+
+    @field_validator("proxy_url")
+    @classmethod
+    def check_proxy(cls, value: Optional[str]) -> Optional[str]:
+        return validate_proxy_url(value)
+
+
+def _clean_headers(raw: Optional[Dict[str, str]]) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    for k, v in (raw or {}).items():
+        key = str(k).strip()
+        if key:
+            out[key] = str(v)
+    return out
 
 
 def public(row: Dict[str, Any], models: Optional[List[str]] = None) -> Dict[str, Any]:
     """The only shape a provider may leave the process in."""
+    headers = json.loads(row.get("headers_json") or "{}")
+    caps = json.loads(row.get("caps_json") or "{}")
     return {
         "id": row["id"],
         "name": row["name"],
@@ -95,6 +135,9 @@ def public(row: Dict[str, Any], models: Optional[List[str]] = None) -> Dict[str,
         "api_key_set": bool(row.get("api_key_enc")),
         "default_model": row.get("default_model"),
         "models": models or [],
+        "headers": headers if isinstance(headers, dict) else {},
+        "proxy_url": caps.get("proxy_url") or None,
+        "use_system_proxy": bool(caps.get("use_system_proxy", False)),
         "created_at": row["created_at"],
         "enabled": bool(row.get("enabled", 1)),
     }
@@ -115,12 +158,40 @@ def _norm_base_url(value: Optional[str]) -> str:
     return (value or "").strip().rstrip("/")
 
 
+async def _call_list_models(
+    kind: str,
+    api_key: str,
+    base_url: Optional[str],
+    *,
+    headers: Optional[Dict[str, str]] = None,
+    proxy_url: Optional[str] = None,
+    use_system_proxy: bool = False,
+) -> List[Dict[str, Any]]:
+    kwargs: Dict[str, Any] = {}
+    try:
+        sig = inspect.signature(list_models)
+        has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+        if has_varkw or "headers" in sig.parameters:
+            kwargs["headers"] = headers
+        if has_varkw or "proxy_url" in sig.parameters:
+            kwargs["proxy_url"] = proxy_url
+        if has_varkw or "use_system_proxy" in sig.parameters:
+            kwargs["use_system_proxy"] = use_system_proxy
+    except (ValueError, TypeError):
+        pass
+    return await list_models(kind, api_key, base_url, **kwargs)
+
+
 @router.post("/providers/models", response_model=ModelListOut)
 async def probe_models(body: ModelProbeIn) -> Dict[str, Any]:
     """List models for a provider that may not exist yet (the add flow)."""
     _check_kind(body.kind)
     api_key = body.api_key
     base_url = body.base_url
+
+    headers = _clean_headers(body.headers)
+    proxy_url = body.proxy_url
+    use_system_proxy = body.use_system_proxy
 
     if body.provider_id and not api_key:
         async with dbsession.connected() as conn:
@@ -137,9 +208,23 @@ async def probe_models(body: ModelProbeIn) -> Dict[str, Any]:
             )
         api_key = crypto.decrypt(row["api_key_enc"]) if row.get("api_key_enc") else ""
         base_url = row.get("base_url")
+        if not headers:
+            headers = json.loads(row.get("headers_json") or "{}")
+        saved_caps = json.loads(row.get("caps_json") or "{}")
+        if proxy_url is None:
+            proxy_url = saved_caps.get("proxy_url")
+        if not use_system_proxy:
+            use_system_proxy = bool(saved_caps.get("use_system_proxy", False))
 
     try:
-        items = await list_models(body.kind, api_key, base_url)
+        items = await _call_list_models(
+            body.kind,
+            api_key,
+            base_url,
+            headers=headers,
+            proxy_url=proxy_url,
+            use_system_proxy=use_system_proxy,
+        )
     except ModelListError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     return {"items": items}
@@ -155,8 +240,17 @@ async def get_models(provider_id: str, refresh: bool = Query(default=False)) -> 
 
         if refresh:
             api_key = crypto.decrypt(row["api_key_enc"]) if row.get("api_key_enc") else ""
+            saved_headers = json.loads(row.get("headers_json") or "{}")
+            saved_caps = json.loads(row.get("caps_json") or "{}")
             try:
-                items = await list_models(row["kind"], api_key, row.get("base_url"))
+                items = await _call_list_models(
+                    row["kind"],
+                    api_key,
+                    row.get("base_url"),
+                    headers=saved_headers if isinstance(saved_headers, dict) else {},
+                    proxy_url=saved_caps.get("proxy_url"),
+                    use_system_proxy=bool(saved_caps.get("use_system_proxy", False)),
+                )
             except ModelListError as exc:
                 raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
             return {"items": items}
@@ -219,6 +313,12 @@ async def create_provider(body: ProviderIn) -> Dict[str, Any]:
     _check_kind(body.kind)
     encrypted = crypto.encrypt(body.api_key) if body.api_key else None
 
+    caps_payload: Dict[str, Any] = {}
+    if body.proxy_url:
+        caps_payload["proxy_url"] = body.proxy_url
+    if body.use_system_proxy:
+        caps_payload["use_system_proxy"] = True
+
     default_model = body.default_model or (body.models[0] if body.models else None)
     async with dbsession.connected() as conn:
         created = await store.insert_provider(
@@ -227,6 +327,8 @@ async def create_provider(body: ProviderIn) -> Dict[str, Any]:
             kind=body.kind,
             base_url=body.base_url,
             api_key_enc=encrypted,
+            headers=_clean_headers(body.headers),
+            caps=caps_payload,
             default_model=default_model,
         )
         if body.models:
@@ -258,6 +360,8 @@ async def patch_provider(provider_id: str, body: ProviderPatch) -> Dict[str, Any
         fields["default_model"] = body.default_model
     if body.enabled is not None:
         fields["enabled"] = int(body.enabled)
+    if body.headers is not None:
+        fields["headers_json"] = json.dumps(_clean_headers(body.headers), ensure_ascii=False)
 
     async with dbsession.connected() as conn:
         await conn.execute("BEGIN IMMEDIATE")
@@ -265,6 +369,19 @@ async def patch_provider(provider_id: str, body: ProviderPatch) -> Dict[str, Any
         current = await store.get_provider(conn, provider_id)
         if current is None:
             raise HTTPException(status_code=404, detail="provider not found")
+        if "proxy_url" in body.model_fields_set or body.use_system_proxy is not None:
+            caps = json.loads(current.get("caps_json") or "{}")
+            if "proxy_url" in body.model_fields_set:
+                if body.proxy_url:
+                    caps["proxy_url"] = body.proxy_url
+                else:
+                    caps.pop("proxy_url", None)
+            if body.use_system_proxy is not None:
+                if body.use_system_proxy:
+                    caps["use_system_proxy"] = True
+                else:
+                    caps.pop("use_system_proxy", None)
+            fields["caps_json"] = json.dumps(caps, ensure_ascii=False)
         if (
             body.base_url is not None
             and _norm_base_url(body.base_url) != _norm_base_url(current.get("base_url"))

@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from .anthropic import API_VERSION, DEFAULT_BASE_URL as ANTHROPIC_BASE
+from .base import make_http_client
 from .factory import DEFAULT_BASE_URLS
 from .gemini import DEFAULT_BASE_URL as GEMINI_BASE
 from .openai import DEFAULT_BASE_URL as OPENAI_BASE
@@ -61,27 +62,36 @@ async def list_models(
     api_key: str,
     base_url: Optional[str] = None,
     client: Optional[httpx.AsyncClient] = None,
+    *,
+    headers: Optional[Dict[str, str]] = None,
+    proxy_url: Optional[str] = None,
+    use_system_proxy: bool = False,
 ) -> List[Dict[str, str]]:
     own_client = client is None
-    http = client or httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=10.0), trust_env=False)
+    http = client or make_http_client(
+        timeout=httpx.Timeout(20.0, connect=10.0),
+        proxy_url=proxy_url,
+        use_system_proxy=use_system_proxy,
+    )
+    extra_headers = dict(headers or {})
     try:
         if kind == "openai":
             base = (base_url or DEFAULT_BASE_URLS["openai"] or OPENAI_BASE).rstrip("/")
-            headers = {"Authorization": "Bearer %s" % api_key} if api_key else {}
-            response = await http.get("%s/models" % base, headers=headers)
+            req_headers = {"Authorization": "Bearer %s" % api_key} if api_key else {}
+            req_headers.update(extra_headers)
+            response = await http.get("%s/models" % base, headers=req_headers)
             parser = _openai
         elif kind == "anthropic":
             base = (base_url or ANTHROPIC_BASE).rstrip("/")
-            response = await http.get(
-                "%s/models?limit=1000" % base,
-                headers={"x-api-key": api_key, "anthropic-version": API_VERSION},
-            )
+            req_headers = {"x-api-key": api_key, "anthropic-version": API_VERSION}
+            req_headers.update(extra_headers)
+            response = await http.get("%s/models?limit=1000" % base, headers=req_headers)
             parser = _anthropic
         elif kind == "gemini":
             base = (base_url or GEMINI_BASE).rstrip("/")
-            response = await http.get(
-                "%s/models?pageSize=1000" % base, headers={"x-goog-api-key": api_key}
-            )
+            req_headers = {"x-goog-api-key": api_key}
+            req_headers.update(extra_headers)
+            response = await http.get("%s/models?pageSize=1000" % base, headers=req_headers)
             parser = _gemini
         else:
             raise ModelListError("未知的 provider kind：%r" % kind, status=400)

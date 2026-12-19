@@ -44,7 +44,14 @@ def build_provider(row: Dict[str, Any], api_key: str) -> Provider:
     if cls is None:
         raise UnsupportedKind("未实现的 provider kind：%r（支持 %s）" % (kind, sorted(REGISTRY)))
     headers = json.loads(row.get("headers_json") or "{}")
-    return cls(api_key=api_key, base_url=row.get("base_url"), headers=headers)
+    caps = json.loads(row.get("caps_json") or "{}")
+    return cls(
+        api_key=api_key,
+        base_url=row.get("base_url"),
+        headers=headers,
+        proxy_url=caps.get("proxy_url"),
+        use_system_proxy=bool(caps.get("use_system_proxy", False)),
+    )
 
 
 def describe(kind: str) -> Dict[str, Any]:
@@ -56,4 +63,5 @@ def describe(kind: str) -> Dict[str, Any]:
         "tools": caps.tools,
         "prefill": caps.prefill,
         "system_multiple": caps.system_multiple,
+        "reasoning": caps.reasoning,
     }

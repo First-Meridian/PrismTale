@@ -1,4 +1,21 @@
 export interface paths {
+    "/api/assets/avatars/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Card Avatar */
+        get: operations["get_card_avatar_api_assets_avatars__card_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/characters": {
         parameters: {
             query?: never;
@@ -47,6 +64,41 @@ export interface paths {
         post?: never;
         /** Delete Card */
         delete: operations["delete_card_api_characters__card_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/characters/{card_id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Upload Card Avatar */
+        put: operations["upload_card_avatar_api_characters__card_id__avatar_put"];
+        post?: never;
+        /** Delete Card Avatar */
+        delete: operations["delete_card_avatar_api_characters__card_id__avatar_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/characters/{card_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Card */
+        get: operations["export_card_api_characters__card_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -168,6 +220,41 @@ export interface paths {
         post?: never;
         /** Delete Card */
         delete: operations["delete_card_api_materials__card_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{card_id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Upload Card Avatar */
+        put: operations["upload_card_avatar_api_materials__card_id__avatar_put"];
+        post?: never;
+        /** Delete Card Avatar */
+        delete: operations["delete_card_avatar_api_materials__card_id__avatar_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{card_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Card */
+        get: operations["export_card_api_materials__card_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -704,6 +791,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sessions/{session_id}/greeting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Switch Session Greeting */
+        put: operations["switch_session_greeting_api_sessions__session_id__greeting_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{session_id}/messages": {
         parameters: {
             query?: never;
@@ -1005,7 +1109,16 @@ export interface components {
     schemas: {
         /** CharacterCardIn */
         CharacterCardIn: {
-            /** Content */
+            /** Card Data */
+            card_data?: {
+                [key: string]: unknown;
+            } | null;
+            /** Card Spec */
+            card_spec?: ("native" | "chara_card_v1" | "chara_card_v2" | "chara_card_v3") | null;
+            /**
+             * Content
+             * @default
+             */
             content: string;
             /**
              * Kind
@@ -1025,10 +1138,30 @@ export interface components {
         };
         /** CharacterCardOut */
         CharacterCardOut: {
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Card Data */
+            card_data?: {
+                [key: string]: unknown;
+            } | null;
+            /** Card Spec */
+            card_spec?: ("native" | "chara_card_v1" | "chara_card_v2" | "chara_card_v3") | null;
             /** Content */
             content: string;
             /** Created At */
             created_at: number;
+            /**
+             * Embedded Regex Count
+             * @default 0
+             */
+            embedded_regex_count: number;
+            /** Greetings */
+            greetings?: components["schemas"]["GreetingItemOut"][];
+            /**
+             * Has Embedded Worldbook
+             * @default false
+             */
+            has_embedded_worldbook: boolean;
             /** Id */
             id: string;
             /**
@@ -1053,7 +1186,16 @@ export interface components {
         };
         /** CharacterCardUpdate */
         CharacterCardUpdate: {
-            /** Content */
+            /** Card Data */
+            card_data?: {
+                [key: string]: unknown;
+            } | null;
+            /** Card Spec */
+            card_spec?: ("native" | "chara_card_v1" | "chara_card_v2" | "chara_card_v3") | null;
+            /**
+             * Content
+             * @default
+             */
             content: string;
             /** Expected Revision */
             expected_revision: number;
@@ -1198,6 +1340,33 @@ export interface components {
             seed: number;
             /** Version */
             version: number;
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** GreetingItemOut */
+        GreetingItemOut: {
+            /** Index */
+            index: number;
+            /** Label */
+            label: string;
+            /** Text */
+            text: string;
+        };
+        /** GreetingOptionOut */
+        GreetingOptionOut: {
+            /** Card Id */
+            card_id: string;
+            /** Card Name */
+            card_name: string;
+            /** Index */
+            index: number;
+            /** Label */
+            label: string;
+            /**
+             * Preview
+             * @default
+             */
+            preview: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1428,6 +1597,10 @@ export interface components {
             api_key: string;
             /** Base Url */
             base_url?: string | null;
+            /** Headers */
+            headers?: {
+                [key: string]: string;
+            };
             /**
              * Kind
              * @default openai
@@ -1435,6 +1608,13 @@ export interface components {
             kind: string;
             /** Provider Id */
             provider_id?: string | null;
+            /** Proxy Url */
+            proxy_url?: string | null;
+            /**
+             * Use System Proxy
+             * @default false
+             */
+            use_system_proxy: boolean;
         };
         /** ModelSelectionIn */
         ModelSelectionIn: {
@@ -1478,18 +1658,37 @@ export interface components {
             groups: number;
             /** Id */
             id: string;
+            /** Import Report */
+            import_report?: {
+                [key: string]: unknown;
+            } | null;
             /** Is Builtin */
             is_builtin: boolean;
             /** Layers */
             layers: number;
             /** Lineage Id */
             lineage_id?: string | null;
+            /**
+             * Macro Mode
+             * @default lenient
+             */
+            macro_mode: string;
             /** Name */
             name: string;
+            /**
+             * Protocol
+             * @default tool_context
+             */
+            protocol: string;
             /** Spec */
             spec: {
                 [key: string]: unknown;
             };
+            /**
+             * Stream
+             * @default true
+             */
+            stream: boolean;
             /** Updated At */
             updated_at: number;
             /** Version */
@@ -1534,14 +1733,33 @@ export interface components {
             groups: number;
             /** Id */
             id: string;
+            /** Import Report */
+            import_report?: {
+                [key: string]: unknown;
+            } | null;
             /** Is Builtin */
             is_builtin: boolean;
             /** Layers */
             layers: number;
             /** Lineage Id */
             lineage_id?: string | null;
+            /**
+             * Macro Mode
+             * @default lenient
+             */
+            macro_mode: string;
             /** Name */
             name: string;
+            /**
+             * Protocol
+             * @default tool_context
+             */
+            protocol: string;
+            /**
+             * Stream
+             * @default true
+             */
+            stream: boolean;
             /** Updated At */
             updated_at: number;
             /** Version */
@@ -1725,6 +1943,10 @@ export interface components {
             base_url?: string | null;
             /** Default Model */
             default_model?: string | null;
+            /** Headers */
+            headers?: {
+                [key: string]: string;
+            };
             /**
              * Kind
              * @default openai
@@ -1734,6 +1956,13 @@ export interface components {
             models?: string[];
             /** Name */
             name: string;
+            /** Proxy Url */
+            proxy_url?: string | null;
+            /**
+             * Use System Proxy
+             * @default false
+             */
+            use_system_proxy: boolean;
         };
         /** ProviderList */
         ProviderList: {
@@ -1755,6 +1984,10 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            /** Headers */
+            headers?: {
+                [key: string]: string;
+            };
             /** Id */
             id: string;
             /** Kind */
@@ -1763,6 +1996,13 @@ export interface components {
             models?: string[];
             /** Name */
             name: string;
+            /** Proxy Url */
+            proxy_url?: string | null;
+            /**
+             * Use System Proxy
+             * @default false
+             */
+            use_system_proxy: boolean;
         };
         /** ProviderPatch */
         ProviderPatch: {
@@ -1774,8 +2014,16 @@ export interface components {
             default_model?: string | null;
             /** Enabled */
             enabled?: boolean | null;
+            /** Headers */
+            headers?: {
+                [key: string]: string;
+            } | null;
             /** Name */
             name?: string | null;
+            /** Proxy Url */
+            proxy_url?: string | null;
+            /** Use System Proxy */
+            use_system_proxy?: boolean | null;
         };
         /** RegenerateIn */
         RegenerateIn: {
@@ -1909,10 +2157,30 @@ export interface components {
         };
         /** SamplingSettings */
         SamplingSettings: {
+            /** Frequency Penalty */
+            frequency_penalty?: number | null;
             /** Max Tokens */
             max_tokens?: number | null;
+            /** Min P */
+            min_p?: number | null;
+            /** Presence Penalty */
+            presence_penalty?: number | null;
+            /** Reasoning Effort */
+            reasoning_effort?: ("low" | "medium" | "high" | "none") | null;
+            /** Repetition Penalty */
+            repetition_penalty?: number | null;
+            /** Seed */
+            seed?: number | null;
+            /** Stop */
+            stop?: string | string[] | null;
             /** Temperature */
             temperature?: number | null;
+            /** Thinking Budget */
+            thinking_budget?: number | null;
+            /** Top A */
+            top_a?: number | null;
+            /** Top K */
+            top_k?: number | null;
             /** Top P */
             top_p?: number | null;
         };
@@ -1946,6 +2214,8 @@ export interface components {
              * @default true
              */
             active: boolean;
+            /** Avatar Url */
+            avatar_url?: string | null;
             /** Id */
             id: string;
             /** Name */
@@ -1976,18 +2246,48 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** SessionGreetingState */
+        SessionGreetingState: {
+            /** Card Id */
+            card_id: string;
+            /** Index */
+            index: number;
+        };
+        /** SessionGreetingSwitchIn */
+        SessionGreetingSwitchIn: {
+            /** Card Id */
+            card_id?: string | null;
+            /** Greeting Index */
+            greeting_index?: number | null;
+        };
+        /** SessionGreetingSwitchOut */
+        SessionGreetingSwitchOut: {
+            /** Card Id */
+            card_id?: string | null;
+            /** Greeting Index */
+            greeting_index?: number | null;
+            message?: components["schemas"]["MessageOut"] | null;
+        };
         /** SessionIn */
         SessionIn: {
             /** Character Ids */
             character_ids?: string[];
+            /** Greeting Card Id */
+            greeting_card_id?: string | null;
+            /** Greeting Index */
+            greeting_index?: number | null;
             /** Model */
             model: string;
             /** Preset Id */
             preset_id?: string | null;
+            /** Protocol */
+            protocol?: ("tool_context" | "classic_chat") | null;
             /** Provider Id */
             provider_id: string;
             /** Seed */
             seed?: number | null;
+            /** Stream */
+            stream?: boolean | null;
             /** Style Card Id */
             style_card_id?: string | null;
             /** Title */
@@ -2030,6 +2330,9 @@ export interface components {
             created_at: number;
             fork_origin?: components["schemas"]["SessionOrigin"] | null;
             frozen_preset?: components["schemas"]["FrozenPresetInfo"] | null;
+            greeting?: components["schemas"]["SessionGreetingState"] | null;
+            /** Greeting Options */
+            greeting_options?: components["schemas"]["GreetingOptionOut"][];
             /**
              * Has Preset
              * @default false
@@ -2060,11 +2363,22 @@ export interface components {
             /** Preset Id */
             preset_id?: string | null;
             preset_sync?: components["schemas"]["PresetSyncInfo"] | null;
+            /**
+             * Protocol
+             * @default tool_context
+             * @enum {string}
+             */
+            protocol: "tool_context" | "classic_chat";
             /** Provider Id */
             provider_id?: string | null;
             sampling?: components["schemas"]["SamplingSettings"];
             /** Seed */
             seed?: number | null;
+            /**
+             * Stream
+             * @default true
+             */
+            stream: boolean;
             /** Title */
             title?: string | null;
             /** User Card Id */
@@ -2079,9 +2393,13 @@ export interface components {
             model?: string | null;
             /** Pinned */
             pinned?: boolean | null;
+            /** Protocol */
+            protocol?: ("tool_context" | "classic_chat") | null;
             /** Provider Id */
             provider_id?: string | null;
             sampling?: components["schemas"]["SamplingSettings"] | null;
+            /** Stream */
+            stream?: boolean | null;
             /** Title */
             title?: string | null;
         };
@@ -2252,6 +2570,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_card_avatar_api_assets_avatars__card_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_cards_api_characters_get: {
         parameters: {
             query?: {
@@ -2400,6 +2749,101 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_card_avatar_api_characters__card_id__avatar_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterCardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_card_avatar_api_characters__card_id__avatar_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterCardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_card_api_characters__card_id__export_get: {
+        parameters: {
+            query?: {
+                format?: "json" | "png";
+            };
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {
@@ -2677,6 +3121,101 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_card_avatar_api_materials__card_id__avatar_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterCardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_card_avatar_api_materials__card_id__avatar_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterCardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_card_api_materials__card_id__export_get: {
+        parameters: {
+            query?: {
+                format?: "json" | "png";
+            };
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {
@@ -3932,6 +4471,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_session_greeting_api_sessions__session_id__greeting_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionGreetingSwitchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionGreetingSwitchOut"];
                 };
             };
             /** @description Validation Error */

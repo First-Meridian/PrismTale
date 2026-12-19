@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from fastapi import APIRouter, Body, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
@@ -41,6 +41,10 @@ class SessionIn(BaseModel):
     character_ids: List[str] = Field(default_factory=list, max_length=50)
     world_card_id: Optional[str] = None
     style_card_id: Optional[str] = None
+    protocol: Optional[Literal["tool_context", "classic_chat"]] = None
+    stream: Optional[bool] = None
+    greeting_card_id: Optional[str] = None
+    greeting_index: Optional[int] = Field(default=None, ge=0)
 
 
 class FrozenPresetInfo(BaseModel):
@@ -52,6 +56,7 @@ class FrozenPresetInfo(BaseModel):
     model: str
     seed: int
     digest: str
+    warnings: List[str] = Field(default_factory=list)
 
 
 class PresetSyncInfo(BaseModel):
@@ -104,7 +109,17 @@ class SamplingSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    top_k: Optional[int] = Field(default=None, ge=0, le=10000)
+    min_p: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    top_a: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     max_tokens: Optional[int] = Field(default=None, ge=1, le=1000000)
+    frequency_penalty: Optional[float] = Field(default=None, ge=-2.0, le=2.0)
+    presence_penalty: Optional[float] = Field(default=None, ge=-2.0, le=2.0)
+    repetition_penalty: Optional[float] = Field(default=None, ge=0.0, le=5.0)
+    stop: Optional[Union[str, List[str]]] = None
+    seed: Optional[int] = None
+    reasoning_effort: Optional[Literal["low", "medium", "high", "none"]] = None
+    thinking_budget: Optional[int] = Field(default=None, ge=0, le=1000000)
 
 
 class SessionCharacterItem(BaseModel):
@@ -112,6 +127,26 @@ class SessionCharacterItem(BaseModel):
     name: str
     tags: List[str] = Field(default_factory=list)
     active: bool = True
+    avatar_url: Optional[str] = None
+
+
+class GreetingOptionOut(BaseModel):
+    card_id: str
+    card_name: str
+    index: int
+    label: str
+    preview: str = ""
+
+
+class SessionGreetingState(BaseModel):
+    card_id: str
+    index: int
+
+
+class SessionGreetingSwitchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    card_id: Optional[str] = None
+    greeting_index: Optional[int] = Field(default=None, ge=0)
 
 
 class SessionCharactersUpdateIn(BaseModel):
@@ -130,6 +165,8 @@ class SessionOut(BaseModel):
     preset_id: Optional[str] = None
     seed: Optional[int] = None
     mode: str = "preset"
+    protocol: Literal["tool_context", "classic_chat"] = "tool_context"
+    stream: bool = True
     pinned: bool = False
     active_run: bool = False
     last_run_status: Optional[str] = None
@@ -139,6 +176,8 @@ class SessionOut(BaseModel):
     postprocess: Optional[Dict[str, Any]] = None
     characters: List[SessionCharacterItem] = Field(default_factory=list)
     user_card_id: Optional[str] = None
+    greeting: Optional[SessionGreetingState] = None
+    greeting_options: List[GreetingOptionOut] = Field(default_factory=list)
     has_preset: bool = False
     frozen_preset: Optional[FrozenPresetInfo] = None
     preset_sync: Optional[PresetSyncInfo] = None
@@ -170,6 +209,8 @@ class SessionPatch(BaseModel):
     model: Optional[str] = Field(default=None, min_length=1, max_length=200)
     #: preset (default) / preset_no_prefill / plain
     mode: Optional[str] = None
+    protocol: Optional[Literal["tool_context", "classic_chat"]] = None
+    stream: Optional[bool] = None
     provider_id: Optional[str] = None
     pinned: Optional[bool] = None
     context: Optional[ContextSettings] = None
@@ -213,6 +254,12 @@ class MessageList(BaseModel):
     items: List[MessageOut]
 
 
+class SessionGreetingSwitchOut(BaseModel):
+    message: Optional[MessageOut] = None
+    card_id: Optional[str] = None
+    greeting_index: Optional[int] = None
+
+
 class DocumentMessagePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     content: str = Field(min_length=1)
@@ -235,6 +282,21 @@ class DocumentMessageOut(BaseModel):
     revision: int
 
 
+def _greeting_options_for_row(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    participants, _active_ids, _user_id, _user_card = session_characters.extract_session_characters(row)
+    options: List[Dict[str, Any]] = []
+    for card in participants:
+        for item in character_cards.greetings_of(card):
+            options.append({
+                "card_id": str(card["id"]),
+                "card_name": str(card.get("name") or ""),
+                "index": int(item["index"]),
+                "label": str(item["label"]),
+                "preview": str(item["text"])[:120],
+            })
+    return options
+
+
 def session_public(row: Dict[str, Any]) -> Dict[str, Any]:
     try:
         params = json.loads(row.get("params_json") or "{}")
@@ -242,12 +304,27 @@ def session_public(row: Dict[str, Any]) -> Dict[str, Any]:
         params = {}
     frozen = frozen_presets.snapshot_of(row)
     mode = params.get("mode") or "preset"
+    pipeline_dict = (frozen.get("pipeline") or {}) if frozen else {}
+    raw_proto = params.get("protocol") or pipeline_dict.get("protocol")
+    protocol = raw_proto if raw_proto in ("tool_context", "classic_chat") else "tool_context"
+    if isinstance(params.get("stream"), bool):
+        stream = params["stream"]
+    elif isinstance(pipeline_dict.get("stream"), bool):
+        stream = pipeline_dict["stream"]
+    else:
+        stream = True
     postprocess = (
-        (frozen.get("pipeline") or {}).get("postprocess")
+        pipeline_dict.get("postprocess")
         if (frozen and mode != "plain")
         else None
     )
     characters, user_card_id = session_characters.public_characters(row)
+    raw_greeting = params.get("greeting")
+    greeting = (
+        {"card_id": str(raw_greeting["card_id"]), "index": int(raw_greeting["index"])}
+        if isinstance(raw_greeting, dict) and raw_greeting.get("card_id") is not None and raw_greeting.get("index") is not None
+        else None
+    )
     return {
         "id": row["id"],
         "title": row["title"],
@@ -256,6 +333,8 @@ def session_public(row: Dict[str, Any]) -> Dict[str, Any]:
         "preset_id": params.get("preset_id"),
         "seed": params.get("seed"),
         "mode": mode,
+        "protocol": protocol,
+        "stream": stream,
         "pinned": bool(row.get("pinned_at")),
         "active_run": bool(row.get("active_run")),
         "last_run_status": row.get("last_run_status"),
@@ -265,6 +344,8 @@ def session_public(row: Dict[str, Any]) -> Dict[str, Any]:
         "postprocess": postprocess,
         "characters": characters,
         "user_card_id": user_card_id,
+        "greeting": greeting,
+        "greeting_options": _greeting_options_for_row(row),
         "has_preset": bool(frozen or row.get("preset_snapshot_json")),
         "frozen_preset": frozen["info"] if frozen else None,
         "preset_sync": frozen.get("sync") if frozen else None,
@@ -307,6 +388,26 @@ async def create_session(body: SessionIn) -> Dict[str, Any]:
             cards = await character_cards.selected(conn, body.user_card_id, body.character_ids, body.world_card_id, body.style_card_id)
         except SpecError as exc:
             raise HTTPException(422, str(exc)) from exc
+
+        greeting_card = None
+        rendered_greeting: Optional[str] = None
+        if body.greeting_index is not None:
+            participants = cards.get("participants") or []
+            if body.greeting_card_id:
+                greeting_card = next((c for c in participants if c["id"] == body.greeting_card_id), None)
+                if greeting_card is None:
+                    raise HTTPException(422, "指定的开场白角色卡不在本次参与角色中")
+            else:
+                greeting_card = next((c for c in participants if character_cards.greetings_of(c)), None)
+                if greeting_card is None:
+                    raise HTTPException(422, "当前所选角色卡均未配置开场白")
+            user_name = cards["user"]["name"] if cards.get("user") else "用户"
+            try:
+                rendered_greeting = character_cards.render_greeting(greeting_card, body.greeting_index, user_name)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+
+        has_opening_greeting = rendered_greeting is not None
         if body.preset_id:
             preset_row = await store.get_preset(conn, body.preset_id)
             if preset_row is None:
@@ -315,6 +416,7 @@ async def create_session(body: SessionIn) -> Dict[str, Any]:
                 frozen = await frozen_presets.compile_snapshot(
                     conn, preset_row["spec_json"], source=preset_row,
                     model=body.model, seed=body.seed, origin="created", cards=cards,
+                    has_opening_greeting=has_opening_greeting,
                 )
             except (MacroResolutionError, SpecError, ValueError, TypeError, KeyError) as exc:
                 raise HTTPException(422, "无法冻结预设：%s。请修正预设或补全全局宏后创建对话。" % exc) from exc
@@ -322,6 +424,7 @@ async def create_session(body: SessionIn) -> Dict[str, Any]:
             frozen = await frozen_presets.compile_snapshot(
                 conn, character_cards.default_pipeline().to_json(), source={"name": "会话资料配置"},
                 model=body.model, seed=body.seed, origin="characters", cards=cards,
+                has_opening_greeting=has_opening_greeting,
             )
 
         params: Dict[str, Any] = {}
@@ -329,6 +432,12 @@ async def create_session(body: SessionIn) -> Dict[str, Any]:
             params["preset_id"] = body.preset_id
         if body.seed is not None:
             params["seed"] = body.seed
+        if body.protocol is not None:
+            params["protocol"] = body.protocol
+        if body.stream is not None:
+            params["stream"] = body.stream
+        if has_opening_greeting and greeting_card is not None:
+            params["greeting"] = {"card_id": greeting_card["id"], "index": body.greeting_index}
 
         created = await store.insert_session(
             conn,
@@ -337,7 +446,26 @@ async def create_session(body: SessionIn) -> Dict[str, Any]:
             title=body.title,
             params=params,
             preset_frozen=json.dumps(frozen, ensure_ascii=False) if frozen else None,
+            commit=False,
         )
+        if has_opening_greeting and greeting_card is not None and rendered_greeting is not None:
+            await store.insert_message(
+                conn,
+                session_id=created["id"],
+                role="assistant",
+                content=rendered_greeting,
+                meta={
+                    "greeting": True,
+                    "greeting_index": body.greeting_index,
+                    "card_id": greeting_card["id"],
+                    "card_name": greeting_card["name"],
+                    "status": "done",
+                },
+                reply_to_id=None,
+                selected=True,
+                commit=False,
+            )
+        await conn.commit()
         row = await store.get_session(conn, created["id"])
     return session_public(row)
 
@@ -438,6 +566,14 @@ async def patch_session(session_id: str, body: SessionPatch) -> Dict[str, Any]:
             if (row.get("preset_frozen_json") or row.get("preset_snapshot_json")) and body.mode != (params.get("mode") or "preset"):
                 raise HTTPException(409, "本对话的预设与模式已固定；请新建对话以使用其他配置")
             params["mode"] = body.mode
+            fields["params_json"] = json.dumps(params, ensure_ascii=False)
+        if body.protocol is not None:
+            params = json.loads(fields.get("params_json", row.get("params_json") or "{}"))
+            params["protocol"] = body.protocol
+            fields["params_json"] = json.dumps(params, ensure_ascii=False)
+        if body.stream is not None:
+            params = json.loads(fields.get("params_json", row.get("params_json") or "{}"))
+            params["stream"] = body.stream
             fields["params_json"] = json.dumps(params, ensure_ascii=False)
         if body.context is not None:
             params = json.loads(fields.get("params_json", row.get("params_json") or "{}"))
@@ -598,6 +734,119 @@ async def put_session_characters(session_id: str, body: SessionCharactersUpdateI
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         await conn.commit()
     return session_public(updated)
+
+
+@router.put("/sessions/{session_id}/greeting", response_model=SessionGreetingSwitchOut)
+async def switch_session_greeting(session_id: str, body: SessionGreetingSwitchIn) -> Dict[str, Any]:
+    async with dbsession.connected() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        await runs.require_idle(conn, session_id)
+        row = await store.get_session(conn, session_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        cur = await conn.execute(
+            "SELECT COUNT(*) FROM messages WHERE session_id=? AND role='user'",
+            (session_id,),
+        )
+        user_count = int((await cur.fetchone())[0])
+        await cur.close()
+        if user_count > 0:
+            raise HTTPException(status_code=409, detail="对话已开始，无法切换开场白")
+
+        params = json.loads(row.get("params_json") or "{}")
+        participants, _active_ids, _uid, user_card = session_characters.extract_session_characters(row)
+        user_name = user_card["name"] if isinstance(user_card, dict) and user_card.get("name") else "用户"
+
+        cur_g = await conn.execute(
+            "SELECT * FROM messages WHERE session_id=? AND role='assistant' AND reply_to_id IS NULL ORDER BY seq ASC LIMIT 1",
+            (session_id,),
+        )
+        existing_greeting = await cur_g.fetchone()
+        await cur_g.close()
+
+        result_msg = None
+        result_card_id: Optional[str] = None
+        result_index: Optional[int] = None
+
+        if body.greeting_index is None:
+            if existing_greeting is not None:
+                await conn.execute("DELETE FROM document_message_revisions WHERE message_id=?", (existing_greeting["id"],))
+                await conn.execute("DELETE FROM messages WHERE id=?", (existing_greeting["id"],))
+            params.pop("greeting", None)
+        else:
+            target_card = None
+            wanted_card_id = body.card_id or (params.get("greeting") or {}).get("card_id")
+            if wanted_card_id:
+                target_card = next((c for c in participants if str(c.get("id")) == str(wanted_card_id)), None)
+            if target_card is None:
+                target_card = next((c for c in participants if character_cards.greetings_of(c)), None)
+            if target_card is None:
+                raise HTTPException(status_code=422, detail="当前会话的角色卡没有可用的开场白")
+            try:
+                rendered = character_cards.render_greeting(target_card, body.greeting_index, user_name)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            meta = {
+                "greeting": True,
+                "greeting_index": body.greeting_index,
+                "card_id": target_card["id"],
+                "card_name": target_card["name"],
+                "status": "done",
+            }
+            if existing_greeting is not None:
+                await conn.execute("DELETE FROM document_message_revisions WHERE message_id=?", (existing_greeting["id"],))
+                await conn.execute(
+                    "UPDATE messages SET content=?, meta_json=? WHERE id=?",
+                    (rendered, json.dumps(meta, ensure_ascii=False), existing_greeting["id"]),
+                )
+                msg_id = existing_greeting["id"]
+            else:
+                inserted = await store.insert_message(
+                    conn,
+                    session_id=session_id,
+                    role="assistant",
+                    content=rendered,
+                    meta=meta,
+                    reply_to_id=None,
+                    selected=True,
+                    commit=False,
+                )
+                msg_id = inserted["id"]
+            params["greeting"] = {"card_id": target_card["id"], "index": body.greeting_index}
+            result_card_id = str(target_card["id"])
+            result_index = int(body.greeting_index)
+            hydrated = await store.get_message(conn, msg_id, document_content=True)
+            result_msg = message_public(hydrated) if hydrated else None
+
+        fields: Dict[str, Any] = {"params_json": json.dumps(params, ensure_ascii=False)}
+        snapshot = frozen_presets.snapshot_of(row)
+        if snapshot is not None and isinstance(snapshot.get("pipeline"), dict):
+            from prompt_engine import Pipeline as _Pipeline
+            from ..services import preset_fields as _pf
+            import hashlib as _hashlib
+
+            updated_snapshot = json.loads(json.dumps(snapshot, ensure_ascii=False))
+            pipeline = _pf.normalize_bindings(_Pipeline.from_dict(updated_snapshot["pipeline"]))
+            if session_characters.apply_active_characters_to_pipeline(pipeline, updated_snapshot, params):
+                spec = pipeline.to_dict()
+                digest = _hashlib.sha256(
+                    json.dumps(spec, ensure_ascii=False, sort_keys=True).encode("utf-8")
+                ).hexdigest()
+                updated_snapshot["pipeline"] = spec
+                if isinstance(updated_snapshot.get("info"), dict):
+                    updated_snapshot["info"] = {**updated_snapshot["info"], "digest": digest}
+                fields["preset_synced_json"] = json.dumps(updated_snapshot, ensure_ascii=False)
+
+        await conn.execute(
+            "UPDATE sessions SET " + ", ".join(f"{k}=?" for k in fields) + ", updated_at=? WHERE id=?",
+            (*fields.values(), store.now(), session_id),
+        )
+        await conn.commit()
+    return {
+        "message": result_msg,
+        "card_id": result_card_id,
+        "greeting_index": result_index,
+    }
 
 
 @router.get("/sessions/{session_id}/preset", response_model=SessionPresetOut)

@@ -21,7 +21,13 @@ FILL_FIELDS = (
     "",
     "user_profile",
     "character_profiles",
+    "char_description",
+    "char_personality",
+    "char_scenario",
+    "dialogue_examples",
     "world_background",
+    "world_info_before",
+    "world_info_after",
     "writing_style",
     "conversation_context",
     "reply_instruction",
@@ -29,10 +35,41 @@ FILL_FIELDS = (
     "reply_revision",
 )
 GUIDANCE_FIELDS = ("turn_direction", "reply_revision")
-UNFROZEN_FIELDS = ("reply_instruction", "turn_direction", "reply_revision")
+DYNAMIC_WORLD_FIELDS = ("world_info_before", "world_info_after")
+UNFROZEN_FIELDS = ("reply_instruction", "turn_direction", "reply_revision", *DYNAMIC_WORLD_FIELDS)
 GUIDANCE_PLACEHOLDERS = {
     "turn_direction": ("guidance",),
     "reply_revision": ("draft", "guidance"),
+}
+
+# -- chat protocols & macro modes ------------------------------------------- #
+PROTOCOL_TOOL_CONTEXT = "tool_context"
+PROTOCOL_CLASSIC_CHAT = "classic_chat"
+PROTOCOLS = (PROTOCOL_TOOL_CONTEXT, PROTOCOL_CLASSIC_CHAT)
+
+MACRO_MODE_LENIENT = "lenient"
+MACRO_MODE_STRICT = "strict"
+MACRO_MODES = (MACRO_MODE_LENIENT, MACRO_MODE_STRICT)
+
+#: Macros evaluated dynamically per turn (preserved verbatim during freeze).
+TURN_DYNAMIC_MACROS = frozenset({
+    "lastUserMessage",
+    "lastCharMessage",
+    "lastMessage",
+    "lastMessageId",
+    "idle_duration",
+})
+
+#: SillyTavern built-in marker identifier -> PrismTale fill_field mapping.
+ST_MARKER_TO_FILL_FIELD = {
+    "personaDescription": "user_profile",
+    "charDescription": "char_description",
+    "charPersonality": "char_personality",
+    "scenario": "char_scenario",
+    "dialogueExamples": "dialogue_examples",
+    "chatExamples": "dialogue_examples",
+    "worldInfoBefore": "world_info_before",
+    "worldInfoAfter": "world_info_after",
 }
 
 # -- injection -------------------------------------------------------------- #
@@ -58,7 +95,15 @@ COLLAPSES = (COLLAPSE_SYSTEM, COLLAPSE_NEVER, COLLAPSE_AUTO)
 PLACEMENT_USER_INPUT = 1
 PLACEMENT_AI_OUTPUT = 2
 PLACEMENT_SLASH_COMMAND = 3
-PLACEMENTS = (PLACEMENT_USER_INPUT, PLACEMENT_AI_OUTPUT, PLACEMENT_SLASH_COMMAND)
+PLACEMENT_WORLD_INFO = 5
+PLACEMENT_REASONING = 6
+PLACEMENTS = (
+    PLACEMENT_USER_INPUT,
+    PLACEMENT_AI_OUTPUT,
+    PLACEMENT_SLASH_COMMAND,
+    PLACEMENT_WORLD_INFO,
+    PLACEMENT_REASONING,
+)
 
 # -- tools ------------------------------------------------------------------ #
 TOOLS_NATIVE = "native"

@@ -14,7 +14,17 @@ from typing import Any, Dict, List, Optional
 
 import aiosqlite
 
-from prompt_engine import Fragment, Injection, Layer, Pipeline, SpecError, assemble, build_pipeline
+from prompt_engine import (
+    Fragment,
+    Injection,
+    Layer,
+    PROTOCOL_CLASSIC_CHAT,
+    Pipeline,
+    SpecError,
+    assemble,
+    build_pipeline,
+    inspect_st_preset,
+)
 
 from ..db import store
 from .assembly_policy import apply_app_defaults
@@ -91,7 +101,7 @@ def apply_overrides(pipeline: Pipeline, overrides: Dict[str, bool]) -> Pipeline:
     return clone
 
 
-def _summary(row: Dict[str, Any]) -> Dict[str, Any]:
+def _summary(row: Dict[str, Any], *, import_report: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     pipeline = preset_fields.ensure_chat_layers(Pipeline.from_json(row["spec_json"]))
     groups = pipeline.groups()
     return {
@@ -105,6 +115,10 @@ def _summary(row: Dict[str, Any]) -> Dict[str, Any]:
         "layers": len(pipeline.layers),
         "groups": len(groups),
         "fragments": len(pipeline.fragments()),
+        "protocol": pipeline.protocol,
+        "stream": pipeline.stream,
+        "macro_mode": pipeline.macro_mode,
+        **({"import_report": import_report} if import_report is not None else {}),
     }
 
 
@@ -239,8 +253,15 @@ async def import_st(
 ) -> Dict[str, Any]:
     pipe_id = store.new_id("pipe")
     inferred_name = (name or "").strip() or str(preset_json.get("name") or "").strip() or "导入的预设"
+    report = inspect_st_preset(preset_json)
     pipeline = preset_fields.ensure_chat_layers(
-        build_pipeline(preset_json, pipeline_id=pipe_id, name=inferred_name)
+        build_pipeline(
+            preset_json,
+            pipeline_id=pipe_id,
+            name=inferred_name,
+            honour_squash=True,
+            default_protocol=PROTOCOL_CLASSIC_CHAT,
+        )
     )
     pipeline.validate()
     lineage = store.new_id("lin")
@@ -254,7 +275,7 @@ async def import_st(
     )
     saved = await store.get_preset(conn, created["id"])
     assert saved is not None
-    return _summary(saved)
+    return _summary(saved, import_report=report)
 
 
 async def import_any(
@@ -327,13 +348,19 @@ def _run_preview(
         pipeline = apply_overrides(pipeline, overrides)
 
     identity = identity or {}
-    if preset_fields.MATERIAL_FIELDS.intersection(preset_fields.targets(pipeline)):
+    if (preset_fields.MATERIAL_FIELDS | preset_fields.CHAR_DETAIL_FIELDS).intersection(preset_fields.targets(pipeline)):
         identity = {"user_name": "用户", "characters": [{"name": "参与角色", "profile": ""}]}
-    pipeline.prefill = {}
+    classic = pipeline.protocol == PROTOCOL_CLASSIC_CHAT
+    if not classic:
+        pipeline.prefill = {}
+    else:
+        for frag in pipeline.fragments():
+            if frag.fill_field == "reply_instruction":
+                frag.enabled = False
     warnings = pipeline.validate()
     result = assemble(
         pipeline,
-        [],
+        list(history or []) if classic else [],
         seed,
         user_name=str(identity.get("user_name") or DEFAULT_USER_NAME),
         char_names=char_names_of(identity) if identity else [DEFAULT_CHAR_NAME],
@@ -342,6 +369,7 @@ def _run_preview(
         now=datetime.now().astimezone(),
         model="（创建对话时所选模型）",
         runtime_guidance={"preview": True} if preview_guidance else None,
+        protocol=pipeline.protocol,
     )
     layer_by_fragment = {frag.id: layer for layer in pipeline.layers for frag in layer.fragments}
 
@@ -356,10 +384,21 @@ def _run_preview(
             }
         )
 
-    messages = tool_chat.expand_messages(result.messages, tool_chat.context_content(history or []),
-                                         pipeline.tools.get("mode") == "simulated", sources=True)
-    if pipeline.tools.get("mode") != "simulated":
-        messages = tool_chat.ensure_tool_turns(messages)
+    if classic:
+        messages = [
+            {
+                "role": m.role,
+                "content": m.content,
+                "sources": list(m.sources),
+                "source_ids": list(m.source_ids),
+            }
+            for m in result.messages
+        ]
+    else:
+        messages = tool_chat.expand_messages(result.messages, tool_chat.context_content(history or []),
+                                             pipeline.tools.get("mode") == "simulated", sources=True)
+        if pipeline.tools.get("mode") != "simulated":
+            messages = tool_chat.ensure_tool_turns(messages)
     chars = sum(len(message["content"]) for message in messages)
     payload: Dict[str, Any] = {
         "messages": messages,

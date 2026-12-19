@@ -198,13 +198,25 @@ def test_anthropic_runs_the_same_preset_through_chat(env):
     def handler(request: httpx.Request) -> httpx.Response:
         seen["body"] = json.loads(request.content)
         seen["url"] = str(request.url)
-        reply = '```tool\n{"name":"submit_reply","args":{"content":"好"}}\n```'
-        delta = json.dumps({"type": "content_block_delta", "delta": {"type": "text_delta", "text": reply}}, ensure_ascii=False)
+        start = json.dumps({
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "tool_use", "id": "toolu_1", "name": "submit_reply", "input": {}},
+        }, ensure_ascii=False)
+        delta = json.dumps({
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "input_json_delta", "partial_json": '{"content":"好"}'},
+        }, ensure_ascii=False)
         stream = (
             'event: message_start\n'
             'data: {"type":"message_start","message":{"usage":{"input_tokens":9}}}\n\n'
+            'event: content_block_start\n'
+            'data: ' + start + '\n\n'
             'event: content_block_delta\n'
             'data: ' + delta + '\n\n'
+            'event: content_block_stop\n'
+            'data: {"type":"content_block_stop","index":0}\n\n'
             'event: message_stop\n'
             'data: {"type":"message_stop"}\n\n'
         )

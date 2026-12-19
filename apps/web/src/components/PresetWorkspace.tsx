@@ -16,7 +16,8 @@ import "./PresetWorkspace.css";
 const ANCHORS: Record<string, string> = { start: "请求开头", pre_history: "历史之前", post_history: "历史之后", end: "请求结尾" };
 const positionOf = (layer: SpecLayer, fragment?: SpecFragment) => {
   const injection = fragment?.injection ?? layer.injection;
-  const position = injection.mode === "depth" ? `距末尾 ${injection.depth} 条` : ANCHORS[injection.anchor] || "按顺序 · 历史之前";
+  const orderSuffix = injection.mode === "depth" && injection.order != null && injection.order !== 100 ? ` · 权重 ${injection.order}` : "";
+  const position = injection.mode === "depth" ? `距末尾 ${injection.depth} 条${orderSuffix}` : ANCHORS[injection.anchor] || "按顺序 · 历史之前";
   return fragment && !fragment.injection ? `随所属块 · ${position}` : position;
 };
 const previewText = (message: PreviewOut["messages"][number]) => message.tool_calls ? JSON.stringify(message.tool_calls, null, 2) : message.content;
@@ -216,7 +217,10 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
           <div className="fragment-property-row"><label className="field">消息角色<Select label="层消息角色" disabled={contextSlot} value={selected.fragment.role} options={[{value:"system",label:contextSlot ? "由工具协议决定" : "System · 系统"},{value:"user",label:"User · 用户"},{value:"assistant",label:"Assistant · 助手"}]} onChange={(role) => onPatchFragment(id, { role })} /></label><span className="fragment-length">{contextSlot ? "动态内容" : `${selected.fragment.content.length.toLocaleString()} 字`}</span></div>
           <details className="fragment-advanced"><summary>层插入位置与属性 · {positionOf(selected.layer, selected.fragment)}</summary><div className="space-y-3"><p>以下设置仅作用于当前层，同一块中的其他层可独立设置。</p>
             <label className="field">插入位置<Select label="层插入位置" value={!selected.fragment.injection ? "inherit" : injection!.mode === "depth" ? "depth" : injection!.mode === "ordered" ? "ordered" : injection!.anchor} options={[{value:"inherit",label:`随所属块顺序（${positionOf(selected.layer)}）`},{value:"ordered",label:"按层顺序 · 历史之前"}, ...Object.entries(ANCHORS).map(([value,label]) => ({value,label})),{value:"depth",label:"从消息末尾指定位置"}]} onChange={(value) => onPatchFragment(id, { injection: value === "inherit" ? null : { mode: value === "depth" || value === "ordered" ? value : "anchor", anchor: value === "depth" || value === "ordered" ? "" : value, depth: injection!.depth || 0 } })} /></label>
-            {injection!.mode === "depth" && <label className="field">距末尾消息数<input aria-label="距末尾消息数" type="number" min={0} step={1} value={injection!.depth} onChange={(event) => onPatchFragment(id, { injection: { ...injection!, depth: Math.max(0, Math.floor(Number(event.target.value) || 0)) } })} /></label>}
+            {injection!.mode === "depth" && <div className="grid gap-3 sm:grid-cols-2">
+              <label className="field">距末尾消息数（@D 深度）<input aria-label="距末尾消息数" type="number" min={0} step={1} value={injection!.depth} onChange={(event) => onPatchFragment(id, { injection: { ...injection!, depth: Math.max(0, Math.floor(Number(event.target.value) || 0)) } })} /></label>
+              <label className="field">同深度排序权重（越小越靠前）<input aria-label="同深度排序权重" type="number" step={1} value={injection!.order ?? 100} onChange={(event) => onPatchFragment(id, { injection: { ...injection!, order: Math.floor(Number(event.target.value) || 0) } })} /></label>
+            </div>}
             <label className="field">相邻消息合并<Select label="层消息合并" value={selected.fragment.collapse ?? selected.layer.collapse} options={[{value:"system",label:"合并相邻同角色消息"},{value:"auto",label:"仅合并同一块内的同角色消息"},{value:"never",label:"保持独立消息"}]} onChange={(collapse) => onPatchFragment(id, {collapse})} /></label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={selected.fragment.locked} onChange={(event) => onPatchFragment(id, {locked:event.target.checked})} />关闭所属块时仍保留此层</label>
           </div></details>

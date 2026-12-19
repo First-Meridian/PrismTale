@@ -4,9 +4,38 @@
       "CharacterCardIn": {
         "additionalProperties": false,
         "properties": {
+          "card_data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Data"
+          },
+          "card_spec": {
+            "anyOf": [
+              {
+                "enum": [
+                  "native",
+                  "chara_card_v1",
+                  "chara_card_v2",
+                  "chara_card_v3"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Spec"
+          },
           "content": {
+            "default": "",
             "maxLength": 1000000,
-            "minLength": 1,
             "title": "Content",
             "type": "string"
           },
@@ -37,8 +66,7 @@
           }
         },
         "required": [
-          "name",
-          "content"
+          "name"
         ],
         "title": "CharacterCardIn",
         "type": "object"
@@ -60,17 +88,71 @@
         "type": "object"
       },
       "CharacterCardOut": {
-        "additionalProperties": false,
         "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "card_data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Data"
+          },
+          "card_spec": {
+            "anyOf": [
+              {
+                "enum": [
+                  "native",
+                  "chara_card_v1",
+                  "chara_card_v2",
+                  "chara_card_v3"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Spec"
+          },
           "content": {
-            "maxLength": 1000000,
-            "minLength": 1,
             "title": "Content",
             "type": "string"
           },
           "created_at": {
             "title": "Created At",
             "type": "integer"
+          },
+          "embedded_regex_count": {
+            "default": 0,
+            "title": "Embedded Regex Count",
+            "type": "integer"
+          },
+          "greetings": {
+            "items": {
+              "$ref": "#/components/schemas/GreetingItemOut"
+            },
+            "title": "Greetings",
+            "type": "array"
+          },
+          "has_embedded_worldbook": {
+            "default": false,
+            "title": "Has Embedded Worldbook",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -88,8 +170,6 @@
             "type": "string"
           },
           "name": {
-            "maxLength": 200,
-            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -106,7 +186,6 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 30,
             "title": "Tags",
             "type": "array"
           },
@@ -116,9 +195,9 @@
           }
         },
         "required": [
+          "id",
           "name",
           "content",
-          "id",
           "revision",
           "created_at",
           "updated_at"
@@ -129,9 +208,38 @@
       "CharacterCardUpdate": {
         "additionalProperties": false,
         "properties": {
+          "card_data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Data"
+          },
+          "card_spec": {
+            "anyOf": [
+              {
+                "enum": [
+                  "native",
+                  "chara_card_v1",
+                  "chara_card_v2",
+                  "chara_card_v3"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Spec"
+          },
           "content": {
+            "default": "",
             "maxLength": 1000000,
-            "minLength": 1,
             "title": "Content",
             "type": "string"
           },
@@ -168,7 +276,6 @@
         },
         "required": [
           "name",
-          "content",
           "expected_revision"
         ],
         "title": "CharacterCardUpdate",
@@ -485,6 +592,13 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -497,6 +611,62 @@
           "digest"
         ],
         "title": "FrozenPresetInfo",
+        "type": "object"
+      },
+      "GreetingItemOut": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "label",
+          "text"
+        ],
+        "title": "GreetingItemOut",
+        "type": "object"
+      },
+      "GreetingOptionOut": {
+        "properties": {
+          "card_id": {
+            "title": "Card Id",
+            "type": "string"
+          },
+          "card_name": {
+            "title": "Card Name",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "preview": {
+            "default": "",
+            "title": "Preview",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "card_name",
+          "index",
+          "label"
+        ],
+        "title": "GreetingOptionOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1108,6 +1278,13 @@
             ],
             "title": "Base Url"
           },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "object"
+          },
           "kind": {
             "default": "openai",
             "title": "Kind",
@@ -1123,6 +1300,22 @@
               }
             ],
             "title": "Provider Id"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          },
+          "use_system_proxy": {
+            "default": false,
+            "title": "Use System Proxy",
+            "type": "boolean"
           }
         },
         "title": "ModelProbeIn",
@@ -1217,6 +1410,18 @@
             "title": "Id",
             "type": "string"
           },
+          "import_report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Report"
+          },
           "is_builtin": {
             "title": "Is Builtin",
             "type": "boolean"
@@ -1236,14 +1441,29 @@
             ],
             "title": "Lineage Id"
           },
+          "macro_mode": {
+            "default": "lenient",
+            "title": "Macro Mode",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "protocol": {
+            "default": "tool_context",
+            "title": "Protocol",
             "type": "string"
           },
           "spec": {
             "additionalProperties": true,
             "title": "Spec",
             "type": "object"
+          },
+          "stream": {
+            "default": true,
+            "title": "Stream",
+            "type": "boolean"
           },
           "updated_at": {
             "title": "Updated At",
@@ -1352,6 +1572,18 @@
             "title": "Id",
             "type": "string"
           },
+          "import_report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Report"
+          },
           "is_builtin": {
             "title": "Is Builtin",
             "type": "boolean"
@@ -1371,9 +1603,24 @@
             ],
             "title": "Lineage Id"
           },
+          "macro_mode": {
+            "default": "lenient",
+            "title": "Macro Mode",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "protocol": {
+            "default": "tool_context",
+            "title": "Protocol",
+            "type": "string"
+          },
+          "stream": {
+            "default": true,
+            "title": "Stream",
+            "type": "boolean"
           },
           "updated_at": {
             "title": "Updated At",
@@ -1865,6 +2112,13 @@
             ],
             "title": "Default Model"
           },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "object"
+          },
           "kind": {
             "default": "openai",
             "title": "Kind",
@@ -1882,6 +2136,22 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          },
+          "use_system_proxy": {
+            "default": false,
+            "title": "Use System Proxy",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1943,6 +2213,13 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Headers",
+            "type": "object"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1961,6 +2238,22 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          },
+          "use_system_proxy": {
+            "default": false,
+            "title": "Use System Proxy",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2019,6 +2312,20 @@
             ],
             "title": "Enabled"
           },
+          "headers": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headers"
+          },
           "name": {
             "anyOf": [
               {
@@ -2031,6 +2338,28 @@
               }
             ],
             "title": "Name"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          },
+          "use_system_proxy": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use System Proxy"
           }
         },
         "title": "ProviderPatch",
@@ -2378,6 +2707,19 @@
       "SamplingSettings": {
         "additionalProperties": false,
         "properties": {
+          "frequency_penalty": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": -2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frequency Penalty"
+          },
           "max_tokens": {
             "anyOf": [
               {
@@ -2391,6 +2733,90 @@
             ],
             "title": "Max Tokens"
           },
+          "min_p": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min P"
+          },
+          "presence_penalty": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": -2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presence Penalty"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          },
+          "repetition_penalty": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repetition Penalty"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop"
+          },
           "temperature": {
             "anyOf": [
               {
@@ -2403,6 +2829,45 @@
               }
             ],
             "title": "Temperature"
+          },
+          "thinking_budget": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking Budget"
+          },
+          "top_a": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top A"
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top K"
           },
           "top_p": {
             "anyOf": [
@@ -2509,6 +2974,17 @@
             "default": true,
             "title": "Active",
             "type": "boolean"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
           },
           "id": {
             "title": "Id",
@@ -2634,6 +3110,92 @@
         "title": "SessionCopyIn",
         "type": "object"
       },
+      "SessionGreetingState": {
+        "properties": {
+          "card_id": {
+            "title": "Card Id",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "card_id",
+          "index"
+        ],
+        "title": "SessionGreetingState",
+        "type": "object"
+      },
+      "SessionGreetingSwitchIn": {
+        "additionalProperties": false,
+        "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "greeting_index": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Greeting Index"
+          }
+        },
+        "title": "SessionGreetingSwitchIn",
+        "type": "object"
+      },
+      "SessionGreetingSwitchOut": {
+        "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "greeting_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Greeting Index"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MessageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "SessionGreetingSwitchOut",
+        "type": "object"
+      },
       "SessionIn": {
         "properties": {
           "character_ids": {
@@ -2643,6 +3205,29 @@
             "maxItems": 50,
             "title": "Character Ids",
             "type": "array"
+          },
+          "greeting_card_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Greeting Card Id"
+          },
+          "greeting_index": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Greeting Index"
           },
           "model": {
             "minLength": 1,
@@ -2660,6 +3245,21 @@
             ],
             "title": "Preset Id"
           },
+          "protocol": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tool_context",
+                  "classic_chat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          },
           "provider_id": {
             "title": "Provider Id",
             "type": "string"
@@ -2674,6 +3274,17 @@
               }
             ],
             "title": "Seed"
+          },
+          "stream": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stream"
           },
           "style_card_id": {
             "anyOf": [
@@ -2822,6 +3433,23 @@
               }
             ]
           },
+          "greeting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionGreetingState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "greeting_options": {
+            "items": {
+              "$ref": "#/components/schemas/GreetingOptionOut"
+            },
+            "title": "Greeting Options",
+            "type": "array"
+          },
           "has_preset": {
             "default": false,
             "title": "Has Preset",
@@ -2900,6 +3528,15 @@
               }
             ]
           },
+          "protocol": {
+            "default": "tool_context",
+            "enum": [
+              "tool_context",
+              "classic_chat"
+            ],
+            "title": "Protocol",
+            "type": "string"
+          },
           "provider_id": {
             "anyOf": [
               {
@@ -2924,6 +3561,11 @@
               }
             ],
             "title": "Seed"
+          },
+          "stream": {
+            "default": true,
+            "title": "Stream",
+            "type": "boolean"
           },
           "title": {
             "anyOf": [
@@ -3004,6 +3646,21 @@
             ],
             "title": "Pinned"
           },
+          "protocol": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tool_context",
+                  "classic_chat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          },
           "provider_id": {
             "anyOf": [
               {
@@ -3024,6 +3681,17 @@
                 "type": "null"
               }
             ]
+          },
+          "stream": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stream"
           },
           "title": {
             "anyOf": [
@@ -3451,6 +4119,46 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/assets/avatars/{card_id}": {
+      "get": {
+        "operationId": "get_card_avatar_api_assets_avatars__card_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Card Avatar",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
     "/api/characters": {
       "get": {
         "operationId": "list_cards_api_characters_get",
@@ -3679,6 +4387,142 @@
           }
         },
         "summary": "Update Card",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/characters/{card_id}/avatar": {
+      "delete": {
+        "operationId": "delete_card_avatar_api_characters__card_id__avatar_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterCardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Card Avatar",
+        "tags": [
+          "materials"
+        ]
+      },
+      "put": {
+        "operationId": "upload_card_avatar_api_characters__card_id__avatar_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterCardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Card Avatar",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/characters/{card_id}/export": {
+      "get": {
+        "operationId": "export_card_api_characters__card_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "png"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Card",
         "tags": [
           "materials"
         ]
@@ -4069,6 +4913,142 @@
           }
         },
         "summary": "Update Card",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/materials/{card_id}/avatar": {
+      "delete": {
+        "operationId": "delete_card_avatar_api_materials__card_id__avatar_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterCardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Card Avatar",
+        "tags": [
+          "materials"
+        ]
+      },
+      "put": {
+        "operationId": "upload_card_avatar_api_materials__card_id__avatar_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterCardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Card Avatar",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/materials/{card_id}/export": {
+      "get": {
+        "operationId": "export_card_api_materials__card_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "png"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Card",
         "tags": [
           "materials"
         ]
@@ -5813,6 +6793,58 @@
           }
         },
         "summary": "Export Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/sessions/{session_id}/greeting": {
+      "put": {
+        "operationId": "switch_session_greeting_api_sessions__session_id__greeting_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionGreetingSwitchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionGreetingSwitchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch Session Greeting",
         "tags": [
           "sessions"
         ]

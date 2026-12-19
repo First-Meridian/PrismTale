@@ -143,6 +143,7 @@ def test_invalid_macros_prevent_session_creation(env, content, macros, match):
     async def scenario():
         pipeline = template(content)
         pipeline.macros = macros
+        pipeline.macro_mode = "strict"
         provider, preset = await setup(pipeline)
         async with client() as http:
             result = await http.post("/api/sessions", json={"provider_id": provider, "model": "m", "preset_id": preset})
@@ -200,7 +201,9 @@ def test_failed_migration_requires_explicit_retry_and_does_not_insert_messages(e
     async def scenario():
         provider, _ = await setup()
         async with dbsession.connected() as conn:
-            created = await store.insert_session(conn, provider_id=provider, model="m", title="legacy", preset_snapshot=template("{{missing}}").to_json())
+            strict_pipe = template("{{missing}}")
+            strict_pipe.macro_mode = "strict"
+            created = await store.insert_session(conn, provider_id=provider, model="m", title="legacy", preset_snapshot=strict_pipe.to_json())
         sid = created["id"]
         await frozen_presets.migrate_existing()
         async with client() as http:

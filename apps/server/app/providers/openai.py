@@ -17,7 +17,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 
 import httpx
 
-from .base import Capabilities, Event, ProviderError, ToolCall, ToolCallDelta
+from .base import Capabilities, Event, ProviderError, ToolCall, ToolCallDelta, make_http_client
 
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
 
@@ -156,7 +156,7 @@ def _normalize_usage(raw: Dict[str, Any]) -> Dict[str, int]:
 
 class OpenAIProvider:
     # prefill: chat completions accepts a trailing assistant message and continues it
-    capabilities = Capabilities(stream=True, tools=True, parallel_tools=True, prefill=True)
+    capabilities = Capabilities(stream=True, tools=True, parallel_tools=True, prefill=True, reasoning=True)
 
     def __init__(
         self,
@@ -164,11 +164,15 @@ class OpenAIProvider:
         base_url: Optional[str] = None,
         headers: Optional[Dict[str, str]] = None,
         client: Optional[httpx.AsyncClient] = None,
+        proxy_url: Optional[str] = None,
+        use_system_proxy: bool = False,
     ) -> None:
         self.api_key = api_key
         self.base_url = (base_url or DEFAULT_BASE_URL).rstrip("/")
         self.extra_headers = dict(headers or {})
         self._client = client
+        self.proxy_url = proxy_url
+        self.use_system_proxy = bool(use_system_proxy)
 
     async def stream(
         self,
@@ -179,31 +183,42 @@ class OpenAIProvider:
         cancel: Optional[Any] = None,
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[Any] = None,
+        stream: bool = True,
     ) -> AsyncIterator[Event]:
         payload: Dict[str, Any] = {
             "model": model,
             "messages": messages,
-            "stream": True,
-            # asks for a final usage-only chunk; harmless if the server ignores it
-            "stream_options": {"include_usage": True},
+            "stream": bool(stream),
         }
+        if stream:
+            # asks for a final usage-only chunk; harmless if the server ignores it
+            payload["stream_options"] = {"include_usage": True}
         if tools:
             payload["tools"] = tools
             if tool_choice:
                 payload["tool_choice"] = tool_choice
-        # only send what this API understands: pipeline params also carry keys meant
-        # for other providers (safety_settings) and sending those would 400
+        # only send what OpenAI-compatible APIs understand; provider-specific keys stay isolated
         for key in (
             "temperature",
             "top_p",
+            "top_k",
+            "min_p",
+            "top_a",
             "max_tokens",
             "frequency_penalty",
             "presence_penalty",
+            "repetition_penalty",
             "stop",
             "seed",
+            "reasoning_effort",
         ):
             if params and params.get(key) is not None:
                 payload[key] = params[key]
+        extra_body = (params or {}).get("extra_body")
+        if isinstance(extra_body, dict):
+            for k, v in extra_body.items():
+                if k not in ("model", "messages", "stream"):
+                    payload[k] = v
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = "Bearer %s" % self.api_key
@@ -246,15 +261,88 @@ class OpenAIProvider:
                 info["stream_error"] = stream_error
             return info
 
-        # trust_env=False: a dev proxy must not intercept model traffic
         own_client = self._client is None
-        client = self._client or httpx.AsyncClient(
-            timeout=httpx.Timeout(60.0, read=300.0), trust_env=False
+        client = self._client or make_http_client(
+            timeout=httpx.Timeout(60.0, read=300.0),
+            proxy_url=self.proxy_url,
+            use_system_proxy=self.use_system_proxy,
         )
         # nullcontext: injected clients are owned by the caller, not by us
         client_scope = client if own_client else contextlib.nullcontext(client)
         async with client_scope as client:
             try:
+                if not stream:
+                    response = await client.post(url, json=payload, headers=headers)
+                    if response.status_code >= 400:
+                        raise _error_from(response.status_code, response.text, self.api_key)
+                    try:
+                        body = response.json()
+                    except json.JSONDecodeError as exc:
+                        raise ProviderError(
+                            "provider_error",
+                            "上游返回了无法解析的 JSON 响应：%s" % _mask_secret(response.text, self.api_key)[:200],
+                            retryable=True,
+                        ) from exc
+                    if isinstance(body, dict) and body.get("error"):
+                        raise _error_from_stream_error(body["error"], self.api_key)
+                    saw_done = True
+                    chunk_count = 1
+                    if isinstance(body.get("usage"), dict):
+                        usage = body["usage"]
+                    for choice in body.get("choices") or []:
+                        reason = choice.get("finish_reason")
+                        if reason:
+                            reason_str = str(reason)
+                            if reason_str not in finish_reasons:
+                                finish_reasons.append(reason_str)
+                            if reason_str.strip().lower() in _BLOCKED_FINISH_REASONS:
+                                yield Event(type="diagnostics", diagnostics=_diag())
+                                raise ProviderError(
+                                    "content_blocked",
+                                    "上游内容审核拦截了本轮（finish_reason=%s）" % reason_str,
+                                    retryable=False,
+                                )
+                        msg = choice.get("message") or {}
+                        for rkey in ("reasoning_content", "reasoning", "thought"):
+                            rval = msg.get(rkey)
+                            if isinstance(rval, str) and rval:
+                                reasoning_chars += len(rval)
+                                yield Event(type="reasoning", text=rval)
+                                break
+                        refusal = msg.get("refusal")
+                        if isinstance(refusal, str) and refusal:
+                            refusal_chars += len(refusal)
+                        content = msg.get("content")
+                        if isinstance(content, str) and content:
+                            text_chars += len(content)
+                            yield Event(type="text", text=content)
+                        tcalls = msg.get("tool_calls") or []
+                        if tcalls:
+                            tool_delta_count += len(tcalls)
+                            parsed_calls: List[ToolCall] = []
+                            for idx, tc in enumerate(tcalls):
+                                fn = tc.get("function") or {}
+                                call_id = str(tc.get("id") or "call_%d" % idx)
+                                name = str(fn.get("name") or "")
+                                raw_args = fn.get("arguments")
+                                args_str = raw_args if isinstance(raw_args, str) else json.dumps(raw_args or {}, ensure_ascii=False)
+                                if name:
+                                    parsed_calls.append(ToolCall(id=call_id, name=name, arguments=args_str))
+                                    state[idx] = {"id": call_id, "name": name, "arguments": args_str}
+                            if parsed_calls:
+                                yield Event(type="tool_call", tool_calls=parsed_calls)
+                    if usage:
+                        yield Event(type="usage", usage=_normalize_usage(usage))
+                    yield Event(type="diagnostics", diagnostics=_diag())
+                    if refusal_chars > 0 and not state and text_chars == 0:
+                        raise ProviderError(
+                            "content_blocked",
+                            "上游拒绝生成回复（refusal=%d 字，finish_reason=%s）"
+                            % (refusal_chars, ",".join(finish_reasons) or "无"),
+                            retryable=False,
+                        )
+                    return
+
                 async with client.stream("POST", url, json=payload, headers=headers) as response:
                     if response.status_code >= 400:
                         body = (await response.aread()).decode("utf-8", "replace")
@@ -326,6 +414,8 @@ class OpenAIProvider:
                                 rval = delta.get(rkey)
                                 if isinstance(rval, str) and rval:
                                     reasoning_chars += len(rval)
+                                    yield Event(type="reasoning", text=rval)
+                                    break
                             refusal = delta.get("refusal")
                             if isinstance(refusal, str) and refusal:
                                 refusal_chars += len(refusal)

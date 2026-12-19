@@ -34,6 +34,9 @@ export default function Home() {
   const guidanceSnippets = guidanceLibrary.data?.items ?? [];
   const [worldCardId, setWorldCardId] = useState("");
   const [styleCardId, setStyleCardId] = useState("");
+  const [protocol, setProtocol] = useState<"" | "classic_chat" | "tool_context">("");
+  const [streamMode, setStreamMode] = useState<"default" | "on" | "off">("default");
+  const [greetingChoice, setGreetingChoice] = useState<string>("auto");
   const preset = useQuery({ queryKey: ["preset", presetId], queryFn: () => presetsApi.detail(presetId), enabled: Boolean(presetId) });
   const [seed, setSeed] = useState("42");
   const [input, setInput] = useState(() => readTextDraft("app-new-chat-draft"));
@@ -59,19 +62,36 @@ export default function Home() {
   const picked = model && models.includes(model) ? model : (models.includes(currentProvider?.default_model ?? "") ? currentProvider?.default_model : models[0]);
   const effectiveModel = (models.length > 0 ? picked : customModel ?? currentProvider?.default_model) ?? "";
   const validSeed = seed.trim() === "" || Number.isSafeInteger(Number(seed));
+  const selectedCharacters = (cards.data?.items ?? []).filter((card) => characterIds.includes(card.id));
+  const availableGreetings = selectedCharacters.flatMap((card) =>
+    (card.greetings ?? []).map((item) => ({
+      value: `${card.id}:${item.index}`,
+      cardId: card.id,
+      cardName: card.name,
+      index: item.index,
+      label: selectedCharacters.length > 1 ? `${card.name} · ${item.label}` : item.label,
+      text: item.text,
+    })),
+  );
+  const resolvedGreeting = greetingChoice === "none"
+    ? null
+    : availableGreetings.find((item) => item.value === greetingChoice) ?? (greetingChoice === "auto" ? availableGreetings[0] ?? null : null);
 
   const create = useMutation({
     mutationFn: ({ text }: { text: string; direction?: string }) =>
       api.createSession({
         provider_id: providerId,
         model: effectiveModel.trim(),
-        title: text ? text.slice(0, 36) : "新会话",
+        title: text ? text.slice(0, 36) : resolvedGreeting ? `${resolvedGreeting.cardName} · 新对话` : "新会话",
         preset_id: presetId || null,
         user_card_id: userCardId || null,
         character_ids: characterIds,
         world_card_id: worldCardId || null,
         style_card_id: styleCardId || null,
         seed: seed.trim() === "" ? null : Number(seed),
+        ...(protocol ? { protocol } : {}),
+        ...(streamMode === "default" ? {} : { stream: streamMode === "on" }),
+        ...(resolvedGreeting ? { greeting_card_id: resolvedGreeting.cardId, greeting_index: resolvedGreeting.index } : {}),
       }),
     onSuccess: (session, payload) => {
       localStorage.setItem("app-last-provider", session.provider_id ?? "");
@@ -81,7 +101,11 @@ export default function Home() {
         clearDraft("app-new-chat-direction");
       }
       queryClient.setQueryData(["session", session.id], session);
-      queryClient.setQueryData(["messages", session.id], { items: [] });
+      if (session.greeting) {
+        void queryClient.invalidateQueries({ queryKey: ["messages", session.id] });
+      } else {
+        queryClient.setQueryData(["messages", session.id], { items: [] });
+      }
       if (payload.text) void runChatTurn(queryClient, session.id, { text: payload.text, ...(payload.direction ? { direction: payload.direction } : {}) });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       navigate(`/chat/${session.id}`);
@@ -180,12 +204,57 @@ export default function Home() {
 
       {optionsOpen && <Dialog title="对话选项" onClose={() => setOptionsOpen(false)}>
         <div className="space-y-5">
-          <label className="field">预设<Select label="预设" value={presetId} onChange={(id) => { setPresetId(id); setUserCardId(""); setCharacterIds([]); setWorldCardId(""); setStyleCardId(""); }} disabled={create.isPending} searchable
-            options={[{ value: "", label: "纯对话 · 不使用预设" }, ...(presets.data?.items ?? []).map((preset) => ({ value: preset.id, label: preset.name, description: `v${preset.version} · ${preset.layers} 块 · ${preset.fragments} 层` }))]} /></label>
+          <label className="field">预设<Select label="预设" value={presetId} onChange={(id) => { setPresetId(id); setUserCardId(""); setCharacterIds([]); setWorldCardId(""); setStyleCardId(""); setGreetingChoice("auto"); }} disabled={create.isPending} searchable
+            options={[{ value: "", label: "纯对话 · 不使用预设" }, ...(presets.data?.items ?? []).map((preset) => ({ value: preset.id, label: preset.name, description: `v${preset.version} · ${preset.layers} 块 · ${preset.fragments} 层 · ${preset.protocol === "classic_chat" ? "经典多轮" : "工具上下文"}` }))]} /></label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="field">对话协议
+              <Select label="对话协议" value={protocol} disabled={create.isPending}
+                onChange={(val) => setProtocol(val as "" | "classic_chat" | "tool_context")}
+                options={[
+                  { value: "", label: selectedPreset ? `跟随预设（${selectedPreset.protocol === "classic_chat" ? "经典多轮" : "工具上下文"}）` : "跟随默认（工具上下文）" },
+                  { value: "classic_chat", label: "经典多轮（classic_chat）", description: "原生多轮 + @D 深度 + 预填充，完整兼容酒馆预设" },
+                  { value: "tool_context", label: "工具上下文（tool_context）", description: "conversation_context + submit_reply 工具模式" },
+                ]} />
+            </label>
+            <label className="field">流式传输
+              <Select label="流式传输" value={streamMode} disabled={create.isPending}
+                onChange={(val) => setStreamMode(val as "default" | "on" | "off")}
+                options={[
+                  { value: "default", label: "跟随预设设置" },
+                  { value: "on", label: "开启流式输出（默认）" },
+                  { value: "off", label: "关闭流式（等待完整响应）" },
+                ]} />
+            </label>
+          </div>
           {presets.error && <p className="error-banner">预设加载失败：{presets.error.message}</p>}
           {preset.error && <p className="error-banner">预设字段加载失败：{preset.error.message}</p>}
           <SessionCharacters cards={cards.data?.items ?? []} slots={slots} disabled={create.isPending || cards.isLoading || Boolean(presetId && !preset.data)}
-            userId={userCardId} participantIds={characterIds} onUser={setUserCardId} onParticipants={setCharacterIds} />
+            userId={userCardId} participantIds={characterIds} onUser={setUserCardId} onParticipants={(ids) => { setCharacterIds(ids); if (greetingChoice !== "none") setGreetingChoice("auto"); }} />
+          {availableGreetings.length > 0 && (
+            <div className="space-y-2 rounded-lg border border-ui-line bg-ui-bg/60 p-3">
+              <label className="field">角色开场白（第 0 楼）
+                <Select
+                  label="角色开场白"
+                  value={resolvedGreeting ? resolvedGreeting.value : "none"}
+                  disabled={create.isPending}
+                  onChange={(val) => setGreetingChoice(val)}
+                  options={[
+                    { value: "none", label: "不使用开场白" },
+                    ...availableGreetings.map((item) => ({
+                      value: item.value,
+                      label: item.label,
+                      description: item.text.slice(0, 60),
+                    })),
+                  ]}
+                />
+              </label>
+              {resolvedGreeting && (
+                <p className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded border border-ui-line bg-ui-panel p-2 text-xs leading-6 text-ui-dim">
+                  {resolvedGreeting.text}
+                </p>
+              )}
+            </div>
+          )}
           {cards.error && <p className="error-banner">角色库加载失败：{cards.error.message}<button className="text-button" onClick={() => void cards.refetch()}>重试</button></p>}
           <SessionMaterialSelect label="世界观与背景设定" items={worlds.data?.items ?? []} slot={slots?.world_background} value={worldCardId}
             disabled={create.isPending || worlds.isLoading || Boolean(presetId && !preset.data)} onChange={setWorldCardId} />
@@ -194,13 +263,13 @@ export default function Home() {
           {(worlds.error || styles.error) && <p className="error-banner">资料库加载失败：{worlds.error?.message || styles.error?.message}<button className="text-button" onClick={() => { void worlds.refetch(); void styles.refetch(); }}>重试</button></p>}
           <p className="text-xs text-ui-dim">世界观和文风各选一份，在<Link to="/materials/world" className="text-button">资料库</Link>管理正文和示例。</p>
           {!validCards && <p className="error-banner">所选资料或填充位置已不可用，请重新选择资料或预设。</p>}
-          {Boolean(userCardId || characterIds.length || worldCardId || styleCardId) && <button className="text-button" disabled={create.isPending} onClick={() => { setUserCardId(""); setCharacterIds([]); setWorldCardId(""); setStyleCardId(""); }}>清空资料选择</button>}
-          {presetId && <p className="text-sm leading-6 text-ui-dim">创建时会将所有宏展开为具体值，并永久固定到本对话。角色、日期和随机结果之后都不再变化；更换配置需新建对话。</p>}
+          {Boolean(userCardId || characterIds.length || worldCardId || styleCardId) && <button className="text-button" disabled={create.isPending} onClick={() => { setUserCardId(""); setCharacterIds([]); setWorldCardId(""); setStyleCardId(""); setGreetingChoice("auto"); }}>清空资料选择</button>}
+          {presetId && <p className="text-sm leading-6 text-ui-dim">创建时会将静态宏展开并冻结到本对话，未定义宏在宽松模式下将原样保留并提示。动态宏（如最新消息）按轮求值。</p>}
           <label className="field">冻结时的随机种子<input type="number" step="1" value={seed} disabled={create.isPending || !presetId} onChange={(event) => setSeed(event.target.value)} /><small>随机宏只在创建时求值一次。留空会生成并保存一个随机种子。</small></label>
           {!validSeed && <p className="error-banner">请填写整数，或留空。</p>}
           {create.error && <p className="error-banner">{create.error.message}</p>}
         </div>
-        <div className="dialog-actions"><button className="btn subtle" disabled={!ready} onClick={() => create.mutate({ text: "" })}>创建空白会话</button><button className="btn primary" disabled={!validSeed} onClick={() => setOptionsOpen(false)}>完成</button></div>
+        <div className="dialog-actions"><button className="btn subtle" disabled={!ready} onClick={() => create.mutate({ text: "" })}>{resolvedGreeting ? "携带开场白创建会话" : "创建空白会话"}</button><button className="btn primary" disabled={!validSeed} onClick={() => setOptionsOpen(false)}>完成</button></div>
       </Dialog>}
     </section>
   );

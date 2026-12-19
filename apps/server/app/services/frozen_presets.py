@@ -10,8 +10,17 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 import aiosqlite
-from prompt_engine import Fragment, Injection, Layer, MacroEngine, Pipeline, SpecError, assemble
-from prompt_engine.constants import GUIDANCE_PLACEHOLDERS
+from prompt_engine import (
+    Fragment,
+    Injection,
+    Layer,
+    MACRO_MODE_STRICT,
+    MacroEngine,
+    Pipeline,
+    SpecError,
+    assemble,
+)
+from prompt_engine.constants import GUIDANCE_PLACEHOLDERS, TURN_DYNAMIC_MACROS
 from prompt_engine.macros import MacroResolutionError
 
 from ..db import session as dbsession, store
@@ -29,6 +38,7 @@ async def compile_snapshot(
     conn: aiosqlite.Connection, spec_json: str, *, source: Dict[str, Any],
     model: str, seed: Optional[int], origin: str,
     cards: Optional[dict] = None,
+    has_opening_greeting: bool = False,
 ) -> Dict[str, Any]:
     pipeline = preset_fields.normalize_bindings(Pipeline.from_json(spec_json))
     pipeline.validate()
@@ -37,18 +47,33 @@ async def compile_snapshot(
         raise SpecError("片段 ID 重复，无法冻结预设")
     apply_app_defaults(pipeline, json.loads(spec_json))
     merge_global_macros(pipeline, await load_global_macros(conn))
-    filled = character_cards.fill(pipeline, cards) if cards else {}
-    # Legacy templates retain their old resolver; named slots do not choose a lead.
-    identity = ({"user_name": "用户", "characters": [{"name": "参与角色", "profile": ""}]}
-                if preset_fields.MATERIAL_FIELDS.intersection(preset_fields.targets(pipeline))
-                else await load_identity(conn))
+    filled = character_cards.fill(pipeline, cards, exclude_first_mes=has_opening_greeting) if cards else {}
+    # Derive {{user}} / {{char}} / card field macros cleanly from selected cards when present.
+    selected_user = (cards or {}).get("user") if isinstance(cards, dict) else None
+    selected_participants = list((cards or {}).get("participants") or []) if isinstance(cards, dict) else []
+    if selected_user or selected_participants:
+        identity = {
+            "user_name": selected_user["name"] if selected_user else "用户",
+            "characters": [
+                {"name": c["name"], "profile": c.get("content") or ""}
+                for c in selected_participants
+            ] or [{"name": "参与角色", "profile": ""}],
+        }
+    elif (preset_fields.MATERIAL_FIELDS | preset_fields.CHAR_DETAIL_FIELDS).intersection(preset_fields.targets(pipeline)):
+        identity = {"user_name": "用户", "characters": [{"name": "参与角色", "profile": ""}]}
+    else:
+        identity = await load_identity(conn)
+    card_macro_fields = character_cards.macro_card_fields(cards) if cards else {}
     preset_fields.ensure_chat_layers(pipeline)
     frozen_at = datetime.now().astimezone()
     actual_seed = secrets.randbelow(2**53) if seed is None else seed
+    strict_macros = (pipeline.macro_mode or "lenient") == MACRO_MODE_STRICT
     result = assemble(
-        pipeline, [], actual_seed, model=model, now=frozen_at, strict=True,
+        pipeline, [], actual_seed, model=model, now=frozen_at, strict=strict_macros,
         render_prefill=True, trace=False, user_name=identity["user_name"],
         char_names=char_names_of(identity), char_profiles=char_profiles_of(identity),
+        preserve_turn_macros=True,
+        card_fields=card_macro_fields,
     )
     # Empty/state-only blocks retain their position; disabled source is not executable.
     for fragment in pipeline.fragments():
@@ -62,12 +87,17 @@ async def compile_snapshot(
         setattr(pipeline, key, value)
     spec = pipeline.to_dict()
     digest = hashlib.sha256(json.dumps(spec, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    warnings: List[str] = []
+    if result.unknown:
+        listing = "、".join("%s(×%d)" % (k, v) for k, v in sorted(result.unknown.items())[:10])
+        warnings.append("预设包含未定义宏，已原样保留：%s" % listing)
     return {
         "format": 1,
         "info": {"id": source.get("id"), "name": source.get("name") or pipeline.name,
                  "version": source.get("version") or pipeline.version,
                  "frozen_at": frozen_at.isoformat(), "origin": origin,
-                 "model": model, "seed": actual_seed, "digest": digest},
+                 "model": model, "seed": actual_seed, "digest": digest,
+                 "warnings": warnings},
         "pipeline": spec,
         **({"materials": cards} if cards and any(cards.values()) else {}),
     }
@@ -210,13 +240,24 @@ async def _compile_unfrozen(
     except ValueError:
         frozen_at = datetime.now().astimezone()
     effective_materials = await _resolve_unfrozen_materials(conn, latest_pipeline, snapshot)
-    identity = (
-        {"user_name": "用户", "characters": [{"name": "参与角色", "profile": ""}]}
-        if preset_fields.MATERIAL_FIELDS.intersection(preset_fields.targets(latest_pipeline))
-        else await load_identity(conn)
-    )
+    selected_user = (effective_materials or {}).get("user") if isinstance(effective_materials, dict) else None
+    selected_participants = list((effective_materials or {}).get("participants") or []) if isinstance(effective_materials, dict) else []
+    if selected_user or selected_participants:
+        identity = {
+            "user_name": selected_user["name"] if selected_user else "用户",
+            "characters": [
+                {"name": c["name"], "profile": c.get("content") or ""}
+                for c in selected_participants
+            ] or [{"name": "参与角色", "profile": ""}],
+        }
+    elif (preset_fields.MATERIAL_FIELDS | preset_fields.CHAR_DETAIL_FIELDS).intersection(preset_fields.targets(latest_pipeline)):
+        identity = {"user_name": "用户", "characters": [{"name": "参与角色", "profile": ""}]}
+    else:
+        identity = await load_identity(conn)
     chars = char_names_of(identity)
     profiles = char_profiles_of(identity)
+    strict_macros = (latest_pipeline.macro_mode or "lenient") == MACRO_MODE_STRICT
+    card_macro_fields = character_cards.macro_card_fields(effective_materials) if effective_materials else {}
     engine = MacroEngine(
         random.Random(seed),
         user=identity["user_name"],
@@ -228,9 +269,12 @@ async def _compile_unfrozen(
         macros=dict(latest_pipeline.macros or {}),
         trace=False,
         now=frozen_at,
-        strict=True,
+        strict=strict_macros,
+        card_fields=card_macro_fields,
     )
     compiled: Dict[str, str] = {}
+    params = json.loads(row.get("params_json") or "{}")
+    exclude_first = bool(params.get("greeting"))
     for layer in latest_pipeline.layers:
         for frag in layer.fragments:
             if frag.is_frozen(layer.fill_field):
@@ -239,10 +283,9 @@ async def _compile_unfrozen(
             if not _effective_enabled(layer, frag) or field == "conversation_context":
                 compiled[frag.id] = ""
                 continue
-            if field in preset_fields.MATERIAL_FIELDS and not (frag.content or "").strip():
+            if field in (preset_fields.MATERIAL_FIELDS | preset_fields.CHAR_DETAIL_FIELDS) and not (frag.content or "").strip():
                 materials_for_render = effective_materials or {}
-                if field == "character_profiles" and isinstance(materials_for_render.get("participants"), list):
-                    params = json.loads(row.get("params_json") or "{}")
+                if field in preset_fields.ALL_CHAR_MATERIAL_FIELDS and isinstance(materials_for_render.get("participants"), list):
                     if isinstance(params.get("active_character_ids"), list):
                         active_set = {str(cid) for cid in params["active_character_ids"] if cid}
                         materials_for_render = {
@@ -253,20 +296,21 @@ async def _compile_unfrozen(
                                 if isinstance(item, dict) and str(item.get("id")) in active_set
                             ],
                         }
-                compiled[frag.id] = character_cards.render_field(field, materials_for_render)
+                compiled[frag.id] = character_cards.render_field(field, materials_for_render, exclude_first_mes=exclude_first)
                 continue
-            passthrough = GUIDANCE_PLACEHOLDERS.get(field, ())
+            passthrough = set(GUIDANCE_PLACEHOLDERS.get(field, ())) | set(TURN_DYNAMIC_MACROS)
             try:
-                engine.passthrough = set(passthrough)
+                engine.passthrough = passthrough
                 try:
                     out = engine.render(frag.content or "", frag=frag.id)
                 finally:
                     engine.passthrough = set()
-                check = out
-                for token in passthrough:
-                    check = check.replace("{{%s}}" % token, "")
-                if "{{" in check:
-                    raise MacroResolutionError("仍有未展开或格式不完整的宏：%s" % check[check.index("{{"):][:100])
+                if strict_macros:
+                    check = out
+                    for token in passthrough:
+                        check = check.replace("{{%s}}" % token, "")
+                    if "{{" in check:
+                        raise MacroResolutionError("仍有未展开或格式不完整的宏：%s" % check[check.index("{{"):][:100])
                 compiled[frag.id] = out
             except MacroResolutionError as exc:
                 raise MacroResolutionError("%s [%s]：%s" % (frag.name, frag.id, exc)) from exc

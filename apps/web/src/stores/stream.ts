@@ -5,6 +5,7 @@ export type TurnState = {
   running: boolean;
   text: string;
   previewText: string;
+  reasoningText: string;
   error: string | null;
   failedInput: string;
   failedDirection?: string;
@@ -21,13 +22,13 @@ export type TurnState = {
   warnings: string[];
   tools: (ToolCallEvent & Partial<ToolResultEvent> & { preamble?: string })[];
 };
-export const EMPTY_TURN: TurnState = { running: false, text: "", previewText: "", error: null, failedInput: "", failedDirection: "", pendingUser: "", pendingDirection: "", baselineSeq: 0, regenerating: null, warnings: [], tools: [], inputSaved: undefined, committedReplyId: undefined, requestId: undefined, kind: undefined, userMessageId: undefined, phase: undefined };
-const buffers = new Map<string, { text: string; preview: string; frame: number | null }>();
+export const EMPTY_TURN: TurnState = { running: false, text: "", previewText: "", reasoningText: "", error: null, failedInput: "", failedDirection: "", pendingUser: "", pendingDirection: "", baselineSeq: 0, regenerating: null, warnings: [], tools: [], inputSaved: undefined, committedReplyId: undefined, requestId: undefined, kind: undefined, userMessageId: undefined, phase: undefined };
+const buffers = new Map<string, { text: string; preview: string; reasoning: string; frame: number | null }>();
 const paint = (id: string, patch: (id: string, state: Partial<TurnState>) => void) => {
   const buffer = buffers.get(id);
   if (!buffer || buffer.frame !== null) return;
   buffer.frame = requestAnimationFrame(() => {
-    patch(id, { text: buffer.text, previewText: buffer.preview });
+    patch(id, { text: buffer.text, previewText: buffer.preview, reasoningText: buffer.reasoning });
     buffer.frame = null;
   });
 };
@@ -50,6 +51,7 @@ type StreamState = {
   start: (id: string, text?: string, regenerating?: string, initial?: Partial<TurnState>) => void;
   append: (id: string, text: string) => void;
   preview: (id: string, text: string, reset?: boolean) => void;
+  reasoningPreview: (id: string, text: string, reset?: boolean) => void;
   clearPreview: (id: string) => void;
   drain: (id: string) => string;
   finish: (id: string, options?: FinishTurnOptions) => void;
@@ -77,7 +79,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
   start: (id, pendingUser = "", regenerating, initial) => {
     const previous = buffers.get(id);
     if (previous?.frame != null) cancelAnimationFrame(previous.frame);
-    buffers.set(id, { text: "", preview: "", frame: null });
+    buffers.set(id, { text: "", preview: "", reasoning: "", frame: null });
     const nextStarted = { seq: ++startSignalSeq, sessionId: id };
     set((state) => {
       const current = state.turns[id] ?? EMPTY_TURN;
@@ -103,18 +105,27 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     buffer.preview = reset ? text : buffer.preview + text;
     paint(id, get().patch);
   },
+  reasoningPreview: (id, text, reset = false) => {
+    const buffer = buffers.get(id);
+    if (!buffer || get().turns[id]?.committedReplyId) return;
+    buffer.reasoning = reset ? text : buffer.reasoning + text;
+    paint(id, get().patch);
+  },
   clearPreview: (id) => {
     const buffer = buffers.get(id);
-    if (buffer) buffer.preview = "";
-    get().patch(id, { previewText: "", ...(buffer ? { text: buffer.text } : {}) });
+    if (buffer) {
+      buffer.preview = "";
+      buffer.reasoning = "";
+    }
+    get().patch(id, { previewText: "", reasoningText: "", ...(buffer ? { text: buffer.text } : {}) });
   },
   drain: (id) => {
     const buffer = buffers.get(id);
     if (!buffer) return "";
     if (buffer.frame !== null) cancelAnimationFrame(buffer.frame);
     const text = buffer.text;
-    buffers.set(id, { text: "", preview: buffer.preview, frame: null });
-    get().patch(id, { text: "", previewText: buffer.preview });
+    buffers.set(id, { text: "", preview: buffer.preview, reasoning: buffer.reasoning, frame: null });
+    get().patch(id, { text: "", previewText: buffer.preview, reasoningText: buffer.reasoning });
     return text;
   },
   finish: (id, options) => {
@@ -124,6 +135,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     set((state) => {
       const current = state.turns[id] ?? EMPTY_TURN;
       const previewText = current.committedReplyId || current.phase === "done" ? "" : buffer?.preview ?? current.previewText ?? "";
+      const reasoningText = current.committedReplyId || current.phase === "done" ? "" : buffer?.reasoning ?? current.reasoningText ?? "";
       const outcome = options?.suppressNotification ? null : resolveTurnOutcome(state.turns[id]);
       const nextCompletion = outcome
         ? { seq: ++completionSignalSeq, sessionId: id, requestId: current.requestId, outcome }
@@ -131,7 +143,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       return {
         turns: {
           ...state.turns,
-          [id]: { ...current, running: false, text: "", previewText, pendingUser: "", pendingDirection: "" },
+          [id]: { ...current, running: false, text: "", previewText, reasoningText, pendingUser: "", pendingDirection: "" },
         },
         lastCompletion: nextCompletion,
       };

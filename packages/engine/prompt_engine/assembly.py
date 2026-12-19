@@ -41,6 +41,8 @@ from .constants import (
     HISTORY_BLOCK_ID,
     MODE_ANCHOR,
     MODE_DEPTH,
+    PROTOCOL_CLASSIC_CHAT,
+    PROTOCOL_TOOL_CONTEXT,
     ROLE_ASSISTANT,
     ROLE_SYSTEM,
     ROLE_USER,
@@ -48,6 +50,7 @@ from .constants import (
     STATE_EMITTED,
     STATE_HISTORY,
     STATE_SKIPPED,
+    TURN_DYNAMIC_MACROS,
 )
 from .macros import MacroEngine, MacroTrace, MacroResolutionError
 from .shape import to_gemini, to_openai
@@ -341,6 +344,62 @@ def format_guidance(template: str, field: str, guidance: str, draft: str = "") -
     return out
 
 
+def build_turn_context(history: Sequence[Dict[str, Any]]) -> Dict[str, str]:
+    """Compute per-turn dynamic macro values from active conversation history."""
+    last_user = ""
+    last_char = ""
+    last_msg = ""
+    last_id = ""
+    for idx, item in enumerate(history):
+        role = str(item.get("role") or "")
+        text = str(item.get("content") or "")
+        if role == ROLE_USER:
+            last_user = text
+        elif role == ROLE_ASSISTANT:
+            last_char = text
+        if role in (ROLE_USER, ROLE_ASSISTANT):
+            last_msg = text
+            last_id = str(item.get("id") or idx)
+    return {
+        "lastUserMessage": last_user,
+        "lastCharMessage": last_char,
+        "lastMessage": last_msg,
+        "lastMessageId": last_id,
+        "idle_duration": "",
+    }
+
+
+def render_turn_macros(
+    messages: Sequence[Dict[str, Any]],
+    *,
+    history: Sequence[Dict[str, Any]],
+    now: Optional[datetime] = None,
+    global_vars: Optional[Dict[str, str]] = None,
+) -> List[Dict[str, Any]]:
+    """Evaluate turn-time dynamic macros (e.g. ``{{lastUserMessage}}``) on literal messages."""
+    turn_ctx = build_turn_context(history)
+    token_re = re.compile(
+        r"\{\{\s*(" + "|".join(re.escape(name) for name in sorted(TURN_DYNAMIC_MACROS)) + r")\s*\}\}"
+    )
+
+    def _sub(text: str) -> str:
+        if not text or "{{" not in text:
+            return text
+        return token_re.sub(lambda m: turn_ctx.get(m.group(1), ""), text)
+
+    rendered: List[Dict[str, Any]] = []
+    for msg in messages:
+        if msg.get("role") == "tool" or "<history>" in (msg.get("source_ids") or ()):
+            rendered.append(dict(msg))
+            continue
+        content = msg.get("content")
+        if isinstance(content, str) and "{{" in content:
+            rendered.append({**msg, "content": _sub(content)})
+        else:
+            rendered.append(dict(msg))
+    return rendered
+
+
 def assemble(
     pipeline: Pipeline,
     history: Optional[Iterable[Dict[str, Any]]] = None,
@@ -357,6 +416,10 @@ def assemble(
     strict: bool = False,
     render_prefill: bool = False,
     runtime_guidance: Optional[Dict[str, Any]] = None,
+    protocol: Optional[str] = None,
+    preserve_turn_macros: bool = False,
+    card_fields: Optional[Dict[str, str]] = None,
+    global_vars: Optional[Dict[str, str]] = None,
 ) -> AssemblyResult:
     """Assemble a Pipeline: start -> pre_history -> ordered -> history ->
     post_history -> end -> depth -> merge -> prefill.
@@ -366,6 +429,8 @@ def assemble(
     group interleaved blocks without reordering them.
     """
     history = list(history or [])
+    effective_protocol = protocol or pipeline.protocol or PROTOCOL_TOOL_CONTEXT
+    turn_ctx = build_turn_context(history) if not preserve_turn_macros else {}
     engine = None if literal else MacroEngine(
         random.Random(seed),
         user=user_name,
@@ -378,12 +443,23 @@ def assemble(
         trace=trace,
         now=now or DEFAULT_NOW,
         strict=strict,
+        preserve_turn_macros=preserve_turn_macros,
+        card_fields=card_fields,
+        turn_context=turn_ctx,
+        global_vars=global_vars,
     )
 
     buckets: Dict[str, List[Any]] = {phase: [] for phase in PHASES}
     buckets["depth"] = []
+    has_active_context_slot = False
     for layer in pipeline.layers:
         for frag in layer.fragments:
+            if (
+                (frag.fill_field or layer.fill_field) == "conversation_context"
+                and frag.enabled
+                and (layer.enabled or frag.locked)
+            ):
+                has_active_context_slot = True
             buckets.setdefault(_phase_of(layer, frag), []).append((frag.order, frag.id, layer, frag))
 
     blocks: List[Message] = []
@@ -402,7 +478,8 @@ def assemble(
                 out = raw
             if strict:
                 check = out
-                for token in passthrough:
+                allowed = set(passthrough) | (set(TURN_DYNAMIC_MACROS) if preserve_turn_macros else set())
+                for token in allowed:
                     check = check.replace("{{%s}}" % token, "")
                 if "{{" in check:
                     raise MacroResolutionError("仍有未展开或格式不完整的宏：%s" % check[check.index("{{"):][:100])
@@ -451,6 +528,19 @@ def assemble(
         report.append(BlockReport(frag.order, frag.id, frag.name, frag.role, len(raw), len(out), STATE_EMITTED))
         return out
 
+    def _history_messages() -> List[Message]:
+        return [
+            Message(
+                role=item.get("role") or ROLE_USER,
+                content=item.get("content") or "",
+                sources=["<history>"],
+                layer_id="",
+                collapse=COLLAPSE_NEVER,
+                source_ids=["<history>"],
+            )
+            for item in history
+        ]
+
     def emit_phase(phase: str) -> None:
         for _order, _fid, layer, frag in sorted(buckets.get(phase, []), key=lambda item: (item[0], item[1])):
             if emit_runtime(layer, frag, blocks):
@@ -467,6 +557,11 @@ def assemble(
             return True
         rendered[frag.id] = ""
         report.append(BlockReport(frag.order, frag.id, frag.name, "tool", 0, 0, STATE_HISTORY))
+        if effective_protocol == PROTOCOL_CLASSIC_CHAT:
+            items = _history_messages()
+            pos = len(destination) if at is None else at
+            destination[pos:pos] = items
+            return True
         message = Message("tool", "", [frag.name], layer.id, COLLAPSE_NEVER, [frag.id], "conversation_context")
         destination.insert(len(destination) if at is None else at, message)
         return True
@@ -474,24 +569,23 @@ def assemble(
     for phase in (ANCHOR_START, ANCHOR_PRE_HISTORY, "ordered"):
         emit_phase(phase)
 
-    for item in history:
-        blocks.append(
-            Message(
-                role=item.get("role") or ROLE_USER,
-                content=item.get("content") or "",
-                sources=["<history>"],
-                layer_id="",
-                collapse=COLLAPSE_NEVER,
-                source_ids=["<history>"],
-            )
-        )
+    if not (effective_protocol == PROTOCOL_CLASSIC_CHAT and has_active_context_slot):
+        blocks.extend(_history_messages())
 
     for phase in (ANCHOR_POST_HISTORY, ANCHOR_END):
         emit_phase(phase)
 
     messages = _merge_by_collapse(blocks)
 
-    for _order, _fid, layer, frag in sorted(buckets.get("depth", []), key=lambda item: (item[0], item[1])):
+    depth_entries = sorted(
+        buckets.get("depth", []),
+        key=lambda item: (
+            ((item[3].injection or item[2].injection).order),
+            item[0],
+            item[1],
+        ),
+    )
+    for _order, _fid, layer, frag in depth_entries:
         injection = frag.injection or layer.injection
         if emit_runtime(layer, frag, messages, max(0, len(messages) - injection.depth)):
             continue
@@ -521,7 +615,11 @@ def assemble(
             return {key: render_value(item, "%s.%s" % (path, key)) for key, item in value.items()}
         return value
 
-    settings = {key: render_value(getattr(pipeline, key), key) for key in ("params", "tools", "postprocess", "requires", "export")} if strict else {}
+    settings = (
+        {key: render_value(getattr(pipeline, key), key) for key in ("params", "tools", "postprocess", "requires", "export")}
+        if (strict or (engine is not None and render_prefill))
+        else {}
+    )
 
     return AssemblyResult(
         messages=messages,

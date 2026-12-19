@@ -1,31 +1,42 @@
-"""Character card library; application to a conversation happens only at creation."""
+"""Character card library; structured CCv2/CCv3 fields, local avatars, and import/export."""
 from __future__ import annotations
 
 import json
-from typing import Literal
+from typing import Any, Literal, Optional
+from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from ..db import session as dbsession, store
 from ..services import character_cards
 
 router = APIRouter(tags=["materials"])
 MaterialKind = Literal["character", "world_background", "writing_style", "guidance"]
+CardSpec = Literal["native", "chara_card_v1", "chara_card_v2", "chara_card_v3"]
+
+
+class GreetingItemOut(BaseModel):
+    index: int
+    label: str
+    text: str
 
 
 class CharacterCardIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=200)
-    content: str = Field(min_length=1, max_length=character_cards.MAX_CONTENT_CHARS)
+    content: str = Field(default="", max_length=character_cards.MAX_CONTENT_CHARS)
     tags: list[str] = Field(default_factory=list, max_length=30)
     kind: MaterialKind = "character"
+    card_spec: Optional[CardSpec] = None
+    card_data: Optional[dict[str, Any]] = None
 
-    @field_validator("name", "content")
+    @field_validator("name")
     @classmethod
-    def nonblank(cls, value: str) -> str:
+    def nonblank_name(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("名称和设定正文不能为空")
+            raise ValueError("名称不能为空")
         value.encode("utf-8")
         return value
 
@@ -36,13 +47,37 @@ class CharacterCardIn(BaseModel):
             raise ValueError("标签不能超过 100 字")
         return list(dict.fromkeys(tag.strip() for tag in value if tag.strip()))
 
+    @model_validator(mode="after")
+    def ensure_content_or_structured(self) -> "CharacterCardIn":
+        if self.card_data is not None:
+            normalized = character_cards.normalize_card_data(self.card_data)
+            self.card_data = normalized
+            if not self.content.strip():
+                compiled = character_cards.compile_content_from_card_data(normalized)
+                if compiled.strip():
+                    self.content = compiled
+        if not self.content.strip():
+            raise ValueError("名称和设定正文不能为空")
+        self.content.encode("utf-8")
+        return self
+
 
 class CharacterCardUpdate(CharacterCardIn):
     expected_revision: int = Field(ge=1)
 
 
-class CharacterCardOut(CharacterCardIn):
+class CharacterCardOut(BaseModel):
     id: str
+    name: str
+    content: str
+    tags: list[str] = Field(default_factory=list)
+    kind: MaterialKind = "character"
+    card_spec: Optional[CardSpec] = None
+    card_data: Optional[dict[str, Any]] = None
+    avatar_url: Optional[str] = None
+    greetings: list[GreetingItemOut] = Field(default_factory=list)
+    has_embedded_worldbook: bool = False
+    embedded_regex_count: int = 0
     revision: int
     sort_order: int = 0
     created_at: int
@@ -70,22 +105,39 @@ async def list_cards(kind: MaterialKind = "character"):
 @router.post("/materials", response_model=CharacterCardOut, status_code=201)
 async def create_card(body: CharacterCardIn):
     async with dbsession.connected() as conn:
-        return await character_cards.insert(conn, body.name.strip(), body.content, body.tags, body.kind)
+        return await character_cards.insert(
+            conn,
+            body.name.strip(),
+            body.content,
+            body.tags,
+            body.kind,
+            card_spec=body.card_spec or "native",
+            card_data=body.card_data,
+        )
 
 
 @router.post("/characters/import", response_model=CharacterCardOut, status_code=201)
 @router.post("/materials/import", response_model=CharacterCardOut, status_code=201)
-async def import_card(request: Request, filename: str = Query(min_length=1, max_length=500), kind: MaterialKind = "character"):
+async def import_card(
+    request: Request,
+    filename: str = Query(min_length=1, max_length=500),
+    kind: MaterialKind = "character",
+):
     data = bytearray()
     async for chunk in request.stream():
         data.extend(chunk)
         if len(data) > character_cards.MAX_IMPORT_BYTES:
             raise HTTPException(413, "资料文件不能超过 10 MB")
+    avatar_bytes: bytes | None = None
     try:
         if kind == "character":
             parsed = character_cards.parse_import(bytes(data), filename)
+            avatar_bytes = parsed.pop("avatar_bytes", None)
         elif filename.lower().endswith((".md", ".txt")):
-            parsed = {"name": filename.replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0], "content": data.decode("utf-8-sig")}
+            parsed = {
+                "name": filename.replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0],
+                "content": data.decode("utf-8-sig"),
+            }
         elif filename.lower().endswith(".json"):
             parsed = json.loads(data.decode("utf-8-sig"))
             if not isinstance(parsed, dict):
@@ -95,7 +147,17 @@ async def import_card(request: Request, filename: str = Query(min_length=1, max_
         body = CharacterCardIn.model_validate({**parsed, "kind": kind})
     except (ValueError, TypeError, ValidationError) as exc:
         raise HTTPException(422, "资料导入失败：" + str(exc)[:300]) from exc
-    return await create_card(body)
+    async with dbsession.connected() as conn:
+        return await character_cards.insert(
+            conn,
+            body.name.strip(),
+            body.content,
+            body.tags,
+            body.kind,
+            card_spec=body.card_spec or "native",
+            card_data=body.card_data,
+            avatar_bytes=avatar_bytes,
+        )
 
 
 @router.put("/materials/reorder", response_model=CharacterCardList)
@@ -124,17 +186,129 @@ async def update_card(card_id: str, body: CharacterCardUpdate):
             raise HTTPException(409, "不能改变已有资料的类型，请在目标分类新建")
         if current["revision"] != body.expected_revision:
             raise HTTPException(409, "资料已被修改，请重新打开后保存；草稿仍保留")
-        await conn.execute("UPDATE character_cards SET name=?,content=?,tags_json=?,revision=revision+1,updated_at=? WHERE id=?",
-                           (body.name.strip(), body.content, json.dumps(body.tags, ensure_ascii=False), store.now(), card_id))
+        fields_set = body.model_fields_set
+        if "card_data" in fields_set:
+            next_card_data = body.card_data
+        else:
+            next_card_data = current.get("card_data")
+        if "card_spec" in fields_set and body.card_spec is not None:
+            next_spec = body.card_spec
+        else:
+            next_spec = current.get("card_spec") or ("chara_card_v3" if next_card_data is not None else "native")
+        if next_card_data is not None and next_spec == "native":
+            next_spec = "chara_card_v3"
+        await conn.execute(
+            "UPDATE character_cards SET name=?,content=?,tags_json=?,card_spec=?,card_data_json=?,"
+            "revision=revision+1,updated_at=? WHERE id=? AND deleted_at IS NULL",
+            (
+                body.name.strip(),
+                body.content,
+                json.dumps(body.tags, ensure_ascii=False),
+                next_spec,
+                json.dumps(next_card_data, ensure_ascii=False) if next_card_data is not None else None,
+                store.now(),
+                card_id,
+            ),
+        )
         await conn.commit()
         return await character_cards.get_card(conn, card_id)
+
+
+@router.put("/characters/{card_id}/avatar", response_model=CharacterCardOut)
+@router.put("/materials/{card_id}/avatar", response_model=CharacterCardOut)
+async def upload_card_avatar(card_id: str, request: Request):
+    data = bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data) > character_cards.MAX_AVATAR_BYTES:
+            raise HTTPException(413, "头像图片不能超过 5 MB")
+    async with dbsession.connected() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        current = await character_cards.get_card(conn, card_id)
+        if not current:
+            raise HTTPException(404, "资料不存在")
+        try:
+            avatar_path = character_cards.save_avatar(card_id, bytes(data))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        await conn.execute(
+            "UPDATE character_cards SET avatar_path=?,updated_at=? WHERE id=? AND deleted_at IS NULL",
+            (avatar_path, store.now(), card_id),
+        )
+        await conn.commit()
+        return await character_cards.get_card(conn, card_id)
+
+
+@router.delete("/characters/{card_id}/avatar", response_model=CharacterCardOut)
+@router.delete("/materials/{card_id}/avatar", response_model=CharacterCardOut)
+async def delete_card_avatar(card_id: str):
+    async with dbsession.connected() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        raw = await character_cards.get_card_raw(conn, card_id)
+        if not raw:
+            raise HTTPException(404, "资料不存在")
+        character_cards.delete_avatar_file(raw.get("avatar_path"))
+        await conn.execute(
+            "UPDATE character_cards SET avatar_path=NULL,updated_at=? WHERE id=? AND deleted_at IS NULL",
+            (store.now(), card_id),
+        )
+        await conn.commit()
+        return await character_cards.get_card(conn, card_id)
+
+
+@router.get("/assets/avatars/{card_id}")
+async def get_card_avatar(card_id: str):
+    async with dbsession.connected() as conn:
+        raw = await character_cards.get_card_raw(conn, card_id, include_deleted=True)
+    if not raw or not raw.get("avatar_path"):
+        raise HTTPException(404, "头像不存在")
+    resolved = character_cards.resolve_avatar_file(raw.get("avatar_path"))
+    if resolved is None:
+        raise HTTPException(404, "头像文件缺失")
+    path, media_type = resolved
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/characters/{card_id}/export")
+@router.get("/materials/{card_id}/export")
+async def export_card(
+    card_id: str,
+    fmt: Literal["json", "png"] = Query(default="json", alias="format"),
+):
+    async with dbsession.connected() as conn:
+        raw = await character_cards.get_card_raw(conn, card_id)
+    if not raw:
+        raise HTTPException(404, "资料不存在")
+    card = character_cards.public(raw)
+    safe_name = quote(f"{card['name']}.{fmt}", safe=".-_")
+    disposition = f"attachment; filename*=UTF-8''{safe_name}"
+    if fmt == "json":
+        payload = character_cards.export_card_json(card)
+        return Response(
+            content=json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"),
+            media_type="application/json; charset=utf-8",
+            headers={"Content-Disposition": disposition},
+        )
+    base_png: bytes | None = None
+    resolved = character_cards.resolve_avatar_file(raw.get("avatar_path"))
+    if resolved is not None and resolved[1] == "image/png":
+        base_png = resolved[0].read_bytes()
+    png_bytes = character_cards.export_card_png(card, base_png_bytes=base_png)
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Content-Disposition": disposition},
+    )
 
 
 @router.delete("/characters/{card_id}", status_code=204)
 @router.delete("/materials/{card_id}", status_code=204)
 async def delete_card(card_id: str):
     async with dbsession.connected() as conn:
-        cursor = await conn.execute("DELETE FROM character_cards WHERE id=?", (card_id,))
+        cursor = await conn.execute(
+            "UPDATE character_cards SET deleted_at=?, updated_at=? WHERE id=? AND deleted_at IS NULL",
+            (store.now(), store.now(), card_id),
+        )
         if not cursor.rowcount:
             raise HTTPException(404, "资料不存在")
         await conn.commit()

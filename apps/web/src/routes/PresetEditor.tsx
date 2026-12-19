@@ -226,11 +226,22 @@ export default function PresetEditor() {
 
           <details className="editor-summary"><summary>配置概要</summary><div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
             <span className="rounded border border-ui-line px-1.5 py-0.5 text-ui-dim">
-              系统消息 {draft.system_mode === "merge" ? "合并" : "分散"}
+              协议 {draft.protocol === "classic_chat" ? "经典多轮" : "工具上下文"}
             </span>
             <span className="rounded border border-ui-line px-1.5 py-0.5 text-ui-dim">
-              工具协议 {tools.mode === "simulated" ? "文本" : "原生"}
+              {draft.stream === false ? "非流式" : "流式"}
             </span>
+            <span className="rounded border border-ui-line px-1.5 py-0.5 text-ui-dim">
+              宏冻结 {draft.macro_mode === "strict" ? "严格" : "宽松"}
+            </span>
+            <span className="rounded border border-ui-line px-1.5 py-0.5 text-ui-dim">
+              系统消息 {draft.system_mode === "merge" ? "合并" : "分散"}
+            </span>
+            {draft.prefill?.enabled && draft.prefill?.text && (
+              <span className="rounded border border-ui-line px-1.5 py-0.5 text-ui-dim">
+                已启用 Prefill
+              </span>
+            )}
             <span className="rounded border border-ui-line px-1.5 py-0.5 font-mono text-ui-dim">
               temp {String(draft.params?.temperature ?? "—")} · max{" "}
               {String(draft.params?.max_tokens ?? "—")}
@@ -529,35 +540,183 @@ export default function PresetEditor() {
             ) : null}
 
             {tab === "tools" ? (
-              <>
-                <p className="mb-4 text-xs text-ui-dim">每轮使用上下文工具消息，通过 submit_reply 提交完整回复。在预设结构中编辑“回复提交引导”，也可调整它与“对话上下文”层的位置。</p>
-                <h3 className="mb-3 font-semibold text-ui-dim">生成参数</h3>
-                <div className="mb-5 grid grid-cols-2 gap-3">
-                  {([{ key: "temperature", label: "温度", min: 0, max: 2, step: 0.1 }, { key: "top_p", label: "Top P", min: 0, max: 1, step: 0.05 }, { key: "max_tokens", label: "最大输出 tokens", min: 1, max: undefined, step: 1 }] as const).map(({ key, label, min, max, step }) => <label key={key} className="field">{label}<input type="number" min={min} max={max} step={step} value={String(draft.params?.[key] ?? "")} placeholder="服务默认" onChange={(event) => {
-                    const params = { ...draft.params };
-                    const value = event.target.value;
-                    if (value === "") delete params[key];
-                    else { const number = Number(value); if (!Number.isFinite(number) || number < min || (max !== undefined && number > max)) return; params[key] = number; }
-                    setDraft({ ...draft, params });
-                  }} /></label>)}
+              <div className="space-y-4">
+                <div>
+                  <h3 className="mb-2 font-semibold text-ui-dim">对话协议与运行模式</h3>
+                  <div className="space-y-2.5">
+                    <label className="field">
+                      对话协议
+                      <Select
+                        label="对话协议"
+                        value={draft.protocol ?? "tool_context"}
+                        onChange={(val) => {
+                          setDraft({ ...draft, protocol: val as "tool_context" | "classic_chat" });
+                          setRevision((c) => c + 1);
+                        }}
+                        options={[
+                          { value: "classic_chat", label: "经典多轮（classic_chat · 推荐酒馆预设）", description: "原生 user/assistant 多轮历史 + @D 深度 + Assistant Prefill" },
+                          { value: "tool_context", label: "工具上下文（tool_context）", description: "conversation_context + submit_reply 工具模式" },
+                        ]}
+                      />
+                    </label>
+                    <label className="field">
+                      宏冻结策略
+                      <Select
+                        label="宏冻结策略"
+                        value={draft.macro_mode ?? "lenient"}
+                        onChange={(val) => {
+                          setDraft({ ...draft, macro_mode: val as "lenient" | "strict" });
+                          setRevision((c) => c + 1);
+                        }}
+                        options={[
+                          { value: "lenient", label: "宽松模式（默认 · 未知宏提示并原样保留）" },
+                          { value: "strict", label: "严格模式（未定义宏阻断会话创建）" },
+                        ]}
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-ui-dim">
+                      <input
+                        type="checkbox"
+                        checked={draft.stream !== false}
+                        onChange={(event) => {
+                          setDraft({ ...draft, stream: event.target.checked });
+                          setRevision((c) => c + 1);
+                        }}
+                      />
+                      <span>默认开启流式输出（关闭可适配非流式代理或反代）</span>
+                    </label>
+                  </div>
                 </div>
 
-                <label className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-ui-dim">系统消息</span>
-                  <Select label="系统消息" className="select-compact" value={draft.system_mode ?? "keep"} onChange={setSystemMode}
-                    options={[{ value: "keep", label: "保持分散（默认）" }, { value: "merge", label: "合并成一条" }]} />
-                </label>
-                <p className="mb-2 text-[11px] text-ui-dim">
-                  保持分散会保留各层的位置；合并仅在上下文层的同一侧进行，始终保留上下文插入位置。
-                </p>
+                <div className="rounded-lg border border-ui-line bg-ui-bg/50 p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-ui-dim">助手预填充（Assistant Prefill）</h3>
+                    <label className="flex items-center gap-1.5 text-[11px] text-ui-dim">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(draft.prefill?.enabled)}
+                        onChange={(event) => {
+                          setDraft({
+                            ...draft,
+                            prefill: {
+                              role: draft.prefill?.role ?? "assistant",
+                              text: draft.prefill?.text ?? "",
+                              enabled: event.target.checked,
+                            },
+                          });
+                          setRevision((c) => c + 1);
+                        }}
+                      />
+                      <span>启用</span>
+                    </label>
+                  </div>
+                  <p className="text-[11px] text-ui-dim leading-5">
+                    仅在「经典多轮」模式且供应商支持预填充时生效；发送时作为末尾 assistant 消息引导模型续写，并自动拼接到最终回复开头。
+                  </p>
+                  <textarea
+                    rows={3}
+                    className="w-full rounded border border-ui-line bg-ui-bg p-1.5 font-mono text-[11px] text-ui-ink"
+                    placeholder="填写助手预填充开头文本（支持宏，如 <think> 或角色台词起手式）…"
+                    value={draft.prefill?.text ?? ""}
+                    onChange={(event) => {
+                      setDraft({
+                        ...draft,
+                        prefill: {
+                          role: draft.prefill?.role ?? "assistant",
+                          enabled: draft.prefill?.enabled ?? Boolean(event.target.value),
+                          text: event.target.value,
+                        },
+                      });
+                      setRevision((c) => c + 1);
+                    }}
+                  />
+                </div>
 
-                <h3 className="mb-1 font-semibold uppercase tracking-wide text-ui-dim">
-                  工具通道
-                </h3>
-                <Select label="工具协议" value={tools.mode === "simulated" ? "simulated" : "native"} onChange={(mode) => patchTools({ mode })}
-                  options={[{ value: "native", label: "原生工具（默认）" }, { value: "simulated", label: "文本工具协议" }]} />
-                <p className="mt-2 text-xs text-ui-dim">不支持原生工具的供应商自动使用文本工具协议。</p>
-              </>
+                <div>
+                  <h3 className="mb-2 font-semibold text-ui-dim">生成参数</h3>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {([
+                      { key: "temperature", label: "温度", min: 0, max: 2, step: 0.05 },
+                      { key: "top_p", label: "Top P", min: 0, max: 1, step: 0.05 },
+                      { key: "max_tokens", label: "最大输出 tokens", min: 1, max: undefined, step: 1 },
+                      { key: "top_k", label: "Top K", min: 0, max: 10000, step: 1 },
+                      { key: "min_p", label: "Min P", min: 0, max: 1, step: 0.01 },
+                      { key: "top_a", label: "Top A", min: 0, max: 1, step: 0.01 },
+                      { key: "frequency_penalty", label: "频率惩罚", min: -2, max: 2, step: 0.05 },
+                      { key: "presence_penalty", label: "存在惩罚", min: -2, max: 2, step: 0.05 },
+                      { key: "repetition_penalty", label: "重复惩罚", min: 0, max: 5, step: 0.05 },
+                      { key: "thinking_budget", label: "思考预算 tokens", min: 0, max: 1000000, step: 256 },
+                    ] as const).map(({ key, label, min, max, step }) => (
+                      <label key={key} className="field">
+                        {label}
+                        <input
+                          type="number"
+                          min={min}
+                          max={max}
+                          step={step}
+                          value={String(draft.params?.[key] ?? "")}
+                          placeholder="默认"
+                          onChange={(event) => {
+                            const params = { ...draft.params };
+                            const value = event.target.value;
+                            if (value === "") delete params[key];
+                            else {
+                              const number = Number(value);
+                              if (!Number.isFinite(number) || number < min || (max !== undefined && number > max)) return;
+                              params[key] = number;
+                            }
+                            setDraft({ ...draft, params });
+                            setRevision((c) => c + 1);
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <label className="field mt-2.5">
+                    推理强度（Reasoning Effort）
+                    <Select
+                      label="预设推理强度"
+                      value={String(draft.params?.reasoning_effort ?? "")}
+                      onChange={(val) => {
+                        const params = { ...draft.params };
+                        if (!val) delete params.reasoning_effort;
+                        else params.reasoning_effort = val;
+                        setDraft({ ...draft, params });
+                        setRevision((c) => c + 1);
+                      }}
+                      options={[
+                        { value: "", label: "不指定（沿用模型默认）" },
+                        { value: "none", label: "关闭 (none)" },
+                        { value: "low", label: "低 (low)" },
+                        { value: "medium", label: "中 (medium)" },
+                        { value: "high", label: "高 (high)" },
+                      ]}
+                    />
+                  </label>
+                </div>
+
+                <div>
+                  <label className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-ui-dim">系统消息</span>
+                    <Select label="系统消息" className="select-compact" value={draft.system_mode ?? "keep"} onChange={setSystemMode}
+                      options={[{ value: "keep", label: "保持分散（默认）" }, { value: "merge", label: "合并成一条" }]} />
+                  </label>
+                  <p className="text-[11px] text-ui-dim">
+                    保持分散会保留各层的位置；合并仅在上下文层的同一侧进行，始终保留上下文插入位置。
+                  </p>
+                </div>
+
+                {draft.protocol !== "classic_chat" && (
+                  <div>
+                    <h3 className="mb-1 font-semibold uppercase tracking-wide text-ui-dim">
+                      工具通道（tool_context）
+                    </h3>
+                    <Select label="工具协议" value={tools.mode === "simulated" ? "simulated" : "native"} onChange={(mode) => patchTools({ mode })}
+                      options={[{ value: "native", label: "原生工具（默认）" }, { value: "simulated", label: "文本工具协议" }]} />
+                    <p className="mt-2 text-xs text-ui-dim">OpenAI / Anthropic / Gemini 现已全部支持原生工具；也可手动切换文本工具协议。</p>
+                  </div>
+                )}
+              </div>
             ) : null}
 
             {tab === "post" ? (

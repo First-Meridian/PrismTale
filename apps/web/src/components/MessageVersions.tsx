@@ -1,11 +1,11 @@
 import { ChevronLeft, ChevronRight, GitBranch, Pencil, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { memo, useState } from "react";
-import type { Message } from "../lib/api";
+import type { GreetingOption, Message } from "../lib/api";
 import { appendGuidanceSnippet, type GuidanceSnippetItem } from "../lib/guidanceSnippets";
 import type { PostprocessConfig } from "../lib/messageContent";
 import type { RegenerationView } from "../lib/regeneration";
 import { GuidanceSnippetBar } from "./GuidanceSnippetBar";
-import { CopyButton, Markdown } from "./Markdown";
+import { CopyButton, Markdown, ReasoningBlock } from "./Markdown";
 import { MessageStats } from "./MessageStats";
 import { ReplyNormalizationNote } from "./ReplyNormalizationNote";
 import { StreamingReply } from "./StreamingReply";
@@ -42,7 +42,7 @@ function readGuidance(meta: Record<string, unknown> | undefined, variants: Messa
 
 export type GuidanceSnippetOption = GuidanceSnippetItem;
 
-export const MessageVersions = memo(function MessageVersions({ variants, busy, onSelect, onRegenerate, onDelete, onEdit, onChoice, choicesDisabled, onBranch, regeneration, guidanceSnippets, onSaveSnippet, postprocess, eagerBody = true }: {
+export const MessageVersions = memo(function MessageVersions({ variants, busy, onSelect, onRegenerate, onDelete, onEdit, onChoice, choicesDisabled, onBranch, regeneration, guidanceSnippets, onSaveSnippet, postprocess, eagerBody = true, greetingOptions, canSwitchGreeting = false, onSwitchGreeting }: {
   variants: Message[]; busy: boolean;
   onSelect: (id: string) => void;
   onRegenerate: (id: string, options?: { instruction: string; includeDraft: boolean }) => void; onDelete: (message: Message) => void;
@@ -54,6 +54,9 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
   onSaveSnippet?: (content: string) => void;
   postprocess?: PostprocessConfig;
   eagerBody?: boolean;
+  greetingOptions?: GreetingOption[];
+  canSwitchGreeting?: boolean;
+  onSwitchGreeting?: (cardId: string | null, index: number | null) => void;
 }) {
   const selected = variants.find((message) => message.selected) ?? variants[0];
   const saved = regeneration && variants.find((message) => message.id === regeneration.committedReplyId);
@@ -71,11 +74,19 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
     <div className="message-actions flex-wrap">{controls}<span className="text-xs text-ui-dim">新版本 · {regeneration.committedReplyId ? "已保存" : "尚未保存"}</span></div>
   </StreamingReply>;
   const message = variants[index];
+  const isGreeting = Boolean(message.meta.greeting) && !message.reply_to_id;
+  const reasoning = typeof message.meta.reasoning === "string" ? message.meta.reasoning : "";
   const status = String(message.meta.status ?? (message.meta.cancelled ? "cancelled" : "done"));
   const guidance = readGuidance(message.meta, variants);
   const hasDraft = Boolean(message.content.trim());
   const revising = view.revisingId === message.id;
   const effectiveIncludeDraft = view.includeDraft && hasDraft;
+  const greetingList = isGreeting ? (greetingOptions ?? []) : [];
+  const currentGreetingIdx = isGreeting
+    ? greetingList.findIndex(
+        (opt) => opt.card_id === String(message.meta.card_id ?? "") && opt.index === Number(message.meta.greeting_index ?? -1),
+      )
+    : -1;
   const submitRevision = () => {
     const trimmed = view.instruction.trim();
     if (busy || !trimmed) return;
@@ -83,15 +94,29 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
     onRegenerate(message.id, { instruction: trimmed, includeDraft: effectiveIncludeDraft });
   };
   return <article data-user-turn-id={message.reply_to_id ?? undefined} className={`message message-assistant ${message.excluded ? "message-excluded" : ""}`}>
-    <div className="message-label">{String(message.meta.provider_name || "助手")}<span className="text-ui-dim font-normal">{String(message.meta.model || "历史模型")}</span>
+    <div className="message-label">
+      {isGreeting ? (
+        <>
+          <span>{String(message.meta.card_name || "角色")}</span>
+          <span className="badge">开场白</span>
+        </>
+      ) : (
+        <>
+          {String(message.meta.provider_name || "助手")}
+          <span className="text-ui-dim font-normal">{String(message.meta.model || "历史模型")}</span>
+        </>
+      )}
       {status !== "done" && <span className="badge">{status === "cancelled" ? "已停止" : status === "interrupted" ? "已中断" : "失败"}</span>}
       {guidance && <span className="badge">{guidance.badge}</span>}
       {message.excluded && <span className="badge">旧记录 · 未纳入上下文</span>}
       {Boolean(message.context_revision) && <span className="badge">已编辑</span>}
     </div>
-    <div className="message-body"><DeferredMessageBody key={message.id} text={message.content} eager={eagerBody}>
-      <Markdown text={message.content || "（未返回正文）"} postprocess={postprocess} onChoice={onChoice} choicesDisabled={busy || choicesDisabled} />
-    </DeferredMessageBody></div>
+    <div className="message-body">
+      {reasoning.trim() && <ReasoningBlock text={reasoning} />}
+      <DeferredMessageBody key={message.id} text={message.content} eager={eagerBody}>
+        <Markdown text={message.content || "（未返回正文）"} postprocess={postprocess} onChoice={onChoice} choicesDisabled={busy || choicesDisabled} />
+      </DeferredMessageBody>
+    </div>
     <MessageStats
       text={message.content}
       latencyMs={typeof message.meta.latency_ms === "number" ? message.meta.latency_ms : null}
@@ -104,28 +129,66 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
     </details>}
     {Boolean(message.meta.error) && <p className="error-banner">{String(message.meta.error)}</p>}
     <div className="message-actions flex-wrap">
-      {controls}
-      {message.selected ? <span className="text-xs text-ui-dim">当前版本</span> : <button className="copy-button" disabled={busy || !message.content || ["error", "blocked", "interrupted", "cancelled"].includes(status)} onClick={() => onSelect(message.id)}>设为后续上下文版本</button>}
+      {isGreeting && canSwitchGreeting && onSwitchGreeting && greetingList.length > 0 && (
+        <div className="version-controls greeting-switcher" role="group" aria-label="切换开场白">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="上一条开场白"
+            disabled={busy || greetingList.length <= 1}
+            onClick={() => {
+              const prev = greetingList[(currentGreetingIdx <= 0 ? greetingList.length - 1 : currentGreetingIdx - 1)];
+              if (prev) onSwitchGreeting(prev.card_id, prev.index);
+            }}
+          >
+            <ChevronLeft size={15} />
+          </button>
+          <span>
+            {currentGreetingIdx >= 0 ? `${currentGreetingIdx + 1} / ${greetingList.length}` : `开场白`}
+            {currentGreetingIdx >= 0 ? ` · ${greetingList[currentGreetingIdx].label}` : ""}
+          </span>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="下一条开场白"
+            disabled={busy || greetingList.length <= 1}
+            onClick={() => {
+              const next = greetingList[(currentGreetingIdx + 1) % greetingList.length];
+              if (next) onSwitchGreeting(next.card_id, next.index);
+            }}
+          >
+            <ChevronRight size={15} />
+          </button>
+        </div>
+      )}
+      {!isGreeting && controls}
+      {!isGreeting && (message.selected ? <span className="text-xs text-ui-dim">当前版本</span> : <button className="copy-button" disabled={busy || !message.content || ["error", "blocked", "interrupted", "cancelled"].includes(status)} onClick={() => onSelect(message.id)}>设为后续上下文版本</button>)}
       <CopyButton text={message.content} />
       {onEdit && <button type="button" className="copy-button" disabled={busy || !message.content} onClick={() => {
         if (!busy && message.content) onEdit(message);
       }}><Pencil size={14} />编辑</button>}
-      <button className="copy-button" disabled={busy} onClick={() => {
+      {!isGreeting && <button className="copy-button" disabled={busy} onClick={() => {
         if (busy) return;
         setView({ ...view, defaultId: "", shownId: "", revisingId: "" });
         onRegenerate(message.id);
-      }}><RefreshCw size={14} />重新生成</button>
-      <button type="button" className="copy-button" disabled={busy} aria-expanded={revising} onClick={() => {
+      }}><RefreshCw size={14} />重新生成</button>}
+      {!isGreeting && <button type="button" className="copy-button" disabled={busy} aria-expanded={revising} onClick={() => {
         if (busy) return;
         setView(revising
           ? { ...view, defaultId, shownId, revisingId: "" }
           : { defaultId, shownId, revisingId: message.id, instruction: "", includeDraft: hasDraft });
-      }}><SlidersHorizontal size={14} />修改重写</button>
-      <button type="button" className="copy-button" disabled={busy || status !== "done" || !message.content.trim() || !message.reply_to_id}
+      }}><SlidersHorizontal size={14} />修改重写</button>}
+      {!isGreeting && <button type="button" className="copy-button" disabled={busy || status !== "done" || !message.content.trim() || !message.reply_to_id}
         title="复制此前对话，并从当前显示的回复版本继续" onClick={() => {
           if (!busy && status === "done" && message.content.trim() && message.reply_to_id) onBranch(message.id);
-        }}><GitBranch size={14} />从此回复开启分支</button>
-      <button type="button" className="copy-button" disabled={busy} onClick={() => { if (!busy) onDelete(message); }}><Trash2 size={14} />删除回复</button>
+        }}><GitBranch size={14} />从此回复开启分支</button>}
+      {isGreeting && canSwitchGreeting && onSwitchGreeting ? (
+        <button type="button" className="copy-button" disabled={busy} onClick={() => onSwitchGreeting(null, null)}>
+          <Trash2 size={14} />移除开场白
+        </button>
+      ) : (
+        <button type="button" className="copy-button" disabled={busy} onClick={() => { if (!busy) onDelete(message); }}><Trash2 size={14} />删除回复</button>
+      )}
     </div>
     {revising && <div className="message-revise-panel">
       <div className="message-revise-heading">

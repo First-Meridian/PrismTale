@@ -46,6 +46,9 @@ export type SessionReplaceApplyIn = Schema["SessionReplaceApplyIn"];
 export type SamplingSettings = Schema["SamplingSettings"];
 export type SessionCharacterItem = Schema["SessionCharacterItem"];
 export type SessionCharactersUpdateIn = Schema["SessionCharactersUpdateIn"];
+export type GreetingOption = Schema["GreetingOptionOut"];
+export type SessionGreetingSwitchIn = Schema["SessionGreetingSwitchIn"];
+export type SessionGreetingSwitchOut = Schema["SessionGreetingSwitchOut"];
 export type SessionSearchHit = Schema["SessionSearchHit"];
 export type Preferences = Schema["PreferencesOut"];
 
@@ -83,11 +86,29 @@ export const api = {
   importMaterial: (file: File, kind: MaterialKind) => fetch(`/api/materials/import?filename=${encodeURIComponent(file.name)}&kind=${kind}`, {
     method: "POST", headers: { "content-type": "application/octet-stream" }, body: file,
   }).then((r) => readJson<CharacterCard>(r)),
+  uploadMaterialAvatar: (id: string, file: File) => fetch(`/api/materials/${id}/avatar`, {
+    method: "PUT", headers: { "content-type": file.type || "application/octet-stream" }, body: file,
+  }).then((r) => readJson<CharacterCard>(r)),
+  deleteMaterialAvatar: (id: string) => fetch(`/api/materials/${id}/avatar`, {
+    method: "DELETE",
+  }).then((r) => readJson<CharacterCard>(r)),
   reorderMaterials: (kind: MaterialKind, ids: string[]) => fetch("/api/materials/reorder", {
     method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, ids }),
   }).then((r) => readJson<Schema["CharacterCardList"]>(r)),
   listProviders: () => fetch("/api/providers").then((r) => readJson<{ items: Provider[] }>(r)),
-  updateProvider: (id: string, body: { name?: string; base_url?: string; api_key?: string; default_model?: string; enabled?: boolean }) =>
+  updateProvider: (
+    id: string,
+    body: {
+      name?: string;
+      base_url?: string;
+      api_key?: string;
+      default_model?: string;
+      enabled?: boolean;
+      headers?: Record<string, string>;
+      proxy_url?: string | null;
+      use_system_proxy?: boolean;
+    },
+  ) =>
     fetch(`/api/providers/${id}`, {
       method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     }).then((response) => readJson<Provider>(response)),
@@ -98,6 +119,9 @@ export const api = {
     api_key: string;
     models?: string[];
     default_model?: string | null;
+    headers?: Record<string, string>;
+    proxy_url?: string | null;
+    use_system_proxy?: boolean;
   }) =>
     fetch("/api/providers", {
       method: "POST",
@@ -109,6 +133,9 @@ export const api = {
     base_url?: string | null;
     api_key?: string;
     provider_id?: string;
+    headers?: Record<string, string>;
+    proxy_url?: string | null;
+    use_system_proxy?: boolean;
   }) =>
     fetch("/api/providers/models", {
       method: "POST",
@@ -208,6 +235,15 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }).then((r) => readJson<Session>(r)),
+  switchSessionGreeting: (
+    sessionId: string,
+    body: SessionGreetingSwitchIn,
+  ) =>
+    fetch(`/api/sessions/${sessionId}/greeting`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => readJson<SessionGreetingSwitchOut>(r)),
   listMessages: (sessionId: string) =>
     fetch(`/api/sessions/${sessionId}/messages`).then((r) => readJson<{ items: Message[] }>(r)),
   listLogs: (sessionId: string) =>
@@ -375,6 +411,7 @@ export type StreamHandlers = {
   onInputSaved?: (payload: InputSavedEvent) => void;
   onReplyCommitted?: (payload: { message_id: string; reused: boolean }) => void;
   onReplyPreview?: (payload: { text: string; reset?: boolean }) => void;
+  onReasoningPreview?: (payload: { text: string; reset?: boolean }) => void;
   onModelRequest?: (payload: { id: string; stage: string; model: string }) => void;
   onActivity?: () => void;
   onMeta?: (payload: MetaEvent) => void;
@@ -418,10 +455,11 @@ export async function streamSse(
     }
     if (!data) return;
     const payload = JSON.parse(data) as Record<string, unknown>;
-    if (event !== "delta" && event !== "reply_preview") handlers.onActivity?.();
+    if (event !== "delta" && event !== "reply_preview" && event !== "reasoning_preview") handlers.onActivity?.();
     if (event === "input_saved" || event === "document_written") handlers.onInputSaved?.(payload as never);
     else if (event === "reply_committed") handlers.onReplyCommitted?.(payload as never);
     else if (event === "reply_preview") handlers.onReplyPreview?.(payload as never);
+    else if (event === "reasoning_preview") handlers.onReasoningPreview?.(payload as never);
     else if (event === "model_request") handlers.onModelRequest?.(payload as never);
     else if (event === "meta") handlers.onMeta?.(payload as never);
     else if (event === "delta") handlers.onDelta?.(String(payload.text ?? ""));

@@ -51,6 +51,7 @@ export default function Presets() {
     let lastCreated: PresetSummary | null = null;
     let okCount = 0;
     const errors: string[] = [];
+    const summaries: string[] = [];
     for (const file of files) {
       try {
         const text = await file.text();
@@ -58,6 +59,17 @@ export default function Presets() {
         const baseName = file.name.replace(/\.json$/i, "").trim();
         lastCreated = await presetsApi.importPreset(parsed, baseName || undefined);
         okCount++;
+        const report = lastCreated.import_report as Record<string, unknown> | undefined;
+        if (report) {
+          const parts: string[] = [];
+          const markers = Array.isArray(report.mapped_markers) ? report.mapped_markers.length : 0;
+          const depthCount = typeof report.depth_prompts === "number" ? report.depth_prompts : 0;
+          const regexCount = typeof report.regex_rules_imported === "number" ? report.regex_rules_imported : 0;
+          if (markers) parts.push(`${markers} 个 ST 槽位`);
+          if (depthCount) parts.push(`${depthCount} 条 @D 深度注入`);
+          if (regexCount) parts.push(`${regexCount} 条正则`);
+          if (parts.length) summaries.push(`${lastCreated.name}（${parts.join(" · ")}）`);
+        }
       } catch (err) {
         errors.push(`${file.name}：${err instanceof Error ? err.message : String(err)}`);
       }
@@ -69,10 +81,15 @@ export default function Presets() {
         kind: "err",
         text: `成功导入 ${okCount} / ${files.length} 个预设。\n${errors.join("\n")}`,
       });
-    } else if (files.length === 1 && lastCreated) {
+    } else if (files.length === 1 && lastCreated && summaries.length === 0) {
       navigate(`/presets/${lastCreated.id}`);
+    } else if (files.length === 1 && lastCreated) {
+      setImportNotice({ kind: "ok", text: `已导入 ${summaries[0]}，默认启用经典多轮模式。` });
     } else {
-      setImportNotice({ kind: "ok", text: `已成功导入 ${okCount} 个预设。` });
+      setImportNotice({
+        kind: "ok",
+        text: `已成功导入 ${okCount} 个预设${summaries.length ? "：" + summaries.join("；") : ""}。`,
+      });
     }
   };
 
@@ -151,7 +168,7 @@ export default function Presets() {
                   {preset.name}
                 </Link>
                 <div className="mt-1 text-xs text-ui-dim">
-                  v{preset.version} · {preset.layers} 块 · {preset.fragments} 层
+                  v{preset.version} · {preset.layers} 块 · {preset.fragments} 层 · {preset.protocol === "classic_chat" ? "经典多轮" : "工具上下文"}
                 </div>
               </div>
               {preset.is_builtin ? <span className="badge">内置</span> : null}

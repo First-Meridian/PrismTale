@@ -26,9 +26,13 @@ from .constants import (
     COLLAPSE_SYSTEM,
     FILL_FIELDS,
     INJECTION_MODES,
+    MACRO_MODES,
+    MACRO_MODE_LENIENT,
     MODE_ANCHOR,
     MODE_DEPTH,
     MODE_ORDERED,
+    PROTOCOLS,
+    PROTOCOL_TOOL_CONTEXT,
     ROLE_SYSTEM,
     ROLES,
     SCHEMA,
@@ -45,6 +49,7 @@ class Injection:
     mode: str = MODE_ORDERED
     anchor: str = ""
     depth: int = 0
+    order: int = 100
 
 
 @dataclass
@@ -110,6 +115,9 @@ class Pipeline:
     #: None = unset (engine treats as "keep"; the app fills in its own default).
     #: "keep" / "merge" are explicit choices and survive serialisation.
     system_mode: Optional[str] = None
+    protocol: str = PROTOCOL_TOOL_CONTEXT
+    stream: bool = True
+    macro_mode: str = MACRO_MODE_LENIENT
     reply_instruction_initialized: bool = False
     reply_instruction_position_version: int = 0
     turn_guidance_initialized: bool = False
@@ -141,6 +149,11 @@ class Pipeline:
     def validate(self) -> List[str]:
         """Structural problems worth showing the user (never raises)."""
         warnings: List[str] = []
+
+        if self.protocol not in PROTOCOLS:
+            raise SpecError("未知对话协议：%s" % self.protocol)
+        if self.macro_mode not in MACRO_MODES:
+            raise SpecError("未知宏校验模式：%s" % self.macro_mode)
 
         seen_ids = set()
         layer_ids = set()
@@ -224,6 +237,7 @@ class Pipeline:
                         "mode": layer.injection.mode,
                         "anchor": layer.injection.anchor,
                         "depth": layer.injection.depth,
+                        **({"order": layer.injection.order} if layer.injection.order != 100 else {}),
                     },
                     "collapse": layer.collapse,
                     "tags": list(layer.tags),
@@ -242,8 +256,12 @@ class Pipeline:
                             "origin": dict(frag.origin),
                             "notes": frag.notes,
                             **({"fill_field": frag.fill_field} if frag.fill_field else {}),
-                            **({"injection": {"mode": frag.injection.mode, "anchor": frag.injection.anchor,
-                                              "depth": frag.injection.depth}} if frag.injection is not None else {}),
+                            **({"injection": {
+                                "mode": frag.injection.mode,
+                                "anchor": frag.injection.anchor,
+                                "depth": frag.injection.depth,
+                                **({"order": frag.injection.order} if frag.injection.order != 100 else {}),
+                            }} if frag.injection is not None else {}),
                             **({"collapse": frag.collapse} if frag.collapse is not None else {}),
                             **({"frozen": frag.frozen} if frag.frozen is not None else {}),
                         }
@@ -261,6 +279,9 @@ class Pipeline:
             "requires": list(self.requires),
             "export": dict(self.export),
             **({"system_mode": self.system_mode} if self.system_mode else {}),
+            **({"protocol": self.protocol} if self.protocol != PROTOCOL_TOOL_CONTEXT else {}),
+            **({"stream": self.stream} if self.stream is False else {}),
+            **({"macro_mode": self.macro_mode} if self.macro_mode != MACRO_MODE_LENIENT else {}),
             **({"reply_instruction_initialized": True} if self.reply_instruction_initialized else {}),
             **({"reply_instruction_position_version": self.reply_instruction_position_version} if self.reply_instruction_position_version else {}),
             **({"turn_guidance_initialized": True} if self.turn_guidance_initialized else {}),
@@ -289,7 +310,8 @@ class Pipeline:
                     fill_field=str(frag.get("fill_field") or ""),
                     injection=(Injection(mode=str(frag["injection"].get("mode") or MODE_ORDERED),
                                          anchor=str(frag["injection"].get("anchor") or ""),
-                                         depth=int(frag["injection"].get("depth") or 0))
+                                         depth=int(frag["injection"].get("depth") or 0),
+                                         order=int(frag["injection"].get("order", 100)))
                                if frag.get("injection") is not None else None),
                     collapse=str(frag["collapse"]) if frag.get("collapse") is not None else None,
                     frozen=bool(frag["frozen"]) if frag.get("frozen") is not None else None,
@@ -305,6 +327,7 @@ class Pipeline:
                         mode=str(injection.get("mode") or MODE_ORDERED),
                         anchor=str(injection.get("anchor") or ""),
                         depth=int(injection.get("depth") or 0),
+                        order=int(injection.get("order", 100)),
                     ),
                     collapse=str(raw_layer.get("collapse") or COLLAPSE_SYSTEM),
                     fragments=fragments,
@@ -328,6 +351,9 @@ class Pipeline:
             requires=list(data.get("requires") or []),
             export=dict(data.get("export") or {}),
             system_mode=(str(data["system_mode"]) if data.get("system_mode") else None),
+            protocol=str(data.get("protocol") or PROTOCOL_TOOL_CONTEXT),
+            stream=bool(data.get("stream", True)),
+            macro_mode=str(data.get("macro_mode") or MACRO_MODE_LENIENT),
             reply_instruction_initialized=data.get("reply_instruction_initialized") is True,
             reply_instruction_position_version=int(data.get("reply_instruction_position_version") or 0),
             turn_guidance_initialized=data.get("turn_guidance_initialized") is True,

@@ -3,7 +3,7 @@ import type { Spec, SpecFragment, SpecLayer } from "./presetTypes";
 
 export type PresetNodeKind = "block" | "layer";
 
-export const UNFROZEN_FIELDS = new Set(["reply_instruction", "turn_direction", "reply_revision"]);
+export const UNFROZEN_FIELDS = new Set(["reply_instruction", "turn_direction", "reply_revision", "world_info_before", "world_info_after"]);
 
 export function isFragmentFrozen(fragment: SpecFragment, layerField = ""): boolean {
   if (typeof fragment.frozen === "boolean") return fragment.frozen;

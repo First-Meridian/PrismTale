@@ -156,13 +156,15 @@ def test_legacy_chat_blocks_residual_macros(env):
             provider = await store.insert_provider(
                 conn, name="p", kind="openai", base_url=None, api_key_enc=crypto.encrypt("sk-x")
             )
+            strict_pipe = _pipeline_with_macro("x")
+            strict_pipe.macro_mode = "strict"
             session = await store.insert_session(
                 conn,
                 provider_id=provider["id"],
                 model="m",
                 title="t",
                 params={},
-                preset_snapshot=_pipeline_with_macro("x").to_json(),
+                preset_snapshot=strict_pipe.to_json(),
             )
         chat_service.set_provider_factory(lambda row, key: Fake())
         from app.providers.base import ProviderError

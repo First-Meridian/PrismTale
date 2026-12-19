@@ -33,6 +33,7 @@ async def insert_provider(
     base_url: Optional[str],
     api_key_enc: Optional[bytes],
     headers: Optional[Dict[str, str]] = None,
+    caps: Optional[Dict[str, Any]] = None,
     default_model: Optional[str] = None,
 ) -> Dict[str, Any]:
     provider_id = new_id("prov")
@@ -47,7 +48,7 @@ async def insert_provider(
             base_url,
             api_key_enc,
             json.dumps(headers or {}, ensure_ascii=False),
-            "{}",
+            json.dumps(caps or {}, ensure_ascii=False),
             default_model,
             created,
         ),
@@ -184,6 +185,7 @@ async def insert_session(
     preset_snapshot: Optional[str] = None,
     preset_frozen: Optional[str] = None,
     document_mode: bool = False,
+    commit: bool = True,
 ) -> Dict[str, Any]:
     session_id = new_id("sess")
     created = now()
@@ -203,7 +205,8 @@ async def insert_session(
             int(document_mode),
         ),
     )
-    await conn.commit()
+    if commit:
+        await conn.commit()
     return {"id": session_id, "title": title or "新会话", "created_at": created}
 
 

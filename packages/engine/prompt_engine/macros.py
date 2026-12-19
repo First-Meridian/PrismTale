@@ -23,6 +23,7 @@ Two deliberate behaviours:
 
 from __future__ import annotations
 
+import hashlib
 import random
 import re
 import uuid
@@ -30,11 +31,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from .constants import DEFAULT_NOW
+from .constants import DEFAULT_NOW, TURN_DYNAMIC_MACROS
 
 MACRO_RE = re.compile(r"\{\{(.*?)\}\}", re.DOTALL)
+DICE_RE = re.compile(r"^\s*(\d*)[dD](\d+)(?:([+-])(\d+))?\s*$")
+_TRIM_SENTINEL = "\x00__TRIM__\x00"
+_TRIM_RE = re.compile(r"[ \t\r\n]*" + re.escape(_TRIM_SENTINEL) + r"[ \t\r\n]*")
 MAX_MACRO_DEPTH = 8
 STAT_KEYS = ("roll", "random", "setvar", "getvar", "comment")
+_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 class MacroResolutionError(ValueError):
@@ -86,6 +91,11 @@ class MacroEngine:
         now: Optional[datetime] = None,
         strict: bool = False,
         passthrough: Optional[Iterable[str]] = None,
+        preserve_turn_macros: bool = False,
+        card_fields: Optional[Dict[str, str]] = None,
+        turn_context: Optional[Dict[str, str]] = None,
+        global_vars: Optional[Dict[str, str]] = None,
+        original: str = "",
     ) -> None:
         self.rng = rng if rng is not None else random.Random()
         self.user = user
@@ -98,7 +108,11 @@ class MacroEngine:
             self.char_profiles.append("")
         self.model = model
         self.vars: Dict[str, str] = dict(extra or {})
+        self.global_vars: Dict[str, str] = dict(global_vars or {})
         self.macros: Dict[str, str] = dict(macros or {})
+        self.card_fields: Dict[str, str] = {str(k): str(v or "") for k, v in (card_fields or {}).items()}
+        self.turn_context: Dict[str, str] = {str(k): str(v or "") for k, v in (turn_context or {}).items()}
+        self.original: str = str(original or "")
         self.unknown: Dict[str, int] = {}
         # pre-seeded so the stats dict always has the same five keys in the same
         # order -- the reference renderer prints and compares it that way.
@@ -106,6 +120,7 @@ class MacroEngine:
         self.traces: Optional[List[MacroTrace]] = [] if trace else None
         self.now = now or DEFAULT_NOW
         self.strict = strict
+        self.preserve_turn_macros = preserve_turn_macros
         self.passthrough: set[str] = {str(item) for item in (passthrough or ()) if str(item)}
 
     # -- public ------------------------------------------------------------- #
@@ -121,7 +136,10 @@ class MacroEngine:
             out.append(self._eval(m.group(1), depth, frag, offset + m.start()))
             pos = m.end()
         out.append(text[pos:])
-        return "".join(out)
+        joined = "".join(out)
+        if depth == 0 and _TRIM_SENTINEL in joined:
+            joined = _TRIM_RE.sub("", joined)
+        return joined
 
     # -- internals ---------------------------------------------------------- #
     def _bump(self, kind: str) -> None:
@@ -150,11 +168,14 @@ class MacroEngine:
             name = parts[0] if parts else ""
             args = parts[1:]
 
-        if not args and name in self.passthrough:
+        if not args and (
+            name in self.passthrough
+            or (self.preserve_turn_macros and name in TURN_DYNAMIC_MACROS)
+        ):
             self._trace(frag, raw, "runtime", (), raw, offset)
             return raw
 
-        result, kind = self._dispatch(name, args, depth)
+        result, kind = self._dispatch(name, args, depth, frag=frag, offset=offset)
         if kind is None and not args and name:
             # bare macro: pipeline.macros -> vars, both re-rendered so a table entry
             # may itself contain macros ({"conversation_id": "{{uuid}}"})
@@ -169,14 +190,36 @@ class MacroEngine:
             self.unknown[raw] = self.unknown.get(raw, 0) + 1
             self._trace(frag, raw, "unknown", args, raw, offset)
             return raw
-        if self.strict and kind in ("user", "char", "model") and "{{" in result:
+        if kind in ("user", "char", "model") and "{{" in result:
             result = self.render(result, depth=depth + 1)
         self._trace(frag, raw, kind, args, result, offset)
         return result
 
-    def _dispatch(self, name: str, args: List[str], depth: int) -> Tuple[str, Optional[str]]:
+    def _dispatch(
+        self, name: str, args: List[str], depth: int, *, frag: str = "", offset: int = 0
+    ) -> Tuple[str, Optional[str]]:
+        if name == "trim" and not args:
+            return _TRIM_SENTINEL, "trim"
+
+        if name == "newline" and not args:
+            return "\n", "newline"
+
+        if name == "original" and not args:
+            return self.original, "original"
+
         if name == "roll":
             self._bump("roll")
+            spec = " ".join(args).strip() if args else ""
+            dice_match = DICE_RE.match(spec) if spec else None
+            if dice_match:
+                count = int(dice_match.group(1) or 1)
+                sides = max(int(dice_match.group(2)), 1)
+                count = max(1, min(count, 1000))
+                total = sum(self.rng.randint(1, sides) for _ in range(count))
+                if dice_match.group(3) and dice_match.group(4):
+                    delta = int(dice_match.group(4))
+                    total = total + delta if dice_match.group(3) == "+" else total - delta
+                return str(total), "roll"
             try:
                 n = int(args[0]) if args else 100
             except ValueError:
@@ -188,6 +231,16 @@ class MacroEngine:
             if not args:
                 return "", "random"
             return self.rng.choice(args), "random"
+
+        if name == "pick":
+            self._bump("random")
+            if not args:
+                return "", "pick"
+            digest = hashlib.sha256(
+                ("%s:%d:%s" % (frag, offset, "::".join(args))).encode("utf-8")
+            ).digest()
+            idx = int.from_bytes(digest[:4], "big") % len(args)
+            return args[idx], "pick"
 
         if name == "setvar":
             self._bump("setvar")
@@ -202,6 +255,42 @@ class MacroEngine:
             self._bump("getvar")
             key = args[0].strip() if args else ""
             return self.render(self.vars.get(key, ""), depth=depth + 1), "getvar"
+
+        if name in ("setglobalvar", "getglobalvar", "addglobalvar", "subglobalvar"):
+            self._bump(name)
+            key = args[0].strip() if args else ""
+            if name == "setglobalvar":
+                if len(args) >= 2:
+                    self.global_vars[key] = self.render("::".join(args[1:]), depth=depth + 1)
+                return "", name
+            if name == "getglobalvar":
+                return self.render(self.global_vars.get(key, ""), depth=depth + 1), name
+            raw_cur = self.global_vars.get(key, "0")
+            raw_delta = self.render("::".join(args[1:]), depth=depth + 1) if len(args) >= 2 else "0"
+            try:
+                cur_num = float(raw_cur or 0)
+                delta_num = float(raw_delta or 0)
+                res_num = cur_num + delta_num if name == "addglobalvar" else cur_num - delta_num
+                res_str = str(int(res_num)) if res_num.is_integer() else str(res_num)
+            except ValueError:
+                res_str = (raw_cur + raw_delta) if name == "addglobalvar" else raw_cur
+            self.global_vars[key] = res_str
+            return res_str, name
+
+        if name in ("addvar", "subvar"):
+            self._bump(name)
+            key = args[0].strip() if args else ""
+            raw_cur = self.vars.get(key, "0")
+            raw_delta = self.render("::".join(args[1:]), depth=depth + 1) if len(args) >= 2 else "0"
+            try:
+                cur_num = float(raw_cur or 0)
+                delta_num = float(raw_delta or 0)
+                res_num = cur_num + delta_num if name == "addvar" else cur_num - delta_num
+                res_str = str(int(res_num)) if res_num.is_integer() else str(res_num)
+            except ValueError:
+                res_str = (raw_cur + raw_delta) if name == "addvar" else raw_cur
+            self.vars[key] = res_str
+            return res_str, name
 
         if name == "incvar" or name == "decvar":
             self._bump(name)
@@ -218,6 +307,12 @@ class MacroEngine:
             self._bump("delvar")
             self.vars.pop(args[0].strip() if args else "", None)
             return "", "delvar"
+
+        if name in TURN_DYNAMIC_MACROS and not args:
+            return self.turn_context.get(name, ""), "runtime"
+
+        if name in ("persona", "description", "personality", "scenario", "mesExamples", "charPrompt", "charInstruction") and not args:
+            return self.card_fields.get(name, ""), "char"
 
         if name == "user":
             return self.user, "user"
@@ -244,10 +339,14 @@ class MacroEngine:
             return (self.char_profiles[index] if 0 <= index < len(self.char_profiles) else ""), "char"
         if name == "model":
             return self.model, "model"
-        if name == "date":
+        if name in ("date", "isodate"):
             return self.now.date().isoformat(), "date"
         if name == "time":
             return self.now.strftime("%H:%M"), "time"
+        if name == "isotime":
+            return self.now.strftime("%H:%M:%S"), "time"
+        if name == "weekday":
+            return _WEEKDAYS[self.now.weekday()], "date"
         if name == "datetime":
             return self.now.isoformat(), "datetime"
         if name == "uuid":

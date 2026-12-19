@@ -1,9 +1,39 @@
-import { Check, Copy } from "lucide-react";
+import { Brain, Check, Copy, LoaderCircle } from "lucide-react";
 import { memo, useRef, useState, type ComponentPropsWithoutRef } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { applyPostprocessRules, parseChoices, splitMessageContent, type PostprocessConfig } from "../lib/messageContent";
+
+export const ReasoningBlock = memo(function ReasoningBlock({
+  text,
+  streaming = false,
+  defaultOpen = false,
+}: {
+  text: string;
+  streaming?: boolean;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const cleaned = text.trim();
+  if (!cleaned && !streaming) return null;
+
+  return (
+    <details
+      className="message-reasoning"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>
+        {streaming ? <LoaderCircle size={13} className="animate-spin" /> : <Brain size={13} />}
+        <span>{streaming ? "正在思考…" : "思考过程"}</span>
+        {cleaned && <small>{cleaned.length.toLocaleString()} 字</small>}
+        <span className="message-reasoning-hint">{open ? "收起" : "展开"}</span>
+      </summary>
+      <div className="message-reasoning-body">{cleaned || "…"}</div>
+    </details>
+  );
+});
 
 export function CopyButton({ text, label = "复制" }: { text: string; label?: string }) {
   const [status, setStatus] = useState("");
@@ -49,6 +79,7 @@ export const Markdown = memo(function Markdown({ text, streaming = false, choice
   const effectiveText = postprocess ? applyPostprocessRules(text, postprocess, "display") : text;
   return <div className="message-content">{splitMessageContent(effectiveText, streaming).map((part) => {
     if (part.kind === "markdown") return <MarkdownBody key={part.start} text={part.text} streaming={streaming} />;
+    if (part.kind === "thinking") return <ReasoningBlock key={part.start} text={part.text} streaming={streaming && !part.closed} defaultOpen={streaming && !part.closed} />;
     if (part.kind === "pose") return <details key={part.start} className="message-pose">
       <summary>姿态与状态 <span>点击展开 / 收起</span></summary>
       <div className="message-pose-content"><MarkdownBody text={part.text} streaming={streaming} /></div>

@@ -81,6 +81,7 @@ def public_characters(row: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], Option
             "name": str(card.get("name") or ""),
             "tags": [str(tag) for tag in (card.get("tags") or []) if isinstance(tag, str)],
             "active": str(card["id"]) in active_set,
+            "avatar_url": card.get("avatar_url"),
         }
         for card in participants
     ]
@@ -156,6 +157,9 @@ def apply_active_characters_to_pipeline(
     if not managed:
         return False
 
+    selection = {"user": user_card, "participants": active_participants}
+    exclude_first = bool(session_params.get("greeting"))
+
     pair = next(
         (
             (layer, frag)
@@ -165,17 +169,41 @@ def apply_active_characters_to_pipeline(
         ),
         None,
     )
-    if pair is None:
-        if insert_slot_if_missing or active_participants:
-            layer, frag = ensure_character_profiles_slot(pipeline)
-        else:
-            return False
-    else:
+    if pair is not None:
         layer, frag = pair
+        frag.content = character_cards.render_field(
+            "character_profiles",
+            selection,
+            exclude_first_mes=exclude_first,
+        )
+        if active_participants and not (frag.enabled and (layer.enabled or frag.locked)):
+            frag.enabled = True
+            if not layer.enabled:
+                frag.locked = True
+        return True
+
+    detail_pairs = [
+        (layer, frag, frag.fill_field or layer.fill_field)
+        for layer in pipeline.layers
+        for frag in layer.fragments
+        if (frag.fill_field or layer.fill_field) in preset_fields.CHAR_DETAIL_FIELDS
+    ]
+    if detail_pairs:
+        for layer, frag, field in detail_pairs:
+            if not (frag.enabled and (layer.enabled or frag.locked)):
+                continue
+            frag.content = character_cards.render_field(field, selection, exclude_first_mes=exclude_first)
+        return True
+
+    if insert_slot_if_missing or active_participants:
+        layer, frag = ensure_character_profiles_slot(pipeline)
+    else:
+        return False
 
     frag.content = character_cards.render_field(
         "character_profiles",
-        {"user": user_card, "participants": active_participants},
+        selection,
+        exclude_first_mes=exclude_first,
     )
     if active_participants and not (frag.enabled and (layer.enabled or frag.locked)):
         frag.enabled = True

@@ -8,16 +8,25 @@ from .tool_chat import DIRECTION_GUIDE, GUIDE, REVISION_GUIDE
 FIELDS = [
     {"value": "", "label": "手动内容", "description": "由你编写正文，不自动填充", "default_frozen": True},
     {"value": "user_profile", "label": "用户身份资料", "description": "创建会话时填入用户选择的身份卡", "default_frozen": True},
-    {"value": "character_profiles", "label": "参与角色资料", "description": "创建会话时填入多张参与角色卡，不指定主角色", "default_frozen": True},
+    {"value": "character_profiles", "label": "参与角色资料（聚合）", "description": "创建会话时填入多张参与角色卡，不指定主角色", "default_frozen": True},
+    {"value": "char_description", "label": "角色描述（ST 槽位）", "description": "从结构化角色卡的 description 自动填入", "default_frozen": True},
+    {"value": "char_personality", "label": "角色性格（ST 槽位）", "description": "从结构化角色卡的 personality 自动填入", "default_frozen": True},
+    {"value": "char_scenario", "label": "场景设定（ST 槽位）", "description": "从结构化角色卡的 scenario 自动填入", "default_frozen": True},
+    {"value": "dialogue_examples", "label": "对话示例（ST 槽位）", "description": "从结构化角色卡的 mes_example 自动填入", "default_frozen": True},
     {"value": "world_background", "label": "世界观与背景设定", "description": "创建会话时填入所选世界观、规则与背景资料", "default_frozen": True},
+    {"value": "world_info_before", "label": "世界书（角色前 · 动态槽）", "description": "供动态世界书（角色设定之前）注入的占位层", "default_frozen": False},
+    {"value": "world_info_after", "label": "世界书（角色后 · 动态槽）", "description": "供动态世界书（角色设定之后）注入的占位层", "default_frozen": False},
     {"value": "writing_style", "label": "文风及示例", "description": "创建会话时填入所选文风要求与参考示例", "default_frozen": True},
-    {"value": "conversation_context", "label": "对话上下文", "description": "每轮将有效历史和本轮用户输入填入此处，展开为一组工具消息", "default_frozen": True},
-    {"value": "reply_instruction", "label": "回复提交引导", "description": "可编辑的回复提交提示词，按预设中的正文和位置发送", "default_content": GUIDE, "default_frozen": False},
+    {"value": "conversation_context", "label": "对话上下文", "description": "每轮将有效历史和本轮用户输入填入此处（classic_chat 直接展开多轮，tool_context 展开工具消息）", "default_frozen": True},
+    {"value": "reply_instruction", "label": "回复提交引导", "description": "工具上下文模式下的回复提交提示词；经典多轮模式下自动跳过", "default_content": GUIDE, "default_frozen": False},
     {"value": "turn_direction", "label": "本轮回复指导", "description": "发消息附带本轮指导或推翻重写时按需填入，平时不发送；可用 {{guidance}} 指定位置", "default_content": DIRECTION_GUIDE, "default_frozen": False},
     {"value": "reply_revision", "label": "改稿重写引导", "description": "参考当前回复修改重写时按需填入，平时不发送；可用 {{draft}} 与 {{guidance}} 指定位置", "default_content": REVISION_GUIDE, "default_frozen": False},
 ]
 
 MATERIAL_FIELDS = {"user_profile", "character_profiles", "world_background", "writing_style"}
+CHAR_DETAIL_FIELDS = {"char_description", "char_personality", "char_scenario", "dialogue_examples"}
+ALL_CHAR_MATERIAL_FIELDS = {"character_profiles", *CHAR_DETAIL_FIELDS}
+DYNAMIC_WORLD_FIELDS = {"world_info_before", "world_info_after"}
 
 
 def ensure_chat_layers(pipeline: Pipeline, *, frozen: bool = False) -> Pipeline:
@@ -30,7 +39,7 @@ def ensure_chat_layers(pipeline: Pipeline, *, frozen: bool = False) -> Pipeline:
         migrate_reply_position(pipeline)
     if "reply_instruction" in targets(pipeline):
         pipeline.reply_instruction_initialized = True
-    if pipeline.reply_instruction_initialized:
+    if pipeline.reply_instruction_initialized or pipeline.protocol == "classic_chat":
         return pipeline
     used = {block.id for block in pipeline.layers} | {fragment.id for fragment in pipeline.fragments()}
     ident = "reply_instruction"
@@ -223,13 +232,31 @@ def availability(pipeline: Pipeline) -> dict:
     found = targets(pipeline)
     result = {}
     for field in FIELDS[1:]:
-        if field["value"] not in MATERIAL_FIELDS:
+        key = field["value"]
+        if key not in MATERIAL_FIELDS:
             continue
-        destination = found.get(field["value"])
+        destination = found.get(key)
+        if key == "character_profiles" and not destination:
+            # Fine-grained ST character slots satisfy character selection too.
+            st_slots = [found[f] for f in CHAR_DETAIL_FIELDS if f in found]
+            active_empty = [slot for slot in st_slots if slot[1] and not slot[0].content.strip()]
+            if active_empty:
+                result[key] = {"available": True, "reason": ""}
+                continue
+            if st_slots:
+                reason = "对应的角色资料槽位已停用或已有手写正文"
+                result[key] = {"available": False, "reason": reason}
+                continue
+        if key == "world_background" and not destination:
+            wi_slots = [found[f] for f in DYNAMIC_WORLD_FIELDS if f in found]
+            active_empty = [slot for slot in wi_slots if slot[1] and not slot[0].content.strip()]
+            if active_empty:
+                result[key] = {"available": True, "reason": ""}
+                continue
         reason = "请在预设的块中添加对应的资料层" if not destination else (
             "对应的资料层已停用" if not destination[1] else
             "该层已有正文，请先在预设中清空后再填入资料" if destination[0].content.strip() else "")
-        result[field["value"]] = {"available": not reason, "reason": reason}
+        result[key] = {"available": not reason, "reason": reason}
     return result
 
 

@@ -100,6 +100,13 @@ export async function runChatTurn(
           stream.patch(sessionId, {
             phase: current.phase === "stopping" || current.phase === "writing_reply" ? current.phase : "streaming_reply" });
         },
+        onReasoningPreview: (payload) => {
+          const current = useStreamStore.getState().turns[sessionId];
+          if (current.committedReplyId) return;
+          stream.reasoningPreview(sessionId, payload.text, payload.reset);
+          stream.patch(sessionId, {
+            phase: current.phase === "stopping" || current.phase === "writing_reply" || current.phase === "streaming_reply" ? current.phase : "thinking" });
+        },
         onModelRequest: () => {
           if (useStreamStore.getState().turns[sessionId]?.phase !== "stopping") {
             stream.patch(sessionId, { phase: "running" });

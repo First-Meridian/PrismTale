@@ -35,6 +35,10 @@ class PresetSummary(BaseModel):
     layers: int
     groups: int
     fragments: int
+    protocol: str = "tool_context"
+    stream: bool = True
+    macro_mode: str = "lenient"
+    import_report: Optional[Dict[str, Any]] = None
 
 
 class PresetDetail(PresetSummary):

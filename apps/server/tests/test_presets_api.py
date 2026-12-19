@@ -195,8 +195,9 @@ def test_import_st_preset_from_payload(env):
     response = call("POST", "/api/presets/import/st", json=preset_json)
     assert response.status_code == 201
     created = response.json()
-    # Source content plus the context slot, turn guidance slots and editable reply guide.
-    assert created["fragments"] == 9
+    # External ST presets default to classic_chat (source content + context + turn guidance, no reply_instruction).
+    assert created["fragments"] == 8
+    assert created["protocol"] == "classic_chat"
     assert created["name"]
 
 

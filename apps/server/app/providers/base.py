@@ -1,14 +1,11 @@
-"""Provider abstraction (ARCHITECTURE §4.1), M1 slice.
-
-Only what the chat path needs: capabilities, a normalized event stream, and an
-error type that carries a machine-readable code. Message shaping lives in
-``shape.py`` of the engine later; M1 sends OpenAI-shaped messages directly.
-"""
+"""Provider abstraction, HTTP client helper, and normalized event taxonomy."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Dict, List, Literal, Optional, Protocol
+
+import httpx
 
 
 @dataclass(frozen=True)
@@ -40,9 +37,9 @@ class ToolCallDelta:
 
 @dataclass
 class Event:
-    """One normalized stream event."""
+    """One normalized stream/non-stream event."""
 
-    type: Literal["text", "usage", "tool_call", "tool_delta", "diagnostics", "error", "done"]
+    type: Literal["text", "reasoning", "usage", "tool_call", "tool_delta", "diagnostics", "error", "done"]
     text: str = ""
     usage: Optional[Dict[str, int]] = None
     tool_calls: List[ToolCall] = field(default_factory=list)
@@ -68,6 +65,33 @@ class ProviderError(RuntimeError):
         )
 
 
+_VALID_PROXY_SCHEMES = ("http://", "https://", "socks5://", "socks5h://")
+
+
+def validate_proxy_url(proxy_url: Optional[str]) -> Optional[str]:
+    if proxy_url is None:
+        return None
+    cleaned = str(proxy_url).strip()
+    if not cleaned:
+        return None
+    if not cleaned.lower().startswith(_VALID_PROXY_SCHEMES):
+        raise ValueError("代理地址需以 http://、https:// 或 socks5:// 开头")
+    return cleaned
+
+
+def make_http_client(
+    *,
+    timeout: httpx.Timeout,
+    proxy_url: Optional[str] = None,
+    use_system_proxy: bool = False,
+) -> httpx.AsyncClient:
+    """Create an httpx.AsyncClient honoring explicit proxy opt-in without accidental dev proxy hijack."""
+    cleaned = validate_proxy_url(proxy_url)
+    if cleaned:
+        return httpx.AsyncClient(timeout=timeout, proxy=cleaned, trust_env=False)
+    return httpx.AsyncClient(timeout=timeout, trust_env=bool(use_system_proxy))
+
+
 class Provider(Protocol):
     capabilities: Capabilities
 
@@ -80,4 +104,5 @@ class Provider(Protocol):
         cancel: Optional[Any] = None,
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[Any] = None,
+        stream: bool = True,
     ) -> AsyncIterator[Event]: ...

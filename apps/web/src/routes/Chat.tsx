@@ -96,10 +96,36 @@ export default function Chat() {
     () => sessionCharacters.filter((item) => item.active).length,
     [sessionCharacters],
   );
-  const [samplingDraft, setSamplingDraft] = useState<{ temperature: string; top_p: string; max_tokens: string }>({
+  const [samplingDraft, setSamplingDraft] = useState<{
+    protocol: "tool_context" | "classic_chat";
+    stream: boolean;
+    temperature: string;
+    top_p: string;
+    top_k: string;
+    min_p: string;
+    top_a: string;
+    max_tokens: string;
+    frequency_penalty: string;
+    presence_penalty: string;
+    repetition_penalty: string;
+    stop: string;
+    reasoning_effort: string;
+    thinking_budget: string;
+  }>({
+    protocol: "tool_context",
+    stream: true,
     temperature: "",
     top_p: "",
+    top_k: "",
+    min_p: "",
+    top_a: "",
     max_tokens: "",
+    frequency_penalty: "",
+    presence_penalty: "",
+    repetition_penalty: "",
+    stop: "",
+    reasoning_effort: "",
+    thinking_budget: "",
   });
   const [nextProvider, setNextProvider] = useState("");
   const [nextModel, setNextModel] = useState("");
@@ -111,7 +137,7 @@ export default function Chat() {
   const currentRun = recentRuns.find((item) => activeRun(item.status));
   const latestRun = recentRuns[0];
   const busy = turn.running || Boolean(currentRun);
-  const waitingForInput = currentRun?.kind !== "summary" && !turn.inputSaved && !turn.previewText
+  const waitingForInput = currentRun?.kind !== "summary" && !turn.inputSaved && !turn.previewText && !turn.reasoningText
     && !(currentRun?.id === turn.requestId && currentRun?.user_message_id);
   const estimate = useQuery({
     queryKey: ["context", sessionId, previewText, previewDirection, session.data?.model, session.data?.context, activeCharacterIdsKey, messages.dataUpdatedAt],
@@ -193,13 +219,23 @@ export default function Chat() {
     void queryClient.invalidateQueries({ queryKey: ["document", sessionId] });
   };
   const rename = useMutation({ mutationFn: (value: string) => api.renameSession(sessionId, value), onSuccess: () => { invalidate(); setRenaming(false); } });
-  const setting = useMutation({ mutationFn: (body: { model?: string; mode?: string; provider_id?: string; sampling?: SamplingSettings }) => api.updateSession(sessionId, body), onSuccess: (updated) => {
+  const setting = useMutation({ mutationFn: (body: { model?: string; mode?: string; protocol?: "tool_context" | "classic_chat"; stream?: boolean; provider_id?: string; sampling?: SamplingSettings }) => api.updateSession(sessionId, body), onSuccess: (updated) => {
     queryClient.setQueryData(["session", updated.id], updated);
     invalidate();
     void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
     setConnectionOpen(false);
     setSamplingOpen(false);
   } });
+  const switchGreeting = useMutation({
+    mutationFn: (body: { card_id?: string | null; greeting_index?: number | null }) =>
+      api.switchSessionGreeting(sessionId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["messages", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["session", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["session-preset", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
+    },
+  });
   const freeze = useMutation({ mutationFn: () => api.retryPresetFreeze(sessionId), onSuccess: () => { invalidate(); void queryClient.invalidateQueries({ queryKey: ["session-preset", sessionId] }); void queryClient.invalidateQueries({ queryKey: ["preset-sync", sessionId] }); void queryClient.invalidateQueries({ queryKey: ["context", sessionId] }); } });
   const applySync = useMutation({
     mutationFn: () => api.applyPresetSync(sessionId),
@@ -270,6 +306,10 @@ export default function Chat() {
   const closeEdit = useCallback(() => setEditingId(null), []);
   const selectReply = useCallback((id: string) => patchMessage.mutate({ id, selected: true }), [patchMessage.mutate]);
   const branchReply = useCallback((messageId: string) => copySession.mutate({ messageId }), [copySession.mutate]);
+  const handleSwitchGreeting = useCallback((cardId: string | null, index: number | null) => {
+    switchGreeting.mutate({ card_id: cardId, greeting_index: index });
+  }, [switchGreeting.mutate]);
+  const canSwitchGreeting = useMemo(() => !items.some((item) => item.role === "user"), [items]);
   const showDocument = useCallback(() => setDocumentOpen(true), []);
   const stop = useMutation({ mutationFn: async () => {
     useStreamStore.getState().patch(sessionId, { phase: "stopping" });
@@ -284,7 +324,7 @@ export default function Chat() {
   }, [input]);
   useLayoutEffect(() => {
     if (follow.current && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
-  }, [messages.data, turn.text, turn.previewText, turn.pendingUser, turn.tools.length, turn.phase]);
+  }, [messages.data, turn.text, turn.previewText, turn.reasoningText, turn.pendingUser, turn.tools.length, turn.phase]);
 
   const run = useCallback((text?: string, messageId?: string, extra?: { direction?: string; instruction?: string; includeDraft?: boolean }) => {
     if (messageId) {
@@ -368,15 +408,27 @@ export default function Chat() {
           onChange={(model) => setting.mutate({ model })} />
         <button
           type="button"
-          className={`copy-button ${(session.data?.sampling?.temperature != null || session.data?.sampling?.top_p != null || session.data?.sampling?.max_tokens != null) ? "composer-direction-active" : ""}`}
+          className={`copy-button ${(session.data?.sampling && Object.values(session.data.sampling).some((v) => v != null)) ? "composer-direction-active" : ""}`}
           disabled={busy || setting.isPending}
-          title="临时覆盖本对话的温度、Top P 等生成参数"
+          title="调整对话协议、流式传输与采样参数"
           onClick={() => {
             const cur = session.data?.sampling;
+            const stopText = Array.isArray(cur?.stop) ? cur.stop.join("\n") : (typeof cur?.stop === "string" ? cur.stop : "");
             setSamplingDraft({
+              protocol: session.data?.protocol ?? "tool_context",
+              stream: session.data?.stream ?? true,
               temperature: cur?.temperature != null ? String(cur.temperature) : "",
               top_p: cur?.top_p != null ? String(cur.top_p) : "",
+              top_k: cur?.top_k != null ? String(cur.top_k) : "",
+              min_p: cur?.min_p != null ? String(cur.min_p) : "",
+              top_a: cur?.top_a != null ? String(cur.top_a) : "",
               max_tokens: cur?.max_tokens != null ? String(cur.max_tokens) : "",
+              frequency_penalty: cur?.frequency_penalty != null ? String(cur.frequency_penalty) : "",
+              presence_penalty: cur?.presence_penalty != null ? String(cur.presence_penalty) : "",
+              repetition_penalty: cur?.repetition_penalty != null ? String(cur.repetition_penalty) : "",
+              stop: stopText,
+              reasoning_effort: cur?.reasoning_effort ?? "",
+              thinking_budget: cur?.thinking_budget != null ? String(cur.thinking_budget) : "",
             });
             setting.reset();
             setSamplingOpen(true);
@@ -384,11 +436,13 @@ export default function Chat() {
         >
           <SlidersHorizontal size={12} />
           <span>
+            {session.data?.protocol === "classic_chat" ? "经典多轮" : "工具上下文"}
+            {session.data?.stream === false ? " · 非流式" : ""}
             {session.data?.sampling?.temperature != null
-              ? `T=${session.data.sampling.temperature}`
-              : session.data?.sampling?.top_p != null || session.data?.sampling?.max_tokens != null
-                ? "自定义参数"
-                : "采样参数"}
+              ? ` · T=${session.data.sampling.temperature}`
+              : session.data?.sampling && Object.values(session.data.sampling).some((v) => v != null)
+                ? " · 自定义采样"
+                : ""}
           </span>
         </button>
         <span className="context-divider" /><Layers size={14} />
@@ -427,7 +481,8 @@ export default function Chat() {
     {patchMessage.error && <p className="error-banner">{patchMessage.error.message}</p>}
     {session.data?.preset_freeze_error && <div className="error-banner mx-4" role="alert"><p>{session.data.preset_freeze_error}</p><div className="mt-2 flex flex-wrap gap-3"><Link className="text-button" to="/settings">补全全局宏</Link><button className="text-button" disabled={busy || freeze.isPending} onClick={() => freeze.mutate()}>{freeze.isPending ? "正在冻结…" : "重试冻结"}</button></div>{freeze.error && <p className="mt-2">{freeze.error.message}</p>}</div>}
     {!session.data?.provider_id && <p className="warning-banner mx-4">供应商连接已移除，历史仍保留。选择新供应商后可以继续对话。</p>}
-    {(setting.error || stop.error || updateCharacters.error || exportError) && <div className="error-banner mx-4" role="alert">{setting.error?.message || stop.error?.message || updateCharacters.error?.message || exportError}</div>}
+    {(setting.error || stop.error || updateCharacters.error || switchGreeting.error || exportError) && <div className="error-banner mx-4" role="alert">{setting.error?.message || stop.error?.message || updateCharacters.error?.message || switchGreeting.error?.message || exportError}</div>}
+    {(session.data?.frozen_preset?.warnings?.length ?? 0) > 0 && <details className="warning-banner mx-4"><summary>冻结预设提示（{session.data?.frozen_preset?.warnings?.length} 条）· 点击查看</summary><p className="mt-2">{session.data?.frozen_preset?.warnings?.join("；")}</p></details>}
     {turn.warnings.length > 0 && <details className="warning-banner mx-4"><summary>{turn.warnings.length} 条提示 · 点击查看</summary><p className="mt-2">{turn.warnings.join("；")}</p></details>}
     <div className="chat-workspace"><div className="chat-main">
     <div className="chat-message-area">
@@ -436,15 +491,17 @@ export default function Chat() {
       <div className="message-column">
         {messages.isLoading && <p className="text-center text-ui-dim">加载消息…</p>}
         {messages.error && <div className="error-banner">消息加载失败。<button className="text-button" onClick={() => void messages.refetch()}>重新加载</button></div>}
-        {!messages.isLoading && !messages.error && items.length === 0 && !busy && <div className="chat-empty"><h2>有什么可以帮你？</h2><p>发送消息，与 {session.data?.model.split("/").pop()} 开始对话。</p></div>}
+        {!messages.isLoading && !messages.error && items.length === 0 && !busy && <div className="chat-empty"><h2>有什么可以帮你？</h2><p>发送消息，与 {session.data?.model.split("/").pop()} 开始对话。</p>{(session.data?.greeting_options?.length ?? 0) > 0 && <button type="button" className="btn subtle" disabled={switchGreeting.isPending} onClick={() => { const first = session.data?.greeting_options?.[0]; if (first) switchGreeting.mutate({ card_id: first.card_id, greeting_index: first.index }); }}>载入角色开场白（{session.data?.greeting_options?.length} 条可选）</button>}</div>}
         {indexed.visible.map((message) => {
-          const actionBusy = busy || savingContext || patchMessage.isPending || setting.isPending || copySession.isPending || deletion.isPending;
+          const actionBusy = busy || savingContext || patchMessage.isPending || setting.isPending || copySession.isPending || deletion.isPending || switchGreeting.isPending;
           if (message.role === "assistant") {
             const replyKey = message.reply_to_id || message.id;
             const variants = indexed.replies.get(replyKey)!;
             return <MessageVersions key={`replies-${replyKey}`} variants={variants} busy={actionBusy}
               onChoice={chooseReply} choicesDisabled={!canSend} onSelect={selectReply} onRegenerate={regenerateReply} onDelete={requestDelete} onEdit={startEdit}
-              onBranch={branchReply} guidanceSnippets={guidanceSnippets} onSaveSnippet={requestSaveSnippet} postprocess={session.data?.postprocess as PostprocessConfig} eagerBody={indexed.eager.has(message.id)} regeneration={regeneration?.userMessageId === replyKey ? regeneration : undefined} />;
+              onBranch={branchReply} guidanceSnippets={guidanceSnippets} onSaveSnippet={requestSaveSnippet} postprocess={session.data?.postprocess as PostprocessConfig} eagerBody={indexed.eager.has(message.id)} regeneration={regeneration?.userMessageId === replyKey ? regeneration : undefined}
+              greetingOptions={session.data?.greeting_options} canSwitchGreeting={canSwitchGreeting}
+              onSwitchGreeting={handleSwitchGreeting} />;
           }
           return <Fragment key={message.id}><article data-user-message-id={message.role === "user" ? message.id : undefined}
             className={`message message-user ${message.excluded ? "message-excluded" : ""} ${navigation.highlightedId === message.id ? "message-located" : ""}`}>
@@ -468,7 +525,7 @@ export default function Chat() {
         {turn.pendingUser && !items.some((item) => item.role === "user" && item.seq > turn.baselineSeq) && <article className="message message-user"><div className="message-label">你{Boolean(turn.pendingDirection?.trim()) && <span className="badge">含本轮指导</span>}</div><div className="message-body"><p className="whitespace-pre-wrap break-words">{turn.pendingUser}</p></div>{Boolean(turn.pendingDirection?.trim()) && <details className="message-guidance-note message-user-guidance"><summary><span className="badge">本轮指导</span><span className="message-guidance-preview">{turn.pendingDirection}</span></summary><p>{turn.pendingDirection}</p></details>}<MessageStats text={turn.pendingUser} /></article>}
         {!isRegeneratingTurn && (turn.running || turn.error) && !hasRunTimeline && <DocumentProgress turn={turn} run={currentRun ?? latestRun} busy={busy} />}
         {currentRun?.kind === "summary" && <RunTimeline sessionId={sessionId} run={currentRun} onDocument={() => setDocumentOpen(true)} />}
-        {!isRegeneratingTurn && (busy || turn.previewText) && !waitingForInput && !replyAlreadyVisible && <StreamingReply turn={turn} run={currentRun} busy={busy} postprocess={session.data?.postprocess as PostprocessConfig} />}
+        {!isRegeneratingTurn && (busy || turn.previewText || turn.reasoningText) && !waitingForInput && !replyAlreadyVisible && <StreamingReply turn={turn} run={currentRun} busy={busy} postprocess={session.data?.postprocess as PostprocessConfig} />}
         {!isRegeneratingTurn && runIssues}
       </div>
     </div>
@@ -677,82 +734,172 @@ export default function Chat() {
     })()}
     {connectionOpen && <Dialog title="切换供应商与模型" onClose={() => setConnectionOpen(false)}><div className="space-y-4"><p className="text-sm text-ui-dim">只影响后续请求，历史回复会保留各自的模型来源。</p><label className="field">供应商<Select label="会话供应商" value={nextProvider} options={(providers.data?.items ?? []).filter((item) => item.enabled !== false).map((item) => ({ value: item.id, label: item.name }))} onChange={(value) => { setNextProvider(value); const found = providers.data?.items.find((item) => item.id === value); setNextModel(found?.default_model || found?.models?.[0] || ""); }} /></label><label className="field">模型<Select label="供应商模型" value={nextModel} allowCustom options={(providers.data?.items.find((item) => item.id === nextProvider)?.models ?? []).map((model) => ({ value: model, label: model }))} onChange={setNextModel} /></label>{setting.error && <p className="error-banner">{setting.error.message}</p>}</div><div className="dialog-actions"><button className="btn" onClick={() => setConnectionOpen(false)}>取消</button><button className="btn primary" disabled={busy || setting.isPending || !nextProvider || !nextModel.trim()} onClick={() => setting.mutate({ provider_id: nextProvider, model: nextModel.trim() })}>应用到后续请求</button></div></Dialog>}
     {samplingOpen && (() => {
-      const tVal = samplingDraft.temperature.trim() === "" ? null : Number(samplingDraft.temperature);
-      const pVal = samplingDraft.top_p.trim() === "" ? null : Number(samplingDraft.top_p);
-      const mVal = samplingDraft.max_tokens.trim() === "" ? null : Number(samplingDraft.max_tokens);
+      const parseNum = (raw: string) => (raw.trim() === "" ? null : Number(raw));
+      const tVal = parseNum(samplingDraft.temperature);
+      const pVal = parseNum(samplingDraft.top_p);
+      const tkVal = parseNum(samplingDraft.top_k);
+      const mpVal = parseNum(samplingDraft.min_p);
+      const taVal = parseNum(samplingDraft.top_a);
+      const mVal = parseNum(samplingDraft.max_tokens);
+      const fpVal = parseNum(samplingDraft.frequency_penalty);
+      const ppVal = parseNum(samplingDraft.presence_penalty);
+      const rpVal = parseNum(samplingDraft.repetition_penalty);
+      const tbVal = parseNum(samplingDraft.thinking_budget);
+      const stopList = samplingDraft.stop.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
       const validSampling =
         (tVal === null || (Number.isFinite(tVal) && tVal >= 0 && tVal <= 2)) &&
         (pVal === null || (Number.isFinite(pVal) && pVal >= 0 && pVal <= 1)) &&
-        (mVal === null || (Number.isInteger(mVal) && mVal >= 1 && mVal <= 1000000));
+        (tkVal === null || (Number.isInteger(tkVal) && tkVal >= 0 && tkVal <= 10000)) &&
+        (mpVal === null || (Number.isFinite(mpVal) && mpVal >= 0 && mpVal <= 1)) &&
+        (taVal === null || (Number.isFinite(taVal) && taVal >= 0 && taVal <= 1)) &&
+        (mVal === null || (Number.isInteger(mVal) && mVal >= 1 && mVal <= 1000000)) &&
+        (fpVal === null || (Number.isFinite(fpVal) && fpVal >= -2 && fpVal <= 2)) &&
+        (ppVal === null || (Number.isFinite(ppVal) && ppVal >= -2 && ppVal <= 2)) &&
+        (rpVal === null || (Number.isFinite(rpVal) && rpVal >= 0 && rpVal <= 5)) &&
+        (tbVal === null || (Number.isInteger(tbVal) && tbVal >= 0 && tbVal <= 1000000));
       return (
-        <Dialog title="会话采样参数微调" onClose={() => { if (!setting.isPending) setSamplingOpen(false); }}>
+        <Dialog title="会话运行与采样参数" wide onClose={() => { if (!setting.isPending) setSamplingOpen(false); }}>
           <form
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (!validSampling || busy || setting.isPending) return;
-              setting.mutate({ sampling: { temperature: tVal, top_p: pVal, max_tokens: mVal } });
+              setting.mutate({
+                protocol: samplingDraft.protocol,
+                stream: samplingDraft.stream,
+                sampling: {
+                  temperature: tVal,
+                  top_p: pVal,
+                  top_k: tkVal,
+                  min_p: mpVal,
+                  top_a: taVal,
+                  max_tokens: mVal,
+                  frequency_penalty: fpVal,
+                  presence_penalty: ppVal,
+                  repetition_penalty: rpVal,
+                  stop: stopList.length ? stopList : null,
+                  reasoning_effort: (samplingDraft.reasoning_effort || null) as SamplingSettings["reasoning_effort"],
+                  thinking_budget: tbVal,
+                },
+              });
             }}
           >
             <p className="text-xs text-ui-dim leading-6">
-              仅覆盖当前对话后续请求的生成参数；留空的项将自动沿用冻结预设配置或供应商默认值。
+              调整当前对话后续请求的通信协议、流式模式与采样参数；留空的采样项将沿用冻结预设配置或供应商默认值。
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field">
-                温度 Temperature（0 – 2）
-                <input
-                  type="number"
-                  min={0}
-                  max={2}
-                  step={0.05}
-                  placeholder="沿用预设 / 默认"
-                  value={samplingDraft.temperature}
+                对话协议
+                <Select
+                  label="会话对话协议"
+                  value={samplingDraft.protocol}
                   disabled={setting.isPending}
-                  onChange={(e) => setSamplingDraft({ ...samplingDraft, temperature: e.target.value })}
+                  onChange={(val) => setSamplingDraft({ ...samplingDraft, protocol: val as "tool_context" | "classic_chat" })}
+                  options={[
+                    { value: "classic_chat", label: "经典多轮（classic_chat）", description: "原生多轮 + 预填充 + @D 深度，推荐酒馆预设" },
+                    { value: "tool_context", label: "工具上下文（tool_context）", description: "conversation_context + submit_reply 协议" },
+                  ]}
+                />
+              </label>
+              <label className="field justify-end">
+                <span>流式输出</span>
+                <div className="flex items-center gap-2 rounded-md border border-ui-line bg-ui-bg px-3 py-2 text-xs text-ui-ink">
+                  <input
+                    type="checkbox"
+                    checked={samplingDraft.stream}
+                    disabled={setting.isPending}
+                    onChange={(e) => setSamplingDraft({ ...samplingDraft, stream: e.target.checked })}
+                  />
+                  <span>{samplingDraft.stream ? "开启流式（实时逐字显示）" : "关闭流式（等待完整响应，适配非流中转）"}</span>
+                </div>
+              </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="field">
+                温度 Temperature（0–2）
+                <input type="number" min={0} max={2} step={0.05} placeholder="默认" value={samplingDraft.temperature} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, temperature: e.target.value })} />
+              </label>
+              <label className="field">
+                Top P（0–1）
+                <input type="number" min={0} max={1} step={0.05} placeholder="默认" value={samplingDraft.top_p} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, top_p: e.target.value })} />
+              </label>
+              <label className="field">
+                Max Tokens
+                <input type="number" min={1} step={1} placeholder="默认" value={samplingDraft.max_tokens} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, max_tokens: e.target.value })} />
+              </label>
+              <label className="field">
+                Top K（0–10000）
+                <input type="number" min={0} max={10000} step={1} placeholder="默认" value={samplingDraft.top_k} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, top_k: e.target.value })} />
+              </label>
+              <label className="field">
+                Min P（0–1）
+                <input type="number" min={0} max={1} step={0.01} placeholder="默认" value={samplingDraft.min_p} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, min_p: e.target.value })} />
+              </label>
+              <label className="field">
+                Top A（0–1）
+                <input type="number" min={0} max={1} step={0.01} placeholder="默认" value={samplingDraft.top_a} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, top_a: e.target.value })} />
+              </label>
+              <label className="field">
+                频率惩罚（-2–2）
+                <input type="number" min={-2} max={2} step={0.05} placeholder="默认" value={samplingDraft.frequency_penalty} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, frequency_penalty: e.target.value })} />
+              </label>
+              <label className="field">
+                存在惩罚（-2–2）
+                <input type="number" min={-2} max={2} step={0.05} placeholder="默认" value={samplingDraft.presence_penalty} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, presence_penalty: e.target.value })} />
+              </label>
+              <label className="field">
+                重复惩罚（0–5）
+                <input type="number" min={0} max={5} step={0.05} placeholder="默认" value={samplingDraft.repetition_penalty} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, repetition_penalty: e.target.value })} />
+              </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="field">
+                推理强度 Reasoning Effort
+                <Select
+                  label="推理强度"
+                  value={samplingDraft.reasoning_effort}
+                  disabled={setting.isPending}
+                  onChange={(val) => setSamplingDraft({ ...samplingDraft, reasoning_effort: val })}
+                  options={[
+                    { value: "", label: "沿用默认" },
+                    { value: "none", label: "关闭 (none)" },
+                    { value: "low", label: "低 (low)" },
+                    { value: "medium", label: "中 (medium)" },
+                    { value: "high", label: "高 (high)" },
+                  ]}
                 />
               </label>
               <label className="field">
-                Top P（0 – 1）
-                <input
-                  type="number"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  placeholder="沿用预设 / 默认"
-                  value={samplingDraft.top_p}
-                  disabled={setting.isPending}
-                  onChange={(e) => setSamplingDraft({ ...samplingDraft, top_p: e.target.value })}
-                />
+                思考预算 Thinking Budget（Tokens）
+                <input type="number" min={0} step={256} placeholder="如 2048（Anthropic / Gemini）" value={samplingDraft.thinking_budget} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, thinking_budget: e.target.value })} />
               </label>
             </div>
             <label className="field">
-              单次最大输出 Max Tokens
-              <input
-                type="number"
-                min={1}
-                step={1}
-                placeholder="沿用预设或上下文预留输出设置"
-                value={samplingDraft.max_tokens}
-                disabled={setting.isPending}
-                onChange={(e) => setSamplingDraft({ ...samplingDraft, max_tokens: e.target.value })}
-              />
+              停止词 Stop Sequences（每行一个）
+              <textarea rows={2} placeholder="留空表示不覆盖停止词" value={samplingDraft.stop} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, stop: e.target.value })} />
             </label>
-            {!validSampling && <p className="error-banner">请检查参数范围：温度 0–2，Top P 0–1，Max Tokens 为正整数。</p>}
+            {!validSampling && <p className="error-banner">请检查参数范围：温度 0–2，Top P / Min P / Top A 0–1，惩罚值 -2–2（重复惩罚 0–5），Token 数为非负整数。</p>}
             {setting.error && <p className="error-banner">{setting.error.message}</p>}
             <div className="dialog-actions flex-wrap">
               <button
                 type="button"
                 className="text-button mr-auto"
                 disabled={setting.isPending}
-                onClick={() => setting.mutate({ sampling: { temperature: null, top_p: null, max_tokens: null } })}
+                onClick={() => setting.mutate({
+                  sampling: {
+                    temperature: null, top_p: null, top_k: null, min_p: null, top_a: null, max_tokens: null,
+                    frequency_penalty: null, presence_penalty: null, repetition_penalty: null, stop: null,
+                    reasoning_effort: null, thinking_budget: null,
+                  },
+                })}
               >
-                恢复预设默认
+                清空采样覆盖
               </button>
               <button type="button" className="btn" disabled={setting.isPending} onClick={() => setSamplingOpen(false)}>
                 取消
               </button>
               <button className="btn primary" disabled={busy || setting.isPending || !validSampling}>
-                {setting.isPending ? "应用中…" : "保存参数"}
+                {setting.isPending ? "应用中…" : "保存设置"}
               </button>
             </div>
           </form>

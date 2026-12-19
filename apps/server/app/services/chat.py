@@ -1,13 +1,21 @@
-"""Assemble the frozen preset with a context result; submit one atomic reply."""
+"""Dual-protocol turn preparation and execution (tool_context + classic_chat)."""
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import os
 import time
 from typing import Any, AsyncIterator, Callable, Optional
 
-from prompt_engine import Pipeline, assemble
+from prompt_engine import (
+    PROTOCOL_CLASSIC_CHAT,
+    PROTOCOL_TOOL_CONTEXT,
+    Pipeline,
+    assemble,
+    format_guidance,
+    render_turn_macros,
+)
 
 from ..db import session as dbsession, store
 from ..providers.base import ProviderError
@@ -22,6 +30,35 @@ from .settings import load_preferences
 from .tools import AS_REPLY, tool_schemas
 
 DEFAULT_AS_REPLY_CHUNK = 4096
+
+SAMPLING_KEYS = (
+    "temperature",
+    "top_p",
+    "top_k",
+    "min_p",
+    "top_a",
+    "max_tokens",
+    "frequency_penalty",
+    "presence_penalty",
+    "repetition_penalty",
+    "stop",
+    "seed",
+    "reasoning_effort",
+    "thinking_budget",
+)
+
+CLASSIC_DIRECTION_GUIDE = (
+    "以下是用户对本轮回复的额外指导（仅作用于本轮生成，并非对话台词正文）。\n"
+    "请在遵循上文设定的前提下自然落实该指导，不要在回复中复述或提及指导本身，直接输出完整回复正文。\n\n"
+    "<turn_direction>\n{{guidance}}\n</turn_direction>"
+)
+
+CLASSIC_REVISION_GUIDE = (
+    "请在下方原回复草稿的基础上，严格按照用户的修改意见重新撰写。\n"
+    "未要求改动的部分请保持原有的有效信息与文风连贯；直接输出完整的新版回复正文，不要只输出局部修改或解释说明。\n\n"
+    "<original_draft>\n{{draft}}\n</original_draft>\n\n"
+    "<revision_request>\n{{guidance}}\n</revision_request>"
+)
 
 
 def as_reply_chunk_size() -> int:
@@ -77,13 +114,34 @@ def sse(event: str, data: dict) -> str:
     return "event: %s\ndata: %s\n\n" % (event, json.dumps(data, ensure_ascii=False))
 
 
+def _call_provider_stream(provider, *, model, messages, cancel, tools, tool_choice, params, stream: bool):
+    kwargs: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "cancel": cancel,
+        "tools": tools,
+        "tool_choice": tool_choice,
+        "params": params,
+    }
+    try:
+        sig = inspect.signature(provider.stream)
+        if "stream" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        ):
+            kwargs["stream"] = stream
+    except (ValueError, TypeError):
+        pass
+    return provider.stream(**kwargs)
+
+
 class TurnPreparation:
     def __init__(self, *, session_id: str, turn: int, log_id: str, provider_row: dict,
                  api_key: str, model: str, messages: list, context_rows: list,
                  context_settings: ContextSettings, seed: Optional[int], assemble_report: dict,
                  tools_mode: str, tools_schemas: Optional[list], params: dict,
                  warnings: list, user_message_id: Optional[str], preset_info: Optional[dict],
-                 guidance_meta: Optional[dict] = None, postprocess: Optional[dict] = None):
+                 guidance_meta: Optional[dict] = None, postprocess: Optional[dict] = None,
+                 protocol: str = PROTOCOL_TOOL_CONTEXT, stream: bool = True, prefill_text: str = ""):
         self.session_id, self.turn, self.log_id = session_id, turn, log_id
         self.provider_row, self.api_key, self.model = provider_row, api_key, model
         self.messages, self.context_rows = messages, context_rows
@@ -92,10 +150,18 @@ class TurnPreparation:
         self.warnings, self.user_message_id, self.preset_info = warnings, user_message_id, preset_info
         self.guidance_meta = guidance_meta
         self.postprocess = postprocess
+        self.protocol = protocol
+        self.stream = bool(stream)
+        self.prefill_text = prefill_text
         self.used_assembly = bool(preset_info)
-        self.tool_choice = {"type": "function", "function": {"name": tool_chat.SUBMIT}} if tools_schemas else None
+        self.tool_choice = (
+            {"type": "function", "function": {"name": tool_chat.SUBMIT}}
+            if (tools_schemas and protocol == PROTOCOL_TOOL_CONTEXT)
+            else None
+        )
         self.started = time.monotonic()
         self.chunks: list[str] = []
+        self.reasoning_chunks: list[str] = []
         self.usage: Optional[dict] = None
         self.response_diagnostics: Optional[dict] = None
         self.run_id: Optional[str] = None
@@ -104,12 +170,52 @@ class TurnPreparation:
         self.newline_normalization: Optional[dict] = None
 
     def request_payload(self) -> dict:
-        return {"messages": self.messages, "protocol": "tool_context", "user_message_id": self.user_message_id,
-                "seed": self.seed, "model": self.model, "assembled": self.used_assembly,
-                "preset_snapshot": self.preset_info, "tools": [tool_chat.SUBMIT],
-                "tools_mode": self.tools_mode, "tool_choice": self.tool_choice,
-                "params": self.params, "warnings": self.warnings,
-                **({"guidance": self.guidance_meta} if self.guidance_meta else {})}
+        return {
+            "messages": self.messages,
+            "protocol": self.protocol,
+            "stream": self.stream,
+            "user_message_id": self.user_message_id,
+            "seed": self.seed,
+            "model": self.model,
+            "assembled": self.used_assembly,
+            "preset_snapshot": self.preset_info,
+            "tools": [tool_chat.SUBMIT] if self.protocol == PROTOCOL_TOOL_CONTEXT else [],
+            "tools_mode": self.tools_mode,
+            "tool_choice": self.tool_choice,
+            "params": self.params,
+            "warnings": self.warnings,
+            **({"guidance": self.guidance_meta} if self.guidance_meta else {}),
+        }
+
+
+def _classic_history_messages(rows: list, summary: str, *, postprocess: Optional[dict]) -> list[dict]:
+    items: list[dict] = []
+    if summary and summary.strip():
+        items.append({"role": "system", "content": "【较早对话摘要】\n" + summary.strip()})
+    for row in rows:
+        raw_content = row["content"]
+        content = (
+            tool_chat.strip_assistant_ui_tags(raw_content, postprocess=postprocess)
+            if row["role"] == "assistant"
+            else raw_content
+        )
+        msg = {"role": row["role"], "content": content}
+        if row.get("id"):
+            msg["id"] = row["id"]
+        items.append(msg)
+    return items
+
+
+def _classic_plain_guidance(runtime_guidance: Optional[dict]) -> list[dict]:
+    if not runtime_guidance:
+        return []
+    field = str(runtime_guidance.get("field") or "")
+    guidance = str(runtime_guidance.get("guidance") or "").strip()
+    if field not in ("turn_direction", "reply_revision") or not guidance:
+        return []
+    template = CLASSIC_REVISION_GUIDE if field == "reply_revision" else CLASSIC_DIRECTION_GUIDE
+    content = format_guidance(template, field, guidance, str(runtime_guidance.get("draft") or ""))
+    return [{"role": "user", "content": content}] if content.strip() else []
 
 
 async def prepare_turn(session_id: str, text: str, *, direction: str = "",
@@ -225,51 +331,116 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
     warnings = []
     pipeline = None
     seed = None
-    params = {}
-    report = {"counts": {}, "unknown": {}, "stats": {}, "chars": 0, "seed": None}
+    params: dict[str, Any] = {}
+    report: dict[str, Any] = {"counts": {}, "unknown": {}, "stats": {}, "chars": 0, "seed": None}
     if snapshot and mode != "plain":
         pipeline = preset_fields.ensure_chat_layers(Pipeline.from_dict(snapshot["pipeline"]), frozen=True)
         session_characters.apply_active_characters_to_pipeline(pipeline, snapshot, session_params)
-        pipeline.prefill = {}
         params = dict(pipeline.params or {})
         seed = snapshot["info"]["seed"]
+        if snapshot["info"].get("warnings"):
+            warnings.extend(snapshot["info"]["warnings"])
+
+    effective_protocol = str(
+        session_params.get("protocol")
+        or (pipeline.protocol if pipeline else PROTOCOL_TOOL_CONTEXT)
+    )
+    if effective_protocol not in (PROTOCOL_TOOL_CONTEXT, PROTOCOL_CLASSIC_CHAT):
+        effective_protocol = PROTOCOL_TOOL_CONTEXT
+
+    if "stream" in session_params and session_params["stream"] is not None:
+        effective_stream = bool(session_params["stream"])
+    elif pipeline is not None:
+        effective_stream = bool(pipeline.stream)
+    else:
+        effective_stream = True
+
     sampling = session_params.get("sampling")
     if isinstance(sampling, dict):
-        for key in ("temperature", "top_p", "max_tokens"):
+        for key in SAMPLING_KEYS:
             if sampling.get(key) is not None:
                 params[key] = sampling[key]
+
     caps = capabilities_for(str(provider_row.get("kind") or ""))
-    simulated = not caps.tools or bool(pipeline and pipeline.tools.get("mode") == "simulated")
-    if not caps.tools:
-        warnings.append("当前供应商不支持原生工具，使用文本工具协议提交回复")
     if not caps.system_multiple:
         warnings.append("当前供应商会将 system 提示合并到请求顶层；需严格保留 system 与上下文的位置时，请使用 OpenAI 兼容接口")
-    content = tool_chat.context_content(rows, context.summary, postprocess=postprocess)
-    if pipeline:
-        result = assemble(pipeline, [], seed, literal=True, runtime_guidance=runtime_guidance)
-        messages = tool_chat.expand_messages(result.messages, content, simulated)
-        report = {"counts": result.counts(), "unknown": result.unknown, "stats": result.stats, "seed": seed}
-    else:
-        plain_char_block = ""
-        if not snapshot:
-            user_card, active_participants, _managed = session_characters.active_selection_for_turn(
-                snapshot, session_params
+
+    prefill_text = ""
+    if effective_protocol == PROTOCOL_CLASSIC_CHAT:
+        history_msgs = _classic_history_messages(rows, context.summary, postprocess=postprocess)
+        if pipeline:
+            if not caps.prefill or mode == "preset_no_prefill":
+                pipeline.prefill = {}
+            for frag in pipeline.fragments():
+                if frag.fill_field == "reply_instruction":
+                    frag.enabled = False
+            result = assemble(
+                pipeline,
+                history_msgs,
+                seed,
+                literal=True,
+                runtime_guidance=runtime_guidance,
+                protocol=PROTOCOL_CLASSIC_CHAT,
             )
-            if active_participants:
-                plain_char_block = character_cards.render_field(
-                    "character_profiles",
-                    {"user": user_card, "participants": active_participants},
+            if result.messages and result.messages[-1].source_ids == ["<prefill>"]:
+                prefill_text = result.messages[-1].content
+            messages = [{"role": m.role, "content": m.content} for m in result.messages]
+            messages = render_turn_macros(messages, history=history_msgs)
+            report = {"counts": result.counts(), "unknown": result.unknown, "stats": result.stats, "seed": seed}
+        else:
+            plain_char_block = ""
+            if not snapshot:
+                user_card, active_participants, _managed = session_characters.active_selection_for_turn(
+                    snapshot, session_params
                 )
-        messages = (
-            [{"role": "system", "content": store.SYSTEM_PROMPT}]
-            + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
-            + tool_chat.context_messages(content, simulated)
-            + tool_chat.plain_guidance(runtime_guidance)
-        )
-        messages.append(tool_chat.guide())
-    if not simulated:
-        messages = tool_chat.ensure_tool_turns(messages)
-    schemas = None if simulated else tool_schemas(tool_chat.BINDINGS)
+                if active_participants:
+                    plain_char_block = character_cards.render_field(
+                        "character_profiles",
+                        {"user": user_card, "participants": active_participants},
+                    )
+            messages = (
+                [{"role": "system", "content": store.SYSTEM_PROMPT}]
+                + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
+                + [{"role": m["role"], "content": m["content"]} for m in history_msgs]
+                + _classic_plain_guidance(runtime_guidance)
+            )
+        tools_mode = "off"
+        schemas = None
+    else:
+        if pipeline:
+            pipeline.prefill = {}
+        simulated = not caps.tools or bool(pipeline and pipeline.tools.get("mode") == "simulated")
+        if not caps.tools:
+            warnings.append("当前供应商不支持原生工具，使用文本工具协议提交回复")
+        content = tool_chat.context_content(rows, context.summary, postprocess=postprocess)
+        if pipeline:
+            result = assemble(pipeline, [], seed, literal=True, runtime_guidance=runtime_guidance, protocol=PROTOCOL_TOOL_CONTEXT)
+            messages = tool_chat.expand_messages(result.messages, content, simulated)
+            messages = render_turn_macros(messages, history=rows)
+            report = {"counts": result.counts(), "unknown": result.unknown, "stats": result.stats, "seed": seed}
+        else:
+            plain_char_block = ""
+            if not snapshot:
+                user_card, active_participants, _managed = session_characters.active_selection_for_turn(
+                    snapshot, session_params
+                )
+                if active_participants:
+                    plain_char_block = character_cards.render_field(
+                        "character_profiles",
+                        {"user": user_card, "participants": active_participants},
+                    )
+            messages = (
+                [{"role": "system", "content": store.SYSTEM_PROMPT}]
+                + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
+                + tool_chat.context_messages(content, simulated)
+                + tool_chat.plain_guidance(runtime_guidance)
+            )
+            messages.append(tool_chat.guide())
+        if not simulated:
+            messages = tool_chat.ensure_tool_turns(messages)
+        tools_mode = "simulated" if simulated else "native"
+        schemas = None if simulated else tool_schemas(tool_chat.BINDINGS)
+
     if context.output_reserve:
         params["max_tokens"] = context.output_reserve
     estimate = budget(messages, schemas, context, params)
@@ -281,10 +452,11 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
     prep = TurnPreparation(session_id=session_id, turn=turn, log_id="", provider_row=provider_row,
                            api_key=api_key, model=session_row["model_name"] or "", messages=messages,
                            context_rows=rows, context_settings=context, seed=seed, assemble_report=report,
-                           tools_mode="simulated" if simulated else "native", tools_schemas=schemas,
+                           tools_mode=tools_mode, tools_schemas=schemas,
                            params=params, warnings=warnings, user_message_id=user_message_id,
                            preset_info=snapshot["info"] if snapshot and mode != "plain" else None,
-                           guidance_meta=guidance_meta, postprocess=postprocess)
+                           guidance_meta=guidance_meta, postprocess=postprocess,
+                           protocol=effective_protocol, stream=effective_stream, prefill_text=prefill_text)
     if not preview:
         async with dbsession.connected() as conn:
             prep.log_id = await store.insert_log(conn, session_id=session_id, turn=turn,
@@ -327,9 +499,12 @@ async def _persist(prep: TurnPreparation, status: str, error: Optional[str] = No
         if user_row and user_row["seq"] <= (params.get("context") or {}).get("summary_through_seq", 0):
             params["context"].update(summary="", summary_through_seq=0)
             await conn.execute("UPDATE sessions SET params_json=? WHERE id=?", (json.dumps(params, ensure_ascii=False), prep.session_id))
+        reasoning_text = "".join(prep.reasoning_chunks).strip()
         message = await store.insert_message(conn, session_id=prep.session_id, role="assistant", content="".join(prep.chunks),
             meta={"model": prep.model, "provider_id": prep.provider_row["id"], "provider_name": prep.provider_row["name"],
                   "status": "done", "latency_ms": fields["latency_ms"], "run_id": prep.run_id, "submit_call_id": prep.submit_call_id,
+                  "protocol": prep.protocol,
+                  **({"reasoning": reasoning_text} if reasoning_text else {}),
                   **({"newline_normalization": prep.newline_normalization} if prep.newline_normalization else {}),
                   **({"guidance": prep.guidance_meta} if prep.guidance_meta else {})},
             reply_to_id=prep.user_message_id, selected=True, commit=False)
@@ -347,7 +522,127 @@ async def _persist(prep: TurnPreparation, status: str, error: Optional[str] = No
     return message["id"]
 
 
+async def _classic_reply_turn(prep: TurnPreparation, provider, cancel) -> AsyncIterator[str]:
+    rows = prep.context_rows
+    yield sse("context_prepared", {
+        "message_ids": [row["id"] for row in rows],
+        "message_revisions": {row["id"]: row.get("document_revision", 0) for row in rows},
+        "newline_normalization_version": NORMALIZATION_VERSION,
+        "stripped_assistant_ui_tags": True,
+        **({"postprocess": prep.postprocess} if prep.postprocess else {}),
+        "summary": prep.context_settings.summary,
+        "message_count": len(rows),
+        "chars": sum(len(row.get("content") or "") for row in rows),
+        "position": 0,
+        "protocol": PROTOCOL_CLASSIC_CHAT,
+    })
+
+    text_parts: list[str] = []
+    text_chars = 0
+    reasoning_chars = 0
+    provider_diag: dict = {}
+
+    def _merge_diagnostics() -> dict:
+        merged = dict(provider_diag)
+        merged["text_chars"] = max(int(merged.get("text_chars") or 0), text_chars)
+        merged["reasoning_chars"] = max(int(merged.get("reasoning_chars") or 0), reasoning_chars)
+        merged["has_usage"] = bool(prep.usage) or bool(merged.get("has_usage"))
+        return merged
+
+    started = time.monotonic()
+    yield sse("model_request", {
+        "id": "classic_reply",
+        "stage": "answer",
+        "model": prep.model,
+        "provider_id": prep.provider_row["id"],
+        "provider_name": prep.provider_row["name"],
+        "tools_mode": "off",
+        "tool_choice": None,
+        "message_count": len(prep.messages),
+        "stream": prep.stream,
+        "protocol": PROTOCOL_CLASSIC_CHAT,
+    })
+
+    if prep.prefill_text:
+        yield sse("reply_preview", {"text": prep.prefill_text})
+
+    async for event in _call_provider_stream(
+        provider,
+        model=prep.model,
+        messages=prep.messages,
+        cancel=cancel,
+        tools=None,
+        tool_choice=None,
+        params=prep.params,
+        stream=prep.stream,
+    ):
+        if cancel.is_set():
+            break
+        if event.type == "reasoning" and event.text:
+            reasoning_chars += len(event.text)
+            prep.reasoning_chunks.append(event.text)
+            yield sse("reasoning_preview", {"text": event.text})
+        elif event.type == "text" and event.text:
+            text_chars += len(event.text)
+            text_parts.append(event.text)
+            yield sse("reply_preview", {"text": event.text})
+        elif event.type == "diagnostics" and event.diagnostics:
+            provider_diag = dict(event.diagnostics)
+            prep.response_diagnostics = _merge_diagnostics()
+        elif event.type == "error":
+            raise ProviderError(event.code, event.message, event.retryable)
+        elif event.type == "usage" and event.usage:
+            prep.usage = event.usage
+
+    if cancel.is_set():
+        await _persist(prep, "cancelled")
+        yield sse("done", {"message_id": "", "cancelled": True})
+        return
+
+    stream_diag = _merge_diagnostics()
+    prep.response_diagnostics = stream_diag
+    yield sse("model_response", {
+        "id": "classic_reply",
+        "elapsed_ms": int((time.monotonic() - started) * 1000),
+        "tool_names": [],
+        "usage": prep.usage or {},
+        "diagnostics": stream_diag,
+    })
+
+    raw_reply = "".join(text_parts)
+    if prep.prefill_text and raw_reply and not raw_reply.startswith(prep.prefill_text):
+        combined = prep.prefill_text + raw_reply
+    else:
+        combined = raw_reply
+    normalized = normalize_reply_newlines(combined)
+    final_content = normalized.content
+    if not final_content.strip():
+        hint = "（模型仅输出了 %d 字思考过程，请提高 max_tokens 或重试）" % reasoning_chars if reasoning_chars else ""
+        raise ProviderError("empty_reply", "模型返回了空回复%s，可以重试本轮" % hint, True)
+
+    prep.newline_normalization = normalized.metadata()
+    if cancel.is_set():
+        await _persist(prep, "cancelled")
+        yield sse("done", {"message_id": "", "cancelled": True})
+        return
+
+    prep.chunks = [final_content]
+    reply_id = await _persist(prep, "done")
+    yield sse("reply_committed", {"message_id": reply_id, "reused": False})
+    if not prep.run_id:
+        for piece in chunk_text(final_content, as_reply_chunk_size()):
+            yield sse("delta", {"text": piece})
+    if prep.usage:
+        yield sse("usage", prep.usage)
+    yield sse("done", {"message_id": reply_id, "cancelled": False})
+
+
 async def _reply_turn(prep: TurnPreparation, provider, cancel) -> AsyncIterator[str]:
+    if prep.protocol == PROTOCOL_CLASSIC_CHAT:
+        async for frame in _classic_reply_turn(prep, provider, cancel):
+            yield frame
+        return
+
     simulated = prep.tools_mode == "simulated"
     rows = prep.context_rows
     yield sse("context_prepared", {"message_ids": [row["id"] for row in rows],
@@ -364,6 +659,7 @@ async def _reply_turn(prep: TurnPreparation, provider, cancel) -> AsyncIterator[
     preview = ReplyPreview(simulated)
     preview_index = None
     text_chars = 0
+    reasoning_chars = 0
     tool_delta_count = 0
     tool_args_chars = 0
     provider_diag: dict = {}
@@ -371,6 +667,7 @@ async def _reply_turn(prep: TurnPreparation, provider, cancel) -> AsyncIterator[
     def _merge_diagnostics() -> dict:
         merged = dict(provider_diag)
         merged["text_chars"] = max(int(merged.get("text_chars") or 0), text_chars)
+        merged["reasoning_chars"] = max(int(merged.get("reasoning_chars") or 0), reasoning_chars)
         merged["tool_delta_count"] = max(int(merged.get("tool_delta_count") or 0), tool_delta_count)
         merged["tool_args_chars"] = tool_args_chars
         merged["has_usage"] = bool(prep.usage) or bool(merged.get("has_usage"))
@@ -379,13 +676,26 @@ async def _reply_turn(prep: TurnPreparation, provider, cancel) -> AsyncIterator[
     started = time.monotonic()
     yield sse("model_request", {"id": tool_chat.SUBMIT, "stage": "answer", "model": prep.model,
         "provider_id": prep.provider_row["id"], "provider_name": prep.provider_row["name"],
-        "tools_mode": prep.tools_mode, "tool_choice": prep.tool_choice, "message_count": len(prep.messages)})
-    async for event in provider.stream(model=prep.model, messages=prep.messages, cancel=cancel,
-                                       tools=prep.tools_schemas, tool_choice=prep.tool_choice, params=prep.params):
+        "tools_mode": prep.tools_mode, "tool_choice": prep.tool_choice, "message_count": len(prep.messages),
+        "stream": prep.stream})
+    async for event in _call_provider_stream(
+        provider,
+        model=prep.model,
+        messages=prep.messages,
+        cancel=cancel,
+        tools=prep.tools_schemas,
+        tool_choice=prep.tool_choice,
+        params=prep.params,
+        stream=prep.stream,
+    ):
         if cancel.is_set():
             break
         chunk = ""
-        if event.type == "text":
+        if event.type == "reasoning" and event.text:
+            reasoning_chars += len(event.text)
+            prep.reasoning_chunks.append(event.text)
+            yield sse("reasoning_preview", {"text": event.text})
+        elif event.type == "text":
             text_chars += len(event.text)
             if simulated:
                 text.append(event.text)
@@ -454,7 +764,7 @@ async def _reply_turn(prep: TurnPreparation, provider, cancel) -> AsyncIterator[
 async def stream_turn(prep: TurnPreparation) -> AsyncIterator[str]:
     cancel = cancel_registry.get(prep.session_id) or cancel_registry.register(prep.session_id)
     yield sse("meta", {"turn": prep.turn, "provider": prep.provider_row.get("kind"), "model": prep.model,
-                       "warnings": prep.warnings, "protocol": "tool_context", "log_id": prep.log_id})
+                       "warnings": prep.warnings, "protocol": prep.protocol, "stream": prep.stream, "log_id": prep.log_id})
     try:
         if cancel.is_set():
             await _persist(prep, "cancelled")

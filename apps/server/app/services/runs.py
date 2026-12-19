@@ -19,10 +19,11 @@ _tasks: dict[str, asyncio.Task] = {}
 # Uncommitted previews live only for the active run; replay gets the current
 # prefix from memory, and completed runs read the committed message.
 _previews: dict[str, list[str]] = {}
+_reasoning_previews: dict[str, list[str]] = {}
 
 
 def submission_run(row: dict) -> bool:
-    return row.get("protocol") == "tool_context" or bool(row.get("document_mode"))
+    return row.get("protocol") in ("tool_context", "classic_chat") or bool(row.get("document_mode"))
 
 
 async def active_run(conn, session_id: str):
@@ -104,7 +105,7 @@ async def reserve(session_id: str, run_id: str, kind: str, body: dict):
             else:
                 cursor = await conn.execute(
                     "SELECT message_id FROM chat_runs WHERE session_id=? AND user_message_id=? "
-                    "AND (document_mode=1 OR protocol='tool_context') AND message_id IS NOT NULL "
+                    "AND (document_mode=1 OR protocol IN ('tool_context','classic_chat')) AND message_id IS NOT NULL "
                     "AND rowid>(SELECT rowid FROM chat_runs WHERE id=?) ORDER BY rowid DESC LIMIT 1",
                     (session_id, user_id, previous["id"]))
                 completed = await cursor.fetchone()
@@ -143,10 +144,21 @@ async def reserve(session_id: str, run_id: str, kind: str, body: dict):
             user_id = message["id"]
             if session["title"] == "新会话":
                 await conn.execute("UPDATE sessions SET title=? WHERE id=?", (body["text"][:36], session_id))
+        session_params = json.loads(session.get("params_json") or "{}")
+        snap = frozen_presets.snapshot_of(session)
+        run_protocol = (
+            str(
+                session_params.get("protocol")
+                or ((snap.get("pipeline") or {}).get("protocol") if snap else None)
+                or "tool_context"
+            )
+            if atomic_reply
+            else "summary"
+        )
         await conn.execute(
             "INSERT INTO chat_runs(id,session_id,kind,body_json,user_message_id,protocol,message_id,status,created_at,updated_at) "
             "VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (run_id, session_id, kind, request_identity(body, atomic_reply), user_id, "tool_context" if atomic_reply else "summary", completed_reply,
+            (run_id, session_id, kind, request_identity(body, atomic_reply), user_id, run_protocol, completed_reply,
              "done" if completed_reply else "preparing", store.now(), store.now()))
         if atomic_reply:
             # The acknowledgment commits with the user message, before any model request.
@@ -277,10 +289,13 @@ async def execute(row: dict):
                             terminal, result = name, data
                         elif name == "reply_preview":
                             _previews.setdefault(run_id, []).append(data["text"])
+                        elif name == "reasoning_preview":
+                            _reasoning_previews.setdefault(run_id, []).append(data["text"])
                         else:
                             await emit(conn, run_id, name, data, committed_reply=submission_run(row))
                             if name == "reply_committed":
                                 _previews.pop(run_id, None)
+                                _reasoning_previews.pop(run_id, None)
         except asyncio.CancelledError:
             terminal, result = "done", {"message_id": "", "cancelled": True}
         except Exception as exc:
@@ -291,6 +306,7 @@ async def execute(row: dict):
             }
         finally:
             _previews.pop(run_id, None)
+            _reasoning_previews.pop(run_id, None)
             if submission_run(row):
                 persisted = await get_run(conn, run_id)
                 if persisted["message_id"]:
@@ -307,6 +323,7 @@ async def execute(row: dict):
 
 async def events(run_id: str, after: int = 0):
     preview_cursor = 0
+    reasoning_cursor = 0
     while True:
         async with dbsession.connected() as conn:
             await conn.execute("BEGIN")
@@ -327,6 +344,12 @@ async def events(run_id: str, after: int = 0):
                 yield "id: %d\nevent: %s\ndata: %s\n\n" % (after, event["event"], event["data_json"])
         if not row or row["status"] not in ACTIVE:
             return
+        reasoning = _reasoning_previews.get(run_id, [])
+        if not row["message_id"] and len(reasoning) > reasoning_cursor:
+            rtext = "".join(reasoning[reasoning_cursor:])
+            rreset = reasoning_cursor == 0
+            reasoning_cursor = len(reasoning)
+            yield chat.sse("reasoning_preview", {"text": rtext, "reset": rreset})
         preview = _previews.get(run_id, [])
         if not row["message_id"] and len(preview) > preview_cursor:
             text = "".join(preview[preview_cursor:])
