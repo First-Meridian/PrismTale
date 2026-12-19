@@ -334,7 +334,9 @@ export default function Settings() {
         <div className="flex items-center justify-between text-xs text-ui-dim">
           <span className="font-semibold uppercase tracking-wide">数据备份与运行状态</span>
           <span className="font-mono">
-            {backupInfo.data ? `Schema v${backupInfo.data.schema_version} · ${formatBytes(backupInfo.data.db_size_bytes)}` : "SQLite WAL"}
+            {backupInfo.data
+              ? `Schema v${backupInfo.data.schema_version} · ${formatBytes(backupInfo.data.db_size_bytes)}${backupInfo.data.wal_size_bytes ? ` (+${formatBytes(backupInfo.data.wal_size_bytes)} WAL)` : ""}`
+              : "SQLite WAL"}
           </span>
         </div>
         <p className="mt-3 mb-4 text-xs leading-6 text-ui-dim">
@@ -342,12 +344,18 @@ export default function Settings() {
         </p>
         {backupInfo.data && (
           <div className="mb-4 flex flex-wrap gap-2 text-xs">
+            <span className={`badge ${backupInfo.data.auth_enabled ? "text-green-400" : ""}`}>
+              {backupInfo.data.auth_enabled ? "访问保护：已开启密码登录" : "访问保护：本地免密模式"}
+            </span>
             <span className="badge">会话 {backupInfo.data.counts?.sessions ?? 0}</span>
             <span className="badge">消息 {backupInfo.data.counts?.messages ?? 0}</span>
             <span className="badge">预设 {backupInfo.data.counts?.presets ?? 0}</span>
             <span className="badge">资料卡 {backupInfo.data.counts?.characters ?? 0}</span>
             <span className="badge">世界书 {backupInfo.data.counts?.lorebooks ?? 0}</span>
             <span className="badge">正则 {backupInfo.data.counts?.regex_rules ?? 0}</span>
+            {(backupInfo.data.counts?.variables_sessions ?? 0) > 0 && (
+              <span className="badge">含变量会话 {backupInfo.data.counts?.variables_sessions}</span>
+            )}
             <span className="badge">头像文件 {backupInfo.data.avatar_files_count ?? 0}</span>
           </div>
         )}

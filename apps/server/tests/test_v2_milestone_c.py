@@ -376,5 +376,105 @@ def test_optional_auth_cookie_bearer_and_online_backup_export(monkeypatch, tmp_p
             await http.post("/api/auth/logout")
             assert (await http.get("/api/sessions")).status_code == 401
             assert (await http.get("/api/sessions", headers={"Authorization": f"Bearer {token}"})).status_code == 200
+            info_auth = (await http.get("/api/backup/info", headers={"Authorization": f"Bearer {token}"})).json()
+            assert info_auth["auth_enabled"] is True
+            assert isinstance(info_auth["wal_size_bytes"], int)
+
+    asyncio.run(scenario())
+
+
+def test_polish_update_variable_stripped_from_history_globalvar_persisted_hotswap_slots_and_jsonl_meta():
+    async def scenario():
+        seen_calls = []
+        replies = iter([
+            "第一轮剧情。<UpdateVariable>_.set('stat_data.hp', 55);</UpdateVariable>",
+            "第二轮剧情。",
+        ])
+
+        class FakeSeq:
+            async def stream(self, *, model, messages, cancel=None, tools=None, tool_choice=None, params=None, stream=True):
+                seen_calls.append(messages)
+                yield Event(type="text", text=next(replies))
+
+        chat.set_provider_factory(lambda *_: FakeSeq())
+
+        async with client() as http:
+            # Provider with models in models table (no default_model) to verify JSONL model lookup
+            prov = (await http.post("/api/providers", json={
+                "name": "p_pol", "kind": "openai", "base_url": "https://example.test/v1", "api_key": "sk-p",
+                "models": ["claude-sonnet-4"],
+            })).json()
+            world = (await http.post("/api/materials", json={
+                "name": "蒸汽与星图", "content": "世界观：悬浮齿轮大陆。", "kind": "world_background",
+            })).json()
+            style = (await http.post("/api/materials", json={
+                "name": "冷峻叙事", "content": "文风：短句克制，注重环境细节。", "kind": "writing_style",
+            })).json()
+            await http.post("/api/lorebooks", json={
+                "name": "全局日历",
+                "scope": "global",
+                "entries": [{
+                    "comment": "推进全局天数",
+                    "constant": True,
+                    "position": 0,
+                    "content": "{{setglobalvar::world_day::9}}当前第{{getglobalvar::world_day}}日",
+                }],
+            })
+
+            # Plain session (no preset): hot-swap world + style -> injected into outgoing prompt!
+            sess = (await http.post("/api/sessions", json={
+                "provider_id": prov["id"],
+                "model": "claude-sonnet-4",
+                "protocol": "classic_chat",
+            })).json()
+            swapped = (await http.put(f"/api/sessions/{sess['id']}/materials", json={
+                "world_card_id": world["id"],
+                "style_card_id": style["id"],
+            })).json()
+            assert swapped["world_card_id"] == world["id"]
+            assert swapped["style_card_id"] == style["id"]
+
+            r1 = await http.post(f"/api/sessions/{sess['id']}/chat", json={"text": "出发探索"})
+            assert frames(r1.text)[-1][0] == "done"
+            sent1 = "\n".join(m["content"] for m in seen_calls[0])
+            assert "悬浮齿轮大陆" in sent1
+            assert "短句克制" in sent1
+            assert "当前第9日" in sent1
+
+            # Verify {{setglobalvar}} persisted to global macros setting
+            g_macros = (await http.get("/api/settings/macros")).json()["macros"]
+            assert g_macros.get("world_day") == "9"
+
+            # Turn 2: prior <UpdateVariable> block must be stripped from outgoing history!
+            r2 = await http.post(f"/api/sessions/{sess['id']}/chat", json={"text": "继续"})
+            assert frames(r2.text)[-1][0] == "done"
+            sent2 = "\n".join(m["content"] for m in seen_calls[1])
+            assert "第一轮剧情。" in sent2
+            assert "<UpdateVariable>" not in sent2
+            assert "_.set('stat_data.hp'" not in sent2
+
+            # JSONL import preserves extra.reasoning, chat_metadata.variables, and picks provider model
+            jsonl_payload = "\n".join([
+                json.dumps({
+                    "user_name": "旅人",
+                    "character_name": "星见",
+                    "chat_metadata": {"variables": {"stat_data": {"gold": 250}}},
+                }),
+                json.dumps({"name": "旅人", "is_user": True, "mes": "查看钱包"}),
+                json.dumps({
+                    "name": "星见",
+                    "is_user": False,
+                    "mes": "你还有 250 金币。",
+                    "extra": {"reasoning": "先检查变量 gold=250 再回答。"},
+                }),
+            ]).encode("utf-8")
+            com = (await http.post("/api/import/commit?filename=mvu_chat.jsonl", content=jsonl_payload)).json()
+            imported_sess = (await http.get(f"/api/sessions/{com['id']}")).json()
+            assert imported_sess["model"] == "claude-sonnet-4"
+            imported_vars = (await http.get(f"/api/sessions/{com['id']}/variables")).json()["variables"]
+            assert imported_vars["stat_data"]["gold"] == 250
+            imported_msgs = (await http.get(f"/api/sessions/{com['id']}/messages")).json()["items"]
+            ai_msg = next(m for m in imported_msgs if m["role"] == "assistant")
+            assert ai_msg["meta"]["reasoning"] == "先检查变量 gold=250 再回答。"
 
     asyncio.run(scenario())

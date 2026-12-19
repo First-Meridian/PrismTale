@@ -29,6 +29,7 @@ from . import (
     presets as preset_service,
     regex_rules,
     session_import_search,
+    variables as var_service,
 )
 
 MAX_SMART_IMPORT_BYTES = 25 * 1024 * 1024
@@ -151,11 +152,14 @@ def _parse_st_jsonl(raw_bytes: bytes, filename: str) -> Dict[str, Any]:
     if not char_name:
         first_ai = next((t for t in turns if not t.get("is_user") and t.get("name")), None)
         char_name = str(first_ai["name"]) if first_ai else _stem(filename)
+    chat_meta = metadata.get("chat_metadata") if isinstance(metadata.get("chat_metadata"), dict) else {}
+    raw_vars = chat_meta.get("variables") if isinstance(chat_meta.get("variables"), dict) else {}
     return {
         "title": f"{char_name} · 导入对话",
         "character_name": char_name,
         "user_name": str(metadata.get("user_name") or "用户"),
         "turns": turns,
+        "variables": raw_vars,
     }
 
 
@@ -380,7 +384,14 @@ async def _import_st_chat_jsonl(conn: aiosqlite.Connection, chat_data: Dict[str,
     providers = await store.list_providers(conn)
     provider = next((p for p in providers if p.get("enabled", 1)), providers[0] if providers else None)
     provider_id = provider["id"] if provider else None
-    model_name = (provider.get("default_model") or (provider.get("models") or ["imported"])[0]) if provider else "imported"
+    model_name = "imported"
+    if provider:
+        if provider.get("default_model"):
+            model_name = str(provider["default_model"])
+        else:
+            prov_models = await store.list_models(conn, provider["id"])
+            if prov_models:
+                model_name = str(prov_models[0]["name"])
     title = (title_override or "").strip() or chat_data["title"]
     created = await store.insert_session(
         conn,
@@ -391,6 +402,8 @@ async def _import_st_chat_jsonl(conn: aiosqlite.Connection, chat_data: Dict[str,
         commit=False,
     )
     session_id = created["id"]
+    if isinstance(chat_data.get("variables"), dict) and chat_data["variables"]:
+        await var_service.set_chat_variables(conn, session_id, chat_data["variables"], merge=False, commit=False)
     last_user_id: Optional[str] = None
     msg_count = 0
 
@@ -424,6 +437,8 @@ async def _import_st_chat_jsonl(conn: aiosqlite.Connection, chat_data: Dict[str,
             swipe_idx = turn.get("swipe_id")
             if not isinstance(swipe_idx, int) or swipe_idx < 0 or swipe_idx >= len(swipes):
                 swipe_idx = swipes.index(primary) if primary in swipes else len(swipes) - 1
+            extra_obj = turn.get("extra") if isinstance(turn.get("extra"), dict) else {}
+            swipe_info = turn.get("swipe_info") if isinstance(turn.get("swipe_info"), list) else []
             for idx, body in enumerate(swipes):
                 is_selected = idx == swipe_idx
                 meta: Dict[str, Any] = {
@@ -431,6 +446,15 @@ async def _import_st_chat_jsonl(conn: aiosqlite.Connection, chat_data: Dict[str,
                     "imported_from": "sillytavern_jsonl",
                     "card_name": str(turn.get("name") or chat_data["character_name"]),
                 }
+                reasoning_val = None
+                if idx < len(swipe_info) and isinstance(swipe_info[idx], dict):
+                    s_extra = swipe_info[idx].get("extra")
+                    if isinstance(s_extra, dict) and isinstance(s_extra.get("reasoning"), str) and s_extra["reasoning"].strip():
+                        reasoning_val = s_extra["reasoning"].strip()
+                if not reasoning_val and is_selected and isinstance(extra_obj.get("reasoning"), str) and extra_obj["reasoning"].strip():
+                    reasoning_val = extra_obj["reasoning"].strip()
+                if reasoning_val:
+                    meta["reasoning"] = reasoning_val
                 if last_user_id is None and is_selected:
                     meta["greeting"] = True
                     meta["greeting_index"] = 0
@@ -591,11 +615,13 @@ async def commit_upload(
     if kind == "prismtale_session":
         payload = json.loads(raw_bytes.decode("utf-8-sig"))
         row = await session_import_search.import_session_payload(conn, payload)
+        if name_override and name_override.strip():
+            await conn.execute("UPDATE sessions SET title=? WHERE id=?", (final_name[:200], row["id"]))
         await conn.commit()
         return {
             "kind": kind,
             "id": row["id"],
-            "name": row.get("title") or final_name,
+            "name": final_name[:200] if (name_override and name_override.strip()) else (row.get("title") or final_name),
             "route": f"/chat/{row['id']}",
             "details": {},
         }

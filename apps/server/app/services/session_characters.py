@@ -315,6 +315,62 @@ async def update_session_characters(
     return updated_row
 
 
+_MATERIAL_SLOT_TITLES = {
+    "user_profile": ("user_profile", "用户身份资料"),
+    "world_background": ("world_background", "世界观背景"),
+    "writing_style": ("writing_style", "文风指导"),
+}
+
+
+def ensure_material_slot(pipeline: Pipeline, field: str) -> Tuple[Layer, Fragment]:
+    for layer in pipeline.layers:
+        for frag in layer.fragments:
+            if (frag.fill_field or layer.fill_field) == field:
+                return layer, frag
+
+    preset_fields.normalize_bindings(pipeline)
+    preset_fields.ensure_context_slot(pipeline)
+    used = {layer.id for layer in pipeline.layers} | {frag.id for frag in pipeline.fragments()}
+
+    def unique_id(base: str) -> str:
+        ident = base
+        while ident in used:
+            ident += "_"
+        used.add(ident)
+        return ident
+
+    ctx_frag = next(
+        (frag for layer in pipeline.layers for frag in layer.fragments if frag.fill_field == "conversation_context"),
+        None,
+    )
+    if ctx_frag is not None:
+        insert_order = ctx_frag.order
+        for frag in pipeline.fragments():
+            if frag.order >= insert_order:
+                frag.order += 1
+    else:
+        insert_order = max((frag.order for frag in pipeline.fragments()), default=-1) + 1
+
+    base_id, label = _MATERIAL_SLOT_TITLES.get(field, (field, field))
+    frag = Fragment(
+        id=unique_id(base_id),
+        name=label,
+        role="system",
+        fill_field=field,
+        collapse="never",
+        order=insert_order,
+    )
+    layer = Layer(
+        id=unique_id(f"session_{base_id}"),
+        name=f"会话{label}",
+        collapse="never",
+        injection=Injection(mode="ordered"),
+        fragments=[frag],
+    )
+    pipeline.layers.append(layer)
+    return layer, frag
+
+
 def extract_session_material_ids(row: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
     """Return (world_card_id, style_card_id) currently attached to the session."""
     snapshot = frozen_presets.snapshot_of(row)
@@ -409,15 +465,28 @@ async def update_session_materials(
                 "world_background": next_world,
                 "writing_style": next_style,
             }
-            for layer in pipeline.layers:
-                for frag in layer.fragments:
-                    ff = frag.fill_field or layer.fill_field
-                    if ff == "user_profile" and "user_card_id" in fields_set:
-                        frag.content = character_cards.render_field("user_profile", selection)
-                    elif ff == "world_background" and "world_card_id" in fields_set:
-                        frag.content = character_cards.render_field("world_background", selection)
-                    elif ff == "writing_style" and "style_card_id" in fields_set:
-                        frag.content = character_cards.render_field("writing_style", selection)
+            for target_field, card_obj, req_key in (
+                ("user_profile", next_user, "user_card_id"),
+                ("world_background", next_world, "world_card_id"),
+                ("writing_style", next_style, "style_card_id"),
+            ):
+                if req_key not in fields_set:
+                    continue
+                rendered_val = character_cards.render_field(target_field, selection)
+                matched_slots = [
+                    (layer, frag)
+                    for layer in pipeline.layers
+                    for frag in layer.fragments
+                    if (frag.fill_field or layer.fill_field) == target_field
+                ]
+                if not matched_slots and card_obj is not None and rendered_val.strip():
+                    matched_slots = [ensure_material_slot(pipeline, target_field)]
+                for layer, frag in matched_slots:
+                    frag.content = rendered_val
+                    if card_obj is not None and rendered_val.strip() and not (frag.enabled and (layer.enabled or frag.locked)):
+                        frag.enabled = True
+                        if not layer.enabled:
+                            frag.locked = True
             if "user_card_id" in fields_set:
                 apply_active_characters_to_pipeline(pipeline, updated_snapshot, params)
             spec = pipeline.to_dict()

@@ -497,6 +497,17 @@ export const Markdown = memo(function Markdown({
       <summary>姿态与状态 <span>点击展开 / 收起</span></summary>
       <div className="message-pose-content"><MarkdownBody text={part.text} streaming={streaming} allowExternalMedia={effectivePrefs.allowExternalMedia} /></div>
     </details>;
+    if (part.kind === "var_update") {
+      if (streaming && !part.closed) {
+        return <p key={part.start} className="mt-2 inline-flex items-center gap-1.5 text-xs text-ui-dim"><LoaderCircle size={12} className="animate-spin" />正在更新会话变量…</p>;
+      }
+      const trimmedVar = part.text.trim();
+      if (!trimmedVar) return null;
+      return <details key={part.start} className="message-pose">
+        <summary>会话变量更新 <span>点击查看原始指令</span></summary>
+        <div className="message-pose-content"><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-5 text-ui-dim">{trimmedVar}</pre></div>
+      </details>;
+    }
     const { leadingText, choices } = parseChoices(part.text);
     const disabled = choicesDisabled || streaming || !part.closed || !onChoice;
     return <section key={part.start} className="message-choices" aria-label="可选回复">

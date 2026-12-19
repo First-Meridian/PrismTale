@@ -23,17 +23,15 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 _VAR_MACRO_RE = re.compile(
-    r"\{\{\s*(getvar|setvar|addvar|incvar|decvar|getglobalvar|setglobalvar)::([^}]*?)\s*\}\}",
+    r"\{\{\s*(getvar|setvar|addvar|incvar|decvar|getglobalvar|setglobalvar|addglobalvar|incglobalvar|decglobalvar)::([^}]*?)\s*\}\}",
     re.IGNORECASE,
 )
-_TEMPLATE_TAG_RE = re.compile(r"<%([=#-]?)([\s\S]*?)%>")
+_TEMPLATE_TAG_RE = re.compile(r"<%([=#_-]?)([\s\S]*?)[_-]?%>")
 _UPDATE_BLOCK_RE = re.compile(
     r"<(?:UpdateVariable|update_variable)\b[^>]*>([\s\S]*?)</(?:UpdateVariable|update_variable)\s*>",
     re.IGNORECASE,
 )
-_LODASH_CALL_RE = re.compile(
-    r"_\.(set|add|unset|assign)\s*\(\s*(['\"])([^'\"]+)\2(?:\s*,\s*([\s\S]*?))?\s*\)\s*;?",
-)
+_LODASH_CALL_HEAD_RE = re.compile(r"_\.(set|add|unset|assign)\s*\(")
 
 _MAX_EXPR_TOKENS = 256
 _MAX_EXPR_DEPTH = 24
@@ -48,6 +46,41 @@ def _normalize_path(path: str) -> List[str]:
     if cleaned.startswith("/"):
         # RFC 6901 JSON Pointer -> segments
         parts = [p.replace("~1", "/").replace("~0", "~") for p in cleaned.lstrip("/").split("/") if p]
+        return parts
+    # Support both dot paths (`stat_data.hp`) and bracket notation (`stat_data['好感度']`, `party[0].name`)
+    if "[" in cleaned:
+        parts: List[str] = []
+        i = 0
+        n = len(cleaned)
+        buf: List[str] = []
+        while i < n:
+            ch = cleaned[i]
+            if ch == ".":
+                seg = "".join(buf).strip()
+                if seg:
+                    parts.append(seg)
+                buf = []
+                i += 1
+            elif ch == "[":
+                seg = "".join(buf).strip()
+                if seg:
+                    parts.append(seg)
+                buf = []
+                close = cleaned.find("]", i + 1)
+                if close < 0:
+                    break
+                inner = cleaned[i + 1 : close].strip()
+                if len(inner) >= 2 and inner[0] == inner[-1] and inner[0] in ("'", '"'):
+                    inner = inner[1:-1]
+                if inner:
+                    parts.append(inner)
+                i = close + 1
+            else:
+                buf.append(ch)
+                i += 1
+        tail = "".join(buf).strip()
+        if tail:
+            parts.append(tail)
         return parts
     return [seg.strip() for seg in cleaned.split(".") if seg.strip()]
 
@@ -277,6 +310,34 @@ def apply_variable_macros(
             cur_global = set_var_path(cur_global, key, parsed)
             mutations.append({"scope": "global", "op": "set", "path": key, "old": old, "new": parsed})
             return ""
+        if op == "addglobalvar":
+            key, sep, raw_delta = rest.partition("::")
+            key = key.strip()
+            if not key or not sep:
+                return ""
+            old = get_var_path(cur_global, key, None)
+            cur_global = add_var_path(cur_global, key, parse_scalar_value(raw_delta.strip()))
+            new = get_var_path(cur_global, key, None)
+            mutations.append({"scope": "global", "op": "add", "path": key, "old": old, "new": new})
+            return ""
+        if op == "incglobalvar":
+            key = rest.strip()
+            if not key:
+                return ""
+            old = get_var_path(cur_global, key, 0)
+            cur_global = add_var_path(cur_global, key, 1)
+            new = get_var_path(cur_global, key, None)
+            mutations.append({"scope": "global", "op": "inc", "path": key, "old": old, "new": new})
+            return format_var_value(new)
+        if op == "decglobalvar":
+            key = rest.strip()
+            if not key:
+                return ""
+            old = get_var_path(cur_global, key, 0)
+            cur_global = add_var_path(cur_global, key, -1)
+            new = get_var_path(cur_global, key, None)
+            mutations.append({"scope": "global", "op": "dec", "path": key, "old": old, "new": new})
+            return format_var_value(new)
         if op == "addvar":
             key, sep, raw_delta = rest.partition("::")
             key = key.strip()
@@ -329,7 +390,7 @@ _TOKEN_SPEC = re.compile(
     (?P<WS>\s+)
     | (?P<NUM>\d+(?:\.\d+)?)
     | (?P<STR>'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")
-    | (?P<OP>===|!==|==|!=|<=|>=|&&|\|\||[+\-*/%<>!?():,.])
+    | (?P<OP>===|!==|==|!=|<=|>=|&&|\|\||[+\-*/%<>!?():,.\[\]])
     | (?P<IDENT>[A-Za-z_$][A-Za-z0-9_$]*)
     """,
     re.VERBOSE,
@@ -573,6 +634,13 @@ class _ExprParser:
             return get_var_path(self.global_vars, path, default)
         if name in ("hasvar", "has_var"):
             return has_var_path(self.variables, str(args[0]) if args else "")
+        if name == "_.get":
+            obj = args[0] if args else self.variables
+            path = str(args[1]) if len(args) > 1 else ""
+            default = args[2] if len(args) > 2 else None
+            if isinstance(obj, Mapping):
+                return get_var_path(obj, path, default)
+            return default
         if name == "Number":
             n = _as_number(args[0] if args else 0)
             if n is None:
@@ -605,36 +673,95 @@ class _ExprParser:
             return int(v) if v.is_integer() else v
         raise TemplateExprError(f"Function not allowed: {name}")
 
+    def _parse_call_args(self) -> List[Any]:
+        args: List[Any] = []
+        if not self._match_op(")"):
+            while True:
+                args.append(self._ternary())
+                if self._match_op(","):
+                    continue
+                self._consume("OP", ")")
+                break
+        return args
+
+    def _step_value(self, current: Any, key: Any) -> Any:
+        if isinstance(current, Mapping):
+            s_key = str(key)
+            if s_key in current:
+                return current[s_key]
+            return None
+        if isinstance(current, list):
+            if key == "length":
+                return len(current)
+            if isinstance(key, int) and not isinstance(key, bool):
+                return current[key] if 0 <= key < len(current) else None
+            if isinstance(key, str) and key.isdigit():
+                idx = int(key)
+                return current[idx] if 0 <= idx < len(current) else None
+            return None
+        if isinstance(current, str):
+            if key == "length":
+                return len(current)
+            return None
+        return None
+
+    def _call_safe_method(self, target: Any, method: str, args: List[Any]) -> Any:
+        if method == "includes":
+            needle = args[0] if args else None
+            if isinstance(target, list):
+                return any(_js_loose_eq(item, needle) for item in target)
+            if isinstance(target, str):
+                return format_var_value(needle) in target
+            return False
+        if method == "startsWith" and isinstance(target, str):
+            return target.startswith(format_var_value(args[0] if args else ""))
+        if method == "endsWith" and isinstance(target, str):
+            return target.endswith(format_var_value(args[0] if args else ""))
+        raise TemplateExprError(f"Method not allowed: {method}")
+
     def _primary(self) -> Any:
         tok = self._peek()
         if tok.kind in ("NUM", "STR", "BOOL", "NULL"):
             self.pos += 1
-            return tok.value
-        if self._match_op("("):
+            val: Any = tok.value
+        elif self._match_op("("):
             val = self._ternary()
             self._consume("OP", ")")
-            return val
-        if tok.kind == "IDENT":
+        elif tok.kind == "IDENT":
             self.pos += 1
-            parts = [str(tok.value)]
-            while self._match_op("."):
-                nxt = self._consume("IDENT")
-                parts.append(str(nxt.value))
-            dotted = ".".join(parts)
-            if self._match_op("("):
-                args: List[Any] = []
-                if not self._match_op(")"):
-                    while True:
-                        args.append(self._ternary())
-                        if self._match_op(","):
-                            continue
-                        self._consume("OP", ")")
-                        break
-                return self._call_builtin(dotted, args)
-            if parts[0] in ("vars", "variables") and len(parts) > 1:
-                return get_var_path(self.variables, ".".join(parts[1:]), None)
-            return get_var_path(self.variables, dotted, None)
-        raise TemplateExprError(f"Unexpected token: {tok.value!r}")
+            root = str(tok.value)
+            # Check direct builtin calls (`getvar(...)`, `Math.max(...)`, `_.get(...)`)
+            if self._peek().kind == "OP" and self._peek().value == "(":
+                self.pos += 1
+                val = self._call_builtin(root, self._parse_call_args())
+            elif root in ("Math", "_") and self._peek().kind == "OP" and self._peek().value == ".":
+                self.pos += 1
+                fn_tok = self._consume("IDENT")
+                self._consume("OP", "(")
+                val = self._call_builtin(f"{root}.{fn_tok.value}", self._parse_call_args())
+            elif root in ("vars", "variables"):
+                val = self.variables
+            else:
+                val = self.variables.get(root) if isinstance(self.variables, Mapping) else None
+        else:
+            raise TemplateExprError(f"Unexpected token: {tok.value!r}")
+
+        # Chained member access (`.prop`, `['中文键']`, `[0]`) & safe method calls (`.includes(...)`)
+        while True:
+            if self._match_op("."):
+                prop_tok = self._consume("IDENT")
+                prop = str(prop_tok.value)
+                if self._match_op("("):
+                    val = self._call_safe_method(val, prop, self._parse_call_args())
+                else:
+                    val = self._step_value(val, prop)
+            elif self._match_op("["):
+                idx_val = self._ternary()
+                self._consume("OP", "]")
+                val = self._step_value(val, idx_val)
+            else:
+                break
+        return val
 
 
 def eval_template_expr(
@@ -780,6 +907,63 @@ def _strip_code_fences(text: str) -> str:
     )
 
 
+def _iter_lodash_calls(block: str) -> List[Tuple[str, str, str]]:
+    """Extract balanced `_.set/add/unset/assign(path, raw_val...)` calls safely."""
+    results: List[Tuple[str, str, str]] = []
+    pos = 0
+    n = len(block)
+    while pos < n:
+        m = _LODASH_CALL_HEAD_RE.search(block, pos)
+        if not m:
+            break
+        fn = m.group(1)
+        idx = m.end()
+        depth = 1
+        in_str: Optional[str] = None
+        while idx < n and depth > 0:
+            ch = block[idx]
+            if in_str:
+                if ch == "\\" and idx + 1 < n:
+                    idx += 2
+                    continue
+                if ch == in_str:
+                    in_str = None
+            else:
+                if ch in ("'", '"'):
+                    in_str = ch
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+            idx += 1
+        if depth != 0:
+            pos = m.end()
+            continue
+        inner = block[m.end() : idx].strip()
+        pos = idx + 1
+        if not inner or inner[0] not in ("'", '"'):
+            continue
+        quote = inner[0]
+        end_q = 1
+        while end_q < len(inner):
+            if inner[end_q] == "\\" and end_q + 1 < len(inner):
+                end_q += 2
+                continue
+            if inner[end_q] == quote:
+                break
+            end_q += 1
+        if end_q >= len(inner):
+            continue
+        path = inner[1:end_q].replace(f"\\{quote}", quote).strip()
+        rest = inner[end_q + 1 :].strip()
+        raw_val = rest[1:].strip() if rest.startswith(",") else ""
+        if path:
+            results.append((fn, path, raw_val))
+    return results
+
+
 def _parse_arg_value(raw_arg: str) -> Any:
     s = raw_arg.strip()
     # Ignore optional trailing comment/explanation arg in _.set('path', value, 'reason')
@@ -869,11 +1053,8 @@ def extract_variable_updates(
                 ops.append({"op": "merge", "path": "$", "old": None, "new": parsed})
                 continue
 
-        # 2. Parse declarative _.set / _.add / _.unset / _.assign calls
-        for call in _LODASH_CALL_RE.finditer(block):
-            fn = call.group(1)
-            path = call.group(3).strip()
-            raw_val = call.group(4) or ""
+        # 2. Parse declarative _.set / _.add / _.unset / _.assign calls (balanced parens)
+        for fn, path, raw_val in _iter_lodash_calls(block):
             old = get_var_path(updated, path, None)
             if fn == "set":
                 val = _parse_arg_value(raw_val)

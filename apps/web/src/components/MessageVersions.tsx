@@ -85,7 +85,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
     <span>{index + 1} / {total}</span><button type="button" className="icon-button" aria-label="下一版回复" disabled={index === total - 1} onClick={() => { if (index < total - 1) setShownId(variants[index + 1]?.id ?? pendingId!); }}><ChevronRight size={15} /></button></div>;
   if (pendingId && shownId === pendingId && regeneration) return <StreamingReply
     turn={{ ...regeneration.turn, committedReplyId: regeneration.committedReplyId }} run={regeneration.run} busy={regeneration.busy} userMessageId={regeneration.userMessageId} postprocess={postprocess} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} userName={userName} charName={charName}>
-    <div className="message-actions flex-wrap">{controls}<span className="text-xs text-ui-dim">新版本 · {regeneration.committedReplyId ? "已保存" : "尚未保存"}</span></div>
+    <div className="message-actions flex-wrap">{controls}<span className="text-xs text-ui-dim">{regeneration.turn.kind === "continue" ? (regeneration.committedReplyId ? "续写版本 · 已保存" : "续写中 · 将生成新版本") : `新版本 · ${regeneration.committedReplyId ? "已保存" : "尚未保存"}`}</span></div>
   </StreamingReply>;
   const message = variants[index];
   const isGreeting = Boolean(message.meta.greeting) && !message.reply_to_id;

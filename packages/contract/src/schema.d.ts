@@ -1631,6 +1631,11 @@ export interface components {
         };
         /** BackupInfoOut */
         BackupInfoOut: {
+            /**
+             * Auth Enabled
+             * @default false
+             */
+            auth_enabled: boolean;
             /** Avatar Files Count */
             avatar_files_count: number;
             /** Counts */
@@ -1641,6 +1646,11 @@ export interface components {
             db_size_bytes: number;
             /** Schema Version */
             schema_version: number;
+            /**
+             * Wal Size Bytes
+             * @default 0
+             */
+            wal_size_bytes: number;
         };
         /** CharacterCardIn */
         CharacterCardIn: {

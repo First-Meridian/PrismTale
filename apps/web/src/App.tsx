@@ -25,6 +25,28 @@ const Materials = lazy(() => import("./routes/Materials"));
 const Lorebooks = lazy(() => import("./routes/Lorebooks"));
 const RegexRules = lazy(() => import("./routes/RegexRules"));
 
+const IMPORT_SUMMARY_LABELS: Record<string, (val: unknown) => string> = {
+  card_spec: (v) => `规格：${String(v).replace("chara_card_", "CC").toUpperCase()}`,
+  has_avatar: (v) => (v ? "含角色头像" : "无内嵌头像"),
+  asset_count: (v) => `内置资源：${String(v)} 个`,
+  greetings_count: (v) => `开场白：${String(v)} 条`,
+  worldbook_entries: (v) => `内嵌世界书：${String(v)} 条`,
+  regex_count: (v) => `正则脚本：${String(v)} 条`,
+  turns_count: (v) => `对话楼层：${String(v)} 层`,
+  messages_with_swipes: (v) => `含多版本：${String(v)} 条`,
+  character_name: (v) => `角色：${String(v)}`,
+  user_name: (v) => `用户：${String(v)}`,
+  qr_count: (v) => `快速回复：${String(v)} 条`,
+  messages_count: (v) => `消息数：${String(v)} 条`,
+  blocks_count: (v) => `提示词块：${String(v)} 个`,
+  entries_count: (v) => `世界书条目：${String(v)} 条`,
+};
+
+function formatImportSummaryChip(key: string, value: unknown): string {
+  const formatter = IMPORT_SUMMARY_LABELS[key];
+  return formatter ? formatter(value) : `${key}: ${String(value)}`;
+}
+
 const NAV = [
   { to: "/presets", label: "预设库", icon: Layers },
   { to: "/lorebooks", label: "世界书", icon: BookOpen },
@@ -80,6 +102,14 @@ export default function App() {
     sessions: all,
     currentId,
   });
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
+    };
+    window.addEventListener("prismtale:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("prismtale:unauthorized", onUnauthorized);
+  }, [queryClient]);
 
   useEffect(() => {
     const unlock = () => unlockNotificationAudio();
@@ -253,6 +283,15 @@ export default function App() {
     const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next;
   });
   const compactRoute = location.pathname === "/" || Boolean(currentId) || /^\/presets\/.+/.test(location.pathname);
+
+  if (authStatus.isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-ui-bg text-ui-dim gap-2 text-sm">
+        <LoaderCircle size={16} className="animate-spin" />
+        <span>正在连接 PrismTale…</span>
+      </div>
+    );
+  }
 
   if (authBlocked) {
     return (
@@ -448,7 +487,7 @@ export default function App() {
               {importInspect.summary && Object.keys(importInspect.summary).length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {Object.entries(importInspect.summary).map(([k, v]) => (
-                    <span key={k} className="badge font-mono">{k}: {String(v)}</span>
+                    <span key={k} className="badge">{formatImportSummaryChip(k, v)}</span>
                   ))}
                 </div>
               )}
@@ -466,6 +505,11 @@ export default function App() {
           )}
         </div>
         <div className="dialog-actions">
+          {importFile && (
+            <button type="button" className="btn subtle mr-auto" disabled={importBusy} onClick={() => importInput.current?.click()}>
+              更换文件
+            </button>
+          )}
           <button type="button" className="btn" disabled={importBusy} onClick={() => { setSmartImportOpen(false); resetSmartImport(); }}>取消</button>
           <button
             type="button"

@@ -115,7 +115,7 @@ export function applyDisplayRegexRules(
 }
 
 export type MessagePart = {
-  kind: "markdown" | "pose" | "choices" | "thinking";
+  kind: "markdown" | "pose" | "choices" | "thinking" | "var_update";
   text: string;
   start: number;
   closed: boolean;
@@ -129,10 +129,10 @@ function escapedAt(text: string, index: number) {
 
 export function splitMessageContent(text: string, streaming = false): MessagePart[] {
   const parts: MessagePart[] = [];
-  const tokens = /(^ {0,3}(`{3,}|~{3,})[^\r\n]*(?:\r?\n|$))|(`+)|(<(\/?)(pose|choices|think|thinking)\s*>)/gim;
+  const tokens = /(^ {0,3}(`{3,}|~{3,})[^\r\n]*(?:\r?\n|$))|(`+)|(<(\/?)(pose|choices|think|thinking|updatevariable|update_variable)(?:\s[^>]*)?>)/gim;
   let plainStart = 0;
   let protectedUntil = 0;
-  let opened: { kind: "pose" | "choices" | "thinking"; tag: string; start: number; contentStart: number } | undefined;
+  let opened: { kind: "pose" | "choices" | "thinking" | "var_update"; tag: string; start: number; contentStart: number } | undefined;
   const append = (part: MessagePart) => {
     if (part.text.trim() || part.kind !== "markdown") parts.push(part);
   };
@@ -160,7 +160,13 @@ export function splitMessageContent(text: string, streaming = false): MessagePar
       continue;
     }
     const rawTag = match[6].toLowerCase();
-    const kind = (rawTag === "think" || rawTag === "thinking" ? "thinking" : rawTag) as "pose" | "choices" | "thinking";
+    const kind = (
+      rawTag === "think" || rawTag === "thinking"
+        ? "thinking"
+        : rawTag === "updatevariable" || rawTag === "update_variable"
+          ? "var_update"
+          : rawTag
+    ) as "pose" | "choices" | "thinking" | "var_update";
     if (!match[5] && !opened) {
       append({ kind: "markdown", text: text.slice(plainStart, match.index), start: plainStart, closed: true });
       opened = { kind, tag: rawTag, start: match.index, contentStart: tokens.lastIndex };
@@ -175,8 +181,8 @@ export function splitMessageContent(text: string, streaming = false): MessagePar
   if (streaming) {
     const angle = text.lastIndexOf("<");
     const suffix = text.slice(angle).toLowerCase();
-    if (angle >= protectedUntil && (["<pose>", "</pose>", "<choices>", "</choices>", "<think>", "</think>", "<thinking>", "</thinking>"].some((tag) => tag.startsWith(suffix))
-      || /^<\/?(?:pose|choices|think|thinking)\s*$/.test(suffix)) && !escapedAt(text, angle)) visibleEnd = angle;
+    if (angle >= protectedUntil && (["<pose>", "</pose>", "<choices>", "</choices>", "<think>", "</think>", "<thinking>", "</thinking>", "<updatevariable>", "</updatevariable>", "<update_variable>", "</update_variable>"].some((tag) => tag.startsWith(suffix))
+      || /^<\/?(?:pose|choices|think|thinking|updatevariable|update_variable)\s*$/.test(suffix)) && !escapedAt(text, angle)) visibleEnd = angle;
   }
   if (opened) {
     append({ kind: opened.kind, text: text.slice(opened.contentStart, visibleEnd), start: opened.start, closed: false });
@@ -202,7 +208,7 @@ export type PostprocessConfig = {
   rules?: PostprocessRuleLike[];
 } | null;
 
-const DEFAULT_STRIP_TAGS = ["pose", "choices"];
+const DEFAULT_STRIP_TAGS = ["pose", "choices", "updatevariable", "update_variable"];
 const VALID_TAG_RE = /^[a-zA-Z][a-zA-Z0-9_-]{0,49}$/;
 
 export function normalizeStripTags(postprocess?: PostprocessConfig): string[] {

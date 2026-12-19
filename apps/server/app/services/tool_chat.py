@@ -42,7 +42,7 @@ REVISION_GUIDE = (
 )
 
 
-DEFAULT_STRIP_TAGS = ("pose", "choices")
+DEFAULT_STRIP_TAGS = ("pose", "choices", "updatevariable", "update_variable")
 _VALID_TAG_NAME = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]{0,49}$")
 _INLINE_TICKS = re.compile(r"`+")
 _LEADING_BLANK_LINES = re.compile(r"^(?:[ \t]*\r?\n)+")

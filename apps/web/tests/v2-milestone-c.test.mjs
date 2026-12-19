@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import React from "react";
 import ts from "typescript";
-import { buildSandboxedSrcdoc } from "../src/lib/messageContent.ts";
+import { buildSandboxedSrcdoc, splitMessageContent, stripAssistantUiTags } from "../src/lib/messageContent.ts";
 import { regenerationView } from "../src/lib/regeneration.ts";
 import * as guidanceSnippets from "../src/lib/guidanceSnippets.ts";
 import { EMPTY_TURN } from "../src/stores/stream.ts";
@@ -169,4 +169,24 @@ test("MessageVersions renders Continue, Hide/Restore Context controls, and conti
   const badgesHidden = treeHidden.filter((n) => n.props.className === "badge").map((n) => React.Children.toArray(n.props.children).join(""));
   assert.ok(badgesHidden.includes("已隐藏 · 未纳入上下文"));
   assert.ok(treeHidden.find((n) => n.type === "button" && React.Children.toArray(n.props.children).includes("恢复上下文")));
+});
+
+test("splitMessageContent folds UpdateVariable blocks and stripAssistantUiTags excludes them from prompt history", () => {
+  const raw = "激战过后。\n<UpdateVariable>\n_.add('stat_data.hp', -30);\n</UpdateVariable>";
+  const parts = splitMessageContent(raw, false);
+  assert.equal(parts.length, 2);
+  assert.equal(parts[0].kind, "markdown");
+  assert.match(parts[0].text, /激战过后/);
+  assert.equal(parts[1].kind, "var_update");
+  assert.equal(parts[1].closed, true);
+  assert.match(parts[1].text, /stat_data\.hp/);
+
+  // Streaming holds partial opening tag so raw XML never flashes
+  const partial = splitMessageContent("剧情推进。<UpdateVar", true);
+  assert.equal(partial.length, 1);
+  assert.equal(partial[0].text, "剧情推进。");
+
+  // Default strip_tags removes UpdateVariable blocks when preparing model history
+  const cleaned = stripAssistantUiTags(raw);
+  assert.equal(cleaned.trim(), "激战过后。");
 });

@@ -1,6 +1,7 @@
 """Online transactional SQLite + avatar asset backup endpoints."""
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import sqlite3
@@ -14,6 +15,7 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field
 
 from ..db import session as dbsession
+from ..security import auth as auth_security
 from ..services import character_cards
 
 router = APIRouter(tags=["backup"])
@@ -21,8 +23,10 @@ router = APIRouter(tags=["backup"])
 
 class BackupInfoOut(BaseModel):
     db_size_bytes: int
+    wal_size_bytes: int = 0
     schema_version: int
     avatar_files_count: int
+    auth_enabled: bool = False
     counts: Dict[str, int] = Field(default_factory=dict)
 
 
@@ -30,6 +34,8 @@ class BackupInfoOut(BaseModel):
 async def backup_info():
     db_file = dbsession.db_path()
     db_size = db_file.stat().st_size if db_file.exists() else 0
+    wal_file = Path(f"{db_file}-wal")
+    wal_size = wal_file.stat().st_size if wal_file.exists() else 0
     avatars_root = character_cards.avatars_dir()
     avatar_count = sum(1 for p in avatars_root.iterdir() if p.is_file()) if avatars_root.is_dir() else 0
 
@@ -45,14 +51,17 @@ async def backup_info():
             ("characters", "SELECT COUNT(*) FROM character_cards WHERE deleted_at IS NULL"),
             ("lorebooks", "SELECT COUNT(*) FROM lorebooks"),
             ("regex_rules", "SELECT COUNT(*) FROM regex_rules"),
+            ("variables_sessions", "SELECT COUNT(DISTINCT session_id) FROM session_variables WHERE scope = 'chat'"),
         ):
             cur = await conn.execute(sql)
             counts[key] = int((await cur.fetchone())[0])
             await cur.close()
     return {
         "db_size_bytes": db_size,
+        "wal_size_bytes": wal_size,
         "schema_version": schema_version,
         "avatar_files_count": avatar_count,
+        "auth_enabled": auth_security.auth_enabled(),
         "counts": counts,
     }
 
@@ -92,7 +101,7 @@ def _create_backup_zip_bytes(db_file: Path, avatars_root: Path) -> bytes:
 async def export_backup():
     db_file = dbsession.db_path()
     avatars_root = character_cards.avatars_dir()
-    zip_bytes = _create_backup_zip_bytes(db_file, avatars_root)
+    zip_bytes = await asyncio.to_thread(_create_backup_zip_bytes, db_file, avatars_root)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     filename = f"prismtale-backup-{stamp}.zip"
     return Response(

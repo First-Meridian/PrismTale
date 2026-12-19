@@ -309,7 +309,9 @@ kbd { font-size: 10px; border: 1px solid var(--ui-line); border-radius: 4px; pad
 .preset-sync-button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--ui-focus); background: var(--ui-soft); color: var(--ui-ink); font-size: 11px; font-weight: 500; }
 .preset-sync-button:hover:not(:disabled) { background: var(--ui-hover); }
 .preset-sync-changes { max-height: 52vh; overflow-y: auto; border-top: 1px solid var(--ui-line); }
-.message-excluded { opacity: .6; }
+.message-excluded { opacity: .55; filter: saturate(.65); transition: opacity .15s, filter .15s; }
+.message-excluded:hover { opacity: .82; filter: saturate(.9); }
+.message-excluded .message-body { border-style: dashed; }
 .version-controls { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ui-dim); }
 .message-version-pending { min-height: 120px; display: flex; align-items: center; padding: 16px; border: 1px dashed var(--ui-line); border-radius: 10px; color: var(--ui-dim); }
 .message-delete-preview { margin-top: 14px; padding: 12px; border: 1px solid var(--ui-line); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow-y: auto; color: var(--ui-dim); font-size: 12px; }

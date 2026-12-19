@@ -72,6 +72,11 @@
       },
       "BackupInfoOut": {
         "properties": {
+          "auth_enabled": {
+            "default": false,
+            "title": "Auth Enabled",
+            "type": "boolean"
+          },
           "avatar_files_count": {
             "title": "Avatar Files Count",
             "type": "integer"
@@ -89,6 +94,11 @@
           },
           "schema_version": {
             "title": "Schema Version",
+            "type": "integer"
+          },
+          "wal_size_bytes": {
+            "default": 0,
+            "title": "Wal Size Bytes",
             "type": "integer"
           }
         },

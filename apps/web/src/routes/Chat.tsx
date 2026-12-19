@@ -93,6 +93,7 @@ export default function Chat() {
   });
   const [variablesDraft, setVariablesDraft] = useState("{}");
   const [variablesJsonError, setVariablesJsonError] = useState("");
+  const [preImpersonateDraft, setPreImpersonateDraft] = useState<string | null>(null);
   const [characterSearch, setCharacterSearch] = useState("");
   const preferences = useQuery({
     queryKey: ["settings", "preferences"],
@@ -371,6 +372,7 @@ export default function Chat() {
   const impersonate = useMutation({
     mutationFn: (hint: string) => api.impersonate(sessionId, hint),
     onSuccess: (res) => {
+      setPreImpersonateDraft(input);
       setInput(res.content);
       requestAnimationFrame(() => {
         const element = textarea.current;
@@ -495,6 +497,7 @@ export default function Chat() {
       setInput("");
       setDirection("");
       setDirectionOpen(false);
+      setPreImpersonateDraft(null);
     }
     void run(text, undefined, turnDirection ? { direction: turnDirection } : undefined);
   };
@@ -805,6 +808,20 @@ export default function Chat() {
               {impersonate.isPending ? <LoaderCircle size={13} className="animate-spin" /> : <Wand2 size={13} />}
               <span>{impersonate.isPending ? "代写中…" : "帮我写"}</span>
             </button>
+            {preImpersonateDraft !== null && !impersonate.isPending && (
+              <button
+                type="button"
+                className="text-button text-xs"
+                title="还原代写前的输入框内容"
+                onClick={() => {
+                  setInput(preImpersonateDraft);
+                  setPreImpersonateDraft(null);
+                  requestAnimationFrame(() => textarea.current?.focus());
+                }}
+              >
+                撤销代写
+              </button>
+            )}
             {sessionCharacters.length === 0 && (
               <button
                 type="button"
@@ -1504,6 +1521,22 @@ export default function Chat() {
                 onClick={submitVariables}
               >
                 {saveVariables.isPending ? "保存中…" : "保存变量"}
+              </button>
+              <button
+                type="button"
+                className="btn subtle"
+                disabled={saveVariables.isPending || restoreVariables.isPending}
+                onClick={() => {
+                  try {
+                    const parsed = JSON.parse(variablesDraft);
+                    setVariablesDraft(JSON.stringify(parsed, null, 2));
+                    setVariablesJsonError("");
+                  } catch (err) {
+                    setVariablesJsonError(`JSON 格式错误：${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
+                格式化 JSON
               </button>
               <button
                 type="button"

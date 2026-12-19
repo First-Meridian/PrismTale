@@ -43,7 +43,7 @@ from . import (
 from .context import ContextSettings, budget, turn_history
 from .reply_preview import ReplyPreview
 from .reply_normalization import NORMALIZATION_VERSION, normalize_reply_newlines
-from .settings import load_global_macros, load_preferences
+from .settings import load_global_macros, load_preferences, save_global_macros
 from .tools import AS_REPLY, tool_schemas
 
 DEFAULT_AS_REPLY_CHUNK = 4096
@@ -161,6 +161,8 @@ class TurnPreparation:
                  protocol: str = PROTOCOL_TOOL_CONTEXT, stream: bool = True, prefill_text: str = "",
                  lore_next_states: Optional[dict[str, LoreEntryState]] = None,
                  chat_vars: Optional[dict[str, Any]] = None,
+                 global_vars: Optional[dict[str, Any]] = None,
+                 global_vars_changed: bool = False,
                  var_mutations: Optional[list[dict[str, Any]]] = None,
                  continue_base_text: str = "",
                  continue_target_id: Optional[str] = None,
@@ -178,6 +180,8 @@ class TurnPreparation:
         self.prefill_text = prefill_text
         self.lore_next_states = lore_next_states
         self.chat_vars = dict(chat_vars or {})
+        self.global_vars = dict(global_vars or {})
+        self.global_vars_changed = bool(global_vars_changed)
         self.var_mutations = list(var_mutations or [])
         self.continue_base_text = continue_base_text
         self.continue_target_id = continue_target_id
@@ -602,21 +606,29 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 messages.append({"role": "assistant", "content": continue_base_text})
             report = {"counts": result.counts(), "unknown": result.unknown, "stats": result.stats, "seed": seed}
         else:
-            plain_char_block = ""
-            if not snapshot and active_participants:
-                plain_char_block = character_cards.render_field(
-                    "character_profiles",
-                    {"user": user_card, "participants": active_participants},
-                )
+            plain_selection = {
+                "user": user_card,
+                "participants": active_participants,
+                "world_background": session_params.get("session_world_card") if isinstance(session_params.get("session_world_card"), dict) else None,
+                "writing_style": session_params.get("session_style_card") if isinstance(session_params.get("session_style_card"), dict) else None,
+            }
+            plain_mat_blocks = [
+                rendered
+                for field_name in ("user_profile", "world_background", "character_profiles", "writing_style")
+                if (rendered := character_cards.render_field(field_name, plain_selection).strip())
+            ] if not snapshot else []
+            plain_char_block = "\n\n".join(plain_mat_blocks)
             plain_history = [
                 {**m, "source_ids": ["<history>"]}
                 for m in _apply_plain_depth_injections(history_msgs, lore_result)
             ]
+            lore_before_text = "\n\n".join(str(x) for x in lore_result.before_char if str(x).strip())
+            lore_after_text = "\n\n".join(str(x) for x in lore_result.after_char if str(x).strip())
             raw_plain = (
                 [{"role": "system", "content": store.SYSTEM_PROMPT}]
-                + ([{"role": "system", "content": lore_result.before_char}] if lore_result.before_char else [])
+                + ([{"role": "system", "content": lore_before_text}] if lore_before_text else [])
                 + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
-                + ([{"role": "system", "content": lore_result.after_char}] if lore_result.after_char else [])
+                + ([{"role": "system", "content": lore_after_text}] if lore_after_text else [])
                 + plain_history
                 + _classic_plain_guidance(runtime_guidance if (not continue_base_text or not caps.prefill) else ({"field": "turn_direction", "guidance": clean_instruction} if clean_instruction else None))
             )
@@ -661,21 +673,29 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
             )
             report = {"counts": result.counts(), "unknown": result.unknown, "stats": result.stats, "seed": seed}
         else:
-            plain_char_block = ""
-            if not snapshot and active_participants:
-                plain_char_block = character_cards.render_field(
-                    "character_profiles",
-                    {"user": user_card, "participants": active_participants},
-                )
+            plain_selection = {
+                "user": user_card,
+                "participants": active_participants,
+                "world_background": session_params.get("session_world_card") if isinstance(session_params.get("session_world_card"), dict) else None,
+                "writing_style": session_params.get("session_style_card") if isinstance(session_params.get("session_style_card"), dict) else None,
+            }
+            plain_mat_blocks = [
+                rendered
+                for field_name in ("user_profile", "world_background", "character_profiles", "writing_style")
+                if (rendered := character_cards.render_field(field_name, plain_selection).strip())
+            ] if not snapshot else []
+            plain_char_block = "\n\n".join(plain_mat_blocks)
             depth_msgs = [
                 {"role": item.role, "content": item.content}
                 for item in sorted(lore_result.depth_injections, key=lambda x: (-x.depth, x.order))
             ]
+            lore_before_text = "\n\n".join(str(x) for x in lore_result.before_char if str(x).strip())
+            lore_after_text = "\n\n".join(str(x) for x in lore_result.after_char if str(x).strip())
             messages = (
                 [{"role": "system", "content": store.SYSTEM_PROMPT}]
-                + ([{"role": "system", "content": lore_result.before_char}] if lore_result.before_char else [])
+                + ([{"role": "system", "content": lore_before_text}] if lore_before_text else [])
                 + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
-                + ([{"role": "system", "content": lore_result.after_char}] if lore_result.after_char else [])
+                + ([{"role": "system", "content": lore_after_text}] if lore_after_text else [])
                 + depth_msgs
                 + tool_chat.context_messages(content, simulated)
                 + tool_chat.plain_guidance(runtime_guidance)
@@ -695,8 +715,10 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
         schemas = None if simulated else tool_schemas(tool_chat.BINDINGS)
 
     post_prompt_vars = vars_state_out.get("chat_vars", working_chat_vars)
+    post_global_vars = vars_state_out.get("global_vars", working_global_vars)
     if vars_state_out.get("mutations"):
         prompt_var_mutations.extend(vars_state_out["mutations"])
+    global_vars_changed = any(m.get("scope") == "global" for m in prompt_var_mutations)
 
     if context.output_reserve:
         params["max_tokens"] = context.output_reserve
@@ -726,6 +748,8 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                            protocol=effective_protocol, stream=effective_stream, prefill_text=prefill_text,
                            lore_next_states=lore_result.next_states,
                            chat_vars=post_prompt_vars,
+                           global_vars=post_global_vars,
+                           global_vars_changed=global_vars_changed,
                            var_mutations=prompt_var_mutations,
                            continue_base_text=continue_base_text,
                            continue_target_id=continue_target_id,
@@ -796,6 +820,8 @@ async def _persist(prep: TurnPreparation, status: str, error: Optional[str] = No
         if next_vars or prep.var_mutations or reply_var_ops:
             await var_service.set_chat_variables(conn, prep.session_id, next_vars, merge=False, commit=False)
             await var_service.save_message_snapshot(conn, prep.session_id, message_id, next_vars, commit=False)
+        if prep.global_vars_changed:
+            await save_global_macros(conn, prep.global_vars, commit=False)
         if isinstance(prep.assemble_report.get("variables"), dict):
             prep.assemble_report["variables"]["reply_updates"] = reply_var_ops
             prep.assemble_report["variables"]["final"] = next_vars

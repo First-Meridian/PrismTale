@@ -127,9 +127,11 @@ async def load_global_macros(conn: aiosqlite.Connection) -> Dict[str, str]:
     return {str(key): str(value) for key, value in parsed.items()}
 
 
-async def save_global_macros(conn: aiosqlite.Connection, macros: Dict[str, Any]) -> Dict[str, str]:
+async def save_global_macros(
+    conn: aiosqlite.Connection, macros: Dict[str, Any], *, commit: bool = True
+) -> Dict[str, str]:
     cleaned = {str(key).strip(): str(value) for key, value in macros.items() if str(key).strip()}
-    await store.set_setting(conn, GLOBAL_MACROS_KEY, json.dumps(cleaned, ensure_ascii=False))
+    await store.set_setting(conn, GLOBAL_MACROS_KEY, json.dumps(cleaned, ensure_ascii=False), commit=commit)
     return cleaned
 
 

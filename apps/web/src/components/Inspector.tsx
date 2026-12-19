@@ -59,12 +59,37 @@ const LORE_POS_LABEL: Record<number, string> = {
   7: "Outlet 出口",
 };
 
+type VariableMutationRecord = {
+  scope?: string;
+  op?: string;
+  path?: string;
+  name?: string;
+  old?: unknown;
+  new?: unknown;
+  value?: unknown;
+};
+
 type VariablesTrace = {
   initial?: Record<string, unknown>;
-  prompt_mutations?: Array<{ scope?: string; op?: string; name?: string; value?: unknown }>;
-  reply_updates?: Array<{ op?: string; path?: string; value?: unknown }>;
+  prompt_mutations?: VariableMutationRecord[];
+  reply_updates?: VariableMutationRecord[];
   final?: Record<string, unknown>;
 };
+
+function formatVarDiff(entry: VariableMutationRecord): string {
+  const hasNew = entry.new !== undefined;
+  const hasOld = entry.old !== undefined && entry.old !== null;
+  if (hasNew) {
+    return hasOld ? `${JSON.stringify(entry.old)} → ${JSON.stringify(entry.new)}` : JSON.stringify(entry.new);
+  }
+  if (entry.value !== undefined) {
+    return JSON.stringify(entry.value);
+  }
+  if (entry.op === "unset" || entry.op === "remove") {
+    return hasOld ? `${JSON.stringify(entry.old)} → (已删除)` : "(已删除)";
+  }
+  return "";
+}
 
 function VariablesAuditPanel({ trace }: { trace: VariablesTrace }) {
   const promptMuts = Array.isArray(trace.prompt_mutations) ? trace.prompt_mutations : [];
@@ -87,11 +112,14 @@ function VariablesAuditPanel({ trace }: { trace: VariablesTrace }) {
           <div>
             <p className="text-ui-dim mb-1">提示词宏变更（setvar / addvar / incvar / decvar）：</p>
             <ul className="space-y-1 font-mono">
-              {promptMuts.map((m, idx) => (
-                <li key={idx} className="rounded border border-ui-line/60 bg-ui-panel px-2 py-1">
-                  [{m.scope || "chat"}] {m.op} {m.name} = {JSON.stringify(m.value)}
-                </li>
-              ))}
+              {promptMuts.map((m, idx) => {
+                const diff = formatVarDiff(m);
+                return (
+                  <li key={idx} className="rounded border border-ui-line/60 bg-ui-panel px-2 py-1">
+                    [{m.scope || "chat"}] {m.op} {m.path || m.name || "?"}{diff ? ` : ${diff}` : ""}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}
@@ -99,11 +127,14 @@ function VariablesAuditPanel({ trace }: { trace: VariablesTrace }) {
           <div>
             <p className="text-ui-dim mb-1">回复 &lt;UpdateVariable&gt; 变更：</p>
             <ul className="space-y-1 font-mono">
-              {replyOps.map((op, idx) => (
-                <li key={idx} className="rounded border border-ui-line/60 bg-ui-panel px-2 py-1">
-                  {op.op} {op.path}{op.value !== undefined ? ` → ${JSON.stringify(op.value)}` : ""}
-                </li>
-              ))}
+              {replyOps.map((op, idx) => {
+                const diff = formatVarDiff(op);
+                return (
+                  <li key={idx} className="rounded border border-ui-line/60 bg-ui-panel px-2 py-1">
+                    {op.op} {op.path || op.name || "?"}{diff ? ` : ${diff}` : ""}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}

@@ -126,3 +126,42 @@ def test_render_turn_macros_with_variables_and_history_protection():
     assert out[0]["content"] == "濒危状态 HP=30"
     assert out[1]["content"] == "字面保留 {{getvar::stat_data.hp}} <% if (true) { %>x<% } %>"
     assert state_out["chat_vars"]["seen"] == "yes"
+
+
+def test_polish_ejs_trim_tags_chinese_brackets_includes_global_ops_and_balanced_parens():
+    vars_data = {
+        "stat_data": {
+            "好感度": 92,
+            "items": ["星尘钥匙", "旧灯笼"],
+            "party": [{"name": "青崖", "hp": 80}],
+        }
+    }
+    tpl = (
+        "<% if (stat_data['好感度'] >= 90 && stat_data.items.includes('星尘钥匙')) { -%>"
+        "领队：<%= stat_data.party[0].name %>（共<%= stat_data.items.length %>件，HP=<%= _.get(stat_data, 'party[0].hp', 0) %>）"
+        "<% } else { -%>未解锁<% } -%>"
+    )
+    rendered = render_conditional_template(tpl, variables=vars_data)
+    assert rendered == "领队：青崖（共2件，HP=80）"
+
+    # Global arithmetic macros
+    text, _, g_vars, muts = apply_variable_macros(
+        "{{setglobalvar::world_day::3}}{{addglobalvar::world_day::2}}D={{incglobalvar::world_day}}/{{decglobalvar::world_day}}",
+        chat_vars={},
+        global_vars={},
+    )
+    assert text == "D=6/5"
+    assert g_vars["world_day"] == 5
+    assert len(muts) == 4 and all(m["scope"] == "global" for m in muts)
+
+    # Balanced-parenthesis lodash calls with embedded parens and Chinese bracket path
+    reply = (
+        "剧情段落。\n<UpdateVariable>\n"
+        "_.set(\"stat_data['备注']\", \"抵达星塔 (东侧入口)\");\n"
+        "_.add('stat_data.party[0].hp', -15);\n"
+        "</UpdateVariable>"
+    )
+    updated, ops = extract_variable_updates(reply, vars_data)
+    assert updated["stat_data"]["备注"] == "抵达星塔 (东侧入口)"
+    assert updated["stat_data"]["party"][0]["hp"] == 65
+    assert len(ops) == 2

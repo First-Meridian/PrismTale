@@ -81,6 +81,13 @@ export class ApiError extends Error {
 
 async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
+    if (
+      response.status === 401
+      && typeof window !== "undefined"
+      && !(response.url || "").includes("/api/auth/login")
+    ) {
+      window.dispatchEvent(new Event("prismtale:unauthorized"));
+    }
     const text = await response.text();
     let message = text;
     try {

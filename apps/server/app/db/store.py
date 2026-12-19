@@ -95,12 +95,13 @@ async def get_setting(conn: aiosqlite.Connection, key: str) -> Optional[str]:
     return None if row is None else str(row["v"])
 
 
-async def set_setting(conn: aiosqlite.Connection, key: str, value: str) -> None:
+async def set_setting(conn: aiosqlite.Connection, key: str, value: str, *, commit: bool = True) -> None:
     await conn.execute(
         "INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
         (key, value),
     )
-    await conn.commit()
+    if commit:
+        await conn.commit()
 
 
 async def delete_session(conn: aiosqlite.Connection, session_id: str, *, commit: bool = True) -> bool:
