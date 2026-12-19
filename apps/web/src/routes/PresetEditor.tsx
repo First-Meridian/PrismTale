@@ -1,0 +1,739 @@
+import type { DragEndEvent } from "@dnd-kit/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Pencil, Plus, SlidersHorizontal } from "lucide-react";
+import { PresetNodeDialog } from "../components/PresetNodeDialog";
+import { addPresetNode, movePresetFragment, movePresetBlock, normalizePresetStructure, removePresetNode, reorderPresetFragment, transferPresetLayer, type PresetNodeKind } from "../lib/presetStructure";
+import { PresetWorkspace } from "../components/PresetWorkspace";
+import { Dialog } from "../components/Dialog";
+import { Select } from "../components/Select";
+import { clearDraft, readDraft, sameDraft, writeDraft } from "../lib/drafts";
+import { applyPostprocessRules, stripAssistantUiTags } from "../lib/messageContent";
+import { VersionDiff } from "../components/VersionDiff";
+import { api, presetsApi, type PreviewOut } from "../lib/api";
+import type { Spec, SpecFragment, SpecLayer, SpecRule, SpecRuleScope, SpecTools } from "../lib/presetTypes";
+
+
+export default function PresetEditor() {
+  const { presetId = "" } = useParams<{ presetId: string }>();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const detail = useQuery({
+    queryKey: ["preset", presetId],
+    queryFn: () => presetsApi.detail(presetId),
+    enabled: Boolean(presetId),
+  });
+  const savedSpec = useMemo(() => detail.data
+    ? normalizePresetStructure({ ...detail.data.spec, name: detail.data.name } as unknown as Spec)
+    : null, [detail.data]);
+
+  const [draft, setDraft] = useState<Spec | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [previewDraft, setPreviewDraft] = useState<Spec | null>(null);
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  const [applied, setApplied] = useState<Record<string, boolean>>({});
+  const [seed, setSeed] = useState(42);
+  const [previewGuidance, setPreviewGuidance] = useState(false);
+  const [showDiff, setShowDiff] = useState(false);
+  const [tab, setTab] = useState<"stats" | "vars" | "tools" | "post">("tools");
+  const [sample, setSample] = useState("示例回复：<status>隐藏内容</status>正文在这里。");
+  const [macroInputs, setMacroInputs] = useState<Record<string, string>>({});
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [adding, setAdding] = useState<{ kind: PresetNodeKind; target?: string } | null>(null);
+  const fields = useQuery({ queryKey: ["preset-fields"], queryFn: presetsApi.fields, staleTime: Infinity });
+  const [exportError, setExportError] = useState("");
+  const [discarding, setDiscarding] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const effectiveDraft = useMemo(() => draft ? { ...draft, layers: draft.layers.map((layer) => ({
+    ...layer, enabled: overrides[layer.id] ?? layer.enabled,
+    fragments: layer.fragments.map((fragment) => ({ ...fragment, enabled: overrides[fragment.id] ?? fragment.enabled })),
+  })) } : null, [draft, overrides]);
+  const dirty = Boolean(savedSpec && effectiveDraft && !sameDraft(effectiveDraft, savedSpec));
+  const nameValid = Boolean(draft?.name?.trim()) && (draft?.name?.trim().length ?? 0) <= 200;
+  const latestDraft = useRef(effectiveDraft);
+  latestDraft.current = effectiveDraft;
+
+  useEffect(() => {
+    if (effectiveDraft && detail.data) {
+      const key = `loom-preset-draft-${presetId}`;
+      if (dirty) setDraftError(writeDraft(key, effectiveDraft));
+      else clearDraft(key);
+    }
+  }, [effectiveDraft, dirty, detail.data, presetId]);
+
+  useEffect(() => {
+    if (detail.data) {
+      let initial = structuredClone(savedSpec!);
+      const stored = readDraft<Spec>(`loom-preset-draft-${presetId}`);
+      if (stored) {
+        // Older drafts carried the source name even when the library copy had a new name.
+        initial = normalizePresetStructure({ ...stored, name: stored.name === undefined || stored.name === detail.data.spec.name ? detail.data.name : stored.name }, savedSpec!);
+        setRestored(true);
+      } else setRestored(false);
+      setDraft(initial);
+      setRevision((value) => value + 1);
+      setOverrides({});
+    }
+  }, [detail.data?.id, detail.data?.version]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setApplied(overrides), 150);
+    return () => clearTimeout(timer);
+  }, [overrides]);
+  useEffect(() => {
+    const timer = setTimeout(() => setPreviewDraft(draft), 250);
+    return () => clearTimeout(timer);
+  }, [draft, revision]);
+
+  const preview = useQuery<PreviewOut>({
+    queryKey: ["preview", presetId, seed, applied, previewGuidance, previewDraft],
+    queryFn: () => presetsApi.previewSpec(previewDraft, { seed, overrides: applied, include_traces: true, preview_guidance: previewGuidance }),
+    enabled: Boolean(previewDraft),
+    placeholderData: (previous) => previous,
+  });
+
+  const patchFragment = (fragmentId: string, patch: Partial<SpecFragment>) => {
+    if (!draft) return;
+    setDraft({
+      ...draft,
+      layers: draft.layers.map((layer) => ({
+        ...layer,
+        fragments: layer.fragments.map((fragment) =>
+          fragment.id === fragmentId ? { ...fragment, ...patch } : fragment,
+        ),
+      })),
+    });
+    setRevision((value) => value + 1);
+  };
+
+  const patchLayer = (layerId: string, patch: Partial<SpecLayer>) => {
+    if (draft) setDraft({ ...draft, layers: draft.layers.map((layer) => layer.id === layerId ? {...layer, ...patch} : layer) });
+  };
+
+  const hints = useQuery({
+    queryKey: ["macro-hints"],
+    queryFn: () => api.getMacroHints(),
+    staleTime: Infinity,
+  });
+  const hintMap = Object.fromEntries((hints.data?.items ?? []).map((item) => [item.name, item]));
+  const globalMacros = useQuery({ queryKey: ["settings", "macros"], queryFn: api.getGlobalMacros });
+
+  const save = useMutation({
+    mutationFn: (snapshot: Spec) => presetsApi.saveVersion(presetId, { ...snapshot, name: snapshot.name?.trim() }, snapshot.name?.trim()),
+    onSuccess: (created, snapshot) => {
+      void queryClient.invalidateQueries({ queryKey: ["presets"] });
+      void queryClient.invalidateQueries({ queryKey: ["preset-sync"] });
+      if (!mounted.current) return;
+      if (!sameDraft(latestDraft.current, snapshot)) {
+        const error = writeDraft(`loom-preset-draft-${created.id}`, latestDraft.current);
+        if (error) { setDraftError(error); return; }
+      }
+      clearDraft(`loom-preset-draft-${presetId}`);
+      void queryClient.invalidateQueries({ queryKey: ["presets"] });
+      navigate(`/presets/${created.id}`);
+    },
+  });
+
+  const duplicate = useMutation({
+    mutationFn: () => presetsApi.duplicate(presetId),
+    onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: ["presets"] });
+      navigate(`/presets/${created.id}`);
+    },
+  });
+
+  const exportSt = async () => {
+    setExportError("");
+    try {
+    const data = await presetsApi.exportSt(presetId);
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${detail.data?.name ?? "preset"}.st.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    } catch (error) { setExportError(String(error)); }
+  };
+
+  const onDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id || !draft) return;
+    setDraft(movePresetBlock(draft, String(active.id), String(over.id)));
+    setRevision((value) => value + 1);
+  };
+
+  const toggle = (id: string, current: boolean) =>
+    setOverrides((prev) => ({ ...prev, [id]: !current }));
+
+  const tools: SpecTools = {
+    mode: "off",
+    choice: "auto",
+    max_rounds: 2,
+    ...(draft?.tools ?? {}),
+    // a spec may carry {mode} only; the panel must not assume bindings exists
+    bindings: draft?.tools?.bindings ?? [],
+  };
+
+  const patchTools = (patch: Partial<SpecTools>) => {
+    if (!draft) return;
+    setDraft({ ...draft, tools: { ...tools, ...patch } });
+    setRevision((value) => value + 1);
+  };
+
+
+  const setSystemMode = (value: string) => {
+    if (!draft) return;
+    const next = { ...draft };
+    if (value === "keep") delete next.system_mode;
+    else next.system_mode = value;
+    setDraft(next);
+    setRevision((current) => current + 1);
+  };
+
+
+  if (detail.isLoading) return <p className="text-sm text-loom-dim">加载预设…</p>;
+  if (detail.error) return <p className="text-sm text-red-400">{String(detail.error)}</p>;
+  if (!draft) return <p className="text-sm text-loom-dim">这个预设没有 spec。</p>;
+
+  const counts = preview.data?.report.counts;
+  const unknown = preview.data?.report.unknown ?? {};
+  const warnings = preview.data?.warnings ?? [];
+  const traces = preview.data?.traces ?? [];
+
+  return (
+    <section className="preset-editor">
+      <header className="editor-header flex flex-wrap items-center gap-3">
+        <Link to="/presets" className="icon-button" title="返回预设库" aria-label="返回预设库"><ArrowLeft size={18} /></Link>
+        <div className="editor-heading">
+          <label className="preset-name-field">
+            <span className="sr-only">预设名称</span>
+            <input aria-label="预设名称" aria-invalid={!nameValid} aria-describedby={!nameValid ? "preset-name-error" : undefined}
+              maxLength={200} placeholder="输入预设名称" value={draft.name ?? ""}
+              onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+            <Pencil size={14} aria-hidden="true" />
+          </label>
+          {!nameValid && <p id="preset-name-error" className="text-xs text-red-400" role="alert">预设名称不能为空，且不能超过 200 个字符。</p>}
+          <p className="font-mono text-xs text-loom-dim">
+            v{detail.data?.version} · {draft.layers.length} 块 ·{" "}
+            {draft.layers.reduce((sum, layer) => sum + layer.fragments.length, 0)} 层
+          </p>
+
+          <details className="editor-summary"><summary>配置概要</summary><div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="rounded border border-loom-line px-1.5 py-0.5 text-loom-dim">
+              系统消息 {draft.system_mode === "merge" ? "合并" : "分散"}
+            </span>
+            <span className="rounded border border-loom-line px-1.5 py-0.5 text-loom-dim">
+              工具协议 {tools.mode === "simulated" ? "文本" : "原生"}
+            </span>
+            <span className="rounded border border-loom-line px-1.5 py-0.5 font-mono text-loom-dim">
+              temp {String(draft.params?.temperature ?? "—")} · max{" "}
+              {String(draft.params?.max_tokens ?? "—")}
+            </span>
+          </div></details>
+        </div>
+
+        <div className="editor-actions">
+        <button className="btn subtle" onClick={() => setAdding({ kind: "block" })}><Plus size={14} />新增块</button>
+        <button className="btn subtle" onClick={() => setAdding({ kind: "layer" })}><Plus size={14} />新增层</button>
+        <button className="btn subtle" onClick={() => setSettingsOpen(true)}><SlidersHorizontal size={15} />预设设置</button>
+        <label className="flex items-center gap-2 text-xs text-loom-dim">
+          草稿预览种子
+          <input
+            type="number"
+            className="w-16 rounded border border-loom-line bg-loom-panel px-2 py-1 text-xs text-loom-ink"
+            value={seed}
+            onChange={(event) => setSeed(Number(event.target.value))}
+          />
+        </label>
+
+        <details className="dropdown"><summary className="btn subtle" aria-label="更多预设操作">更多</summary><div className="dropdown-menu">
+        <button
+          type="button"
+          onClick={() => setShowDiff((value) => !value)}
+          className="rounded border border-loom-line px-3 py-1.5 text-sm text-loom-dim"
+        >
+          {showDiff ? "收起对比" : "对比版本"}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void exportSt()}
+          disabled={dirty}
+          title={dirty ? "请先保存新版本，再导出" : "导出已保存的版本"}
+          className="rounded border border-loom-line px-3 py-1.5 text-sm text-loom-dim"
+        >
+          导出 ST
+        </button>
+
+        <button
+          type="button"
+          onClick={() => duplicate.mutate()}
+          disabled={duplicate.isPending || dirty}
+          title={dirty ? "请先保存草稿，再复制" : "创建独立副本"}
+          className="rounded border border-loom-line px-3 py-1.5 text-sm text-loom-dim disabled:opacity-50"
+        >
+          {duplicate.isPending ? "复制中…" : "复制预设"}
+        </button>
+        </div></details>
+
+        <button
+          type="button"
+          onClick={() => { if (effectiveDraft && nameValid) save.mutate(structuredClone(effectiveDraft)); }}
+          disabled={save.isPending || !dirty || !nameValid}
+          className="btn primary"
+        >
+          {save.isPending ? "保存中…" : dirty ? "保存新版本" : "已保存"}
+        </button>
+        </div>
+      </header>
+      <p className="text-xs text-loom-dim">预览当前草稿。保存只影响之后创建的对话；宏会在创建对话时取值并永久冻结。</p>
+      {restored && dirty && <p className="text-xs text-loom-dim">已恢复本机草稿（包括上次保存期间继续编辑的内容）。</p>}
+      {draftError && <p className="error-banner">{draftError}</p>}
+      <div className="editor-status"><span>{dirty ? "有未保存的修改 · 草稿已在当前浏览器保留" : "正在查看已保存版本"}</span>{dirty ? <button className="text-button" disabled={save.isPending} onClick={() => setDiscarding(true)}>放弃草稿</button> : <span>名称、开关、排序和原文修改将一起保存</span>}</div>
+      {discarding && <Dialog title="放弃未保存的修改" onClose={() => setDiscarding(false)}><p className="text-sm leading-7 text-loom-dim">将恢复到当前已保存版本，草稿中的名称、开关、排序、内容与参数修改会被移除。</p><div className="dialog-actions"><button className="btn" onClick={() => setDiscarding(false)}>继续编辑</button><button className="btn danger" onClick={() => { setDraft(structuredClone(savedSpec!)); setOverrides({}); setDiscarding(false); }}>放弃修改</button></div></Dialog>}
+
+      {showDiff ? (
+        <Dialog title="对比预设版本" wide onClose={() => setShowDiff(false)}>
+          <VersionDiff presetId={presetId} />
+        </Dialog>
+      ) : null}
+
+      {save.error ? <p className="text-xs text-red-400">{String(save.error)}</p> : null}
+      {(duplicate.error || exportError) && <p className="error-banner">{duplicate.error?.message || exportError}</p>}
+
+      {warnings.length > 0 ? (
+        <div className="rounded border border-yellow-800 bg-yellow-950/40 p-2 text-xs text-yellow-300">
+          {warnings.join("；")}
+        </div>
+      ) : null}
+
+      {Object.keys(unknown).length > 0 ? (
+        <div className="rounded border border-red-800 bg-red-950/40 p-2 text-xs text-red-300 max-h-24 overflow-auto">
+          未知宏 {Object.keys(unknown).length} 种：
+          {Object.entries(unknown)
+            .map(([raw, times]) => `${raw} ×${times}`)
+            .join("  ")}
+          <button className="text-button ml-3" onClick={() => { setTab("vars"); setSettingsOpen(true); }}>补全宏定义</button>
+        </div>
+      ) : null}
+
+      {effectiveDraft && <PresetWorkspace spec={effectiveDraft} preview={preview.data} pending={preview.isFetching}
+        stale={preview.isPlaceholderData || draft !== previewDraft || !sameDraft(overrides, applied) || Boolean(preview.error)} error={preview.error?.message} globals={globalMacros.data?.macros}
+        previewGuidance={previewGuidance} onPreviewGuidanceChange={setPreviewGuidance}
+        onPatchFragment={patchFragment} onPatchLayer={patchLayer} onToggle={toggle} onDragEnd={onDragEnd}
+        fields={fields.data?.items ?? []}
+        onRemove={(kind, id) => setDraft(removePresetNode(effectiveDraft, kind, id))}
+        onMoveFragment={(id, direction) => setDraft(movePresetFragment(effectiveDraft, id, direction))}
+        onReorderFragment={(fromId, toId) => setDraft(reorderPresetFragment(effectiveDraft, fromId, toId))}
+        onAddLayer={(target) => setAdding({ kind: "layer", target })}
+        onTransferLayer={(id, target) => setDraft(transferPresetLayer(effectiveDraft, id, target))}
+        onSettings={(nextTab) => { setTab(nextTab); setSettingsOpen(true); }} />}
+
+      {fields.error && <p className="error-banner">字段列表加载失败：{fields.error.message}<button className="text-button" onClick={() => void fields.refetch()}>重试</button></p>}
+      {adding && effectiveDraft && <PresetNodeDialog kind={adding.kind} initialTarget={adding.target} spec={effectiveDraft} fields={fields.data?.items ?? []} onClose={() => setAdding(null)}
+        onAdd={(name, field, target, frozen) => { setDraft(addPresetNode(effectiveDraft, adding.kind, name, field, target, fields.data?.items.find((item) => item.value === field)?.default_content ?? "", frozen)); setOverrides({}); setRevision((value) => value + 1); }} />}
+
+      {settingsOpen && <Dialog title="预设设置" drawer onClose={() => setSettingsOpen(false)}>
+        <aside className="preset-settings">
+          <div className="flex shrink-0 border-b border-loom-line text-xs">
+            {(
+              [
+                ["stats", "统计"],
+                ["vars", "变量"],
+                ["tools", "参数与工具"],
+                ["post", "后处理"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTab(key)}
+                className={`px-3 py-2 ${tab === key ? "bg-loom-line text-loom-ink" : "text-loom-dim"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex-1 overflow-auto p-3 text-xs">
+            {tab === "stats" ? (
+              <>
+                <dl className="space-y-1 font-mono">
+                  {["emitted", "skipped", "empty"].map((key) => (
+                    <div key={key} className="flex justify-between">
+                      <dt>{key}</dt>
+                      <dd>{counts?.[key] ?? 0}</dd>
+                    </div>
+                  ))}
+                  <div className="flex justify-between">
+                    <dt>messages</dt>
+                    <dd>{preview.data?.messages.length ?? 0}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt>traces</dt>
+                    <dd>{traces.length}</dd>
+                  </div>
+                </dl>
+
+                <h3 className="mt-4 mb-1 font-semibold uppercase tracking-wide text-loom-dim">
+                  宏计数
+                </h3>
+                <dl className="space-y-1 font-mono">
+                  {Object.entries(preview.data?.report.stats ?? {}).map(([key, value]) => (
+                    <div key={key} className="flex justify-between">
+                      <dt>{key}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            ) : null}
+
+            {tab === "vars" ? (
+              <>
+                <h3 className="mb-1 font-semibold uppercase tracking-wide text-loom-dim">变量</h3>
+                {Object.keys(draft.vars ?? {}).length === 0 ? (
+                  <p className="text-loom-dim">没有变量（ST 预设本身不带 vars）。</p>
+                ) : (
+                  <dl className="space-y-1 font-mono">
+                    {Object.entries(draft.vars ?? {}).map(([key, value]) => (
+                      <div key={key} className="break-all">
+                        <dt className="text-loom-dim">{key}</dt>
+                        <dd>{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+
+                <h3 className="mt-4 mb-1 font-semibold uppercase tracking-wide text-loom-dim">
+                  宏表（本预设）
+                </h3>
+                {Object.keys(draft.macros ?? {}).length === 0 ? (
+                  <p className="text-loom-dim">宏表为空。</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {Object.entries(draft.macros ?? {}).map(([key, value]) => (
+                      <li key={key} className="flex items-center gap-1">
+                        <span className="w-28 shrink-0 truncate font-mono text-loom-dim">
+                          {`{{${key}}}`}
+                        </span>
+                        <input
+                          aria-label={`本预设宏 ${key}`}
+                          className="min-w-0 flex-1 rounded border border-loom-line bg-loom-bg px-1 py-0.5 font-mono text-[11px] text-loom-ink"
+                          value={value}
+                          onChange={(event) => {
+                            setDraft({
+                              ...draft,
+                              macros: { ...(draft.macros ?? {}), [key]: event.target.value },
+                            });
+                            setRevision((current) => current + 1);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="shrink-0 rounded border border-red-800 px-1 text-[10px] text-red-300"
+                          onClick={() => {
+                            const next = { ...(draft.macros ?? {}) };
+                            delete next[key];
+                            setDraft({ ...draft, macros: next });
+                            setRevision((current) => current + 1);
+                          }}
+                        >
+                          删除
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <h3 className="mt-4 mb-1 font-semibold uppercase tracking-wide text-loom-dim">
+                  未知宏
+                </h3>
+                {Object.keys(unknown).length === 0 ? (
+                  <p className="text-loom-dim">没有未识别的宏。</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {Object.entries(unknown).map(([raw, times]) => {
+                      const name = raw.replace(/^\{\{|\}\}$/g, "").split("::")[0].trim();
+                      const hint = hintMap[name];
+                      return (
+                        <li key={raw} className="rounded border border-loom-line/50 px-1 py-1">
+                          <div className="flex items-center gap-1">
+                            <span className="w-28 shrink-0 truncate font-mono text-[11px] text-red-300">
+                              {raw}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-loom-dim">×{times}</span>
+                            <input
+                              className="min-w-0 flex-1 rounded border border-loom-line bg-loom-bg px-1 py-0.5 text-[11px] text-loom-ink"
+                              placeholder="填入值后加入宏表"
+                              value={macroInputs[name] ?? ""}
+                              onChange={(event) =>
+                                setMacroInputs((current) => ({
+                                  ...current,
+                                  [name]: event.target.value,
+                                }))
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="shrink-0 rounded border border-loom-line px-2 py-0.5 text-[10px]"
+                              onClick={() => {
+                                setDraft({
+                                  ...draft,
+                                  macros: {
+                                    ...(draft.macros ?? {}),
+                                    [name]: macroInputs[name] ?? "",
+                                  },
+                                });
+                                setRevision((value) => value + 1);
+                              }}
+                            >
+                              加入
+                            </button>
+                          </div>
+
+                          {hint ? (
+                            <p className="mt-0.5 text-[10px] text-loom-dim">
+                              {hint.description}
+                              {hint.example ? (
+                                <>
+                                  {" · 示例 "}
+                                  <button
+                                    type="button"
+                                    className="underline hover:text-loom-ink"
+                                    onClick={() =>
+                                      setMacroInputs((current) => ({
+                                        ...current,
+                                        [name]: hint.example ?? "",
+                                      }))
+                                    }
+                                  >
+                                    {hint.example}
+                                  </button>
+                                </>
+                              ) : null}
+                            </p>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
+            ) : null}
+
+            {tab === "tools" ? (
+              <>
+                <p className="mb-4 text-xs text-loom-dim">每轮使用上下文工具消息，通过 submit_reply 提交完整回复。在预设结构中编辑“回复提交引导”，也可调整它与“对话上下文”层的位置。</p>
+                <h3 className="mb-3 font-semibold text-loom-dim">生成参数</h3>
+                <div className="mb-5 grid grid-cols-2 gap-3">
+                  {([{ key: "temperature", label: "温度", min: 0, max: 2, step: 0.1 }, { key: "top_p", label: "Top P", min: 0, max: 1, step: 0.05 }, { key: "max_tokens", label: "最大输出 tokens", min: 1, max: undefined, step: 1 }] as const).map(({ key, label, min, max, step }) => <label key={key} className="field">{label}<input type="number" min={min} max={max} step={step} value={String(draft.params?.[key] ?? "")} placeholder="服务默认" onChange={(event) => {
+                    const params = { ...draft.params };
+                    const value = event.target.value;
+                    if (value === "") delete params[key];
+                    else { const number = Number(value); if (!Number.isFinite(number) || number < min || (max !== undefined && number > max)) return; params[key] = number; }
+                    setDraft({ ...draft, params });
+                  }} /></label>)}
+                </div>
+
+                <label className="mb-2 flex items-center justify-between gap-2">
+                  <span className="text-loom-dim">系统消息</span>
+                  <Select label="系统消息" className="select-compact" value={draft.system_mode ?? "keep"} onChange={setSystemMode}
+                    options={[{ value: "keep", label: "保持分散（默认）" }, { value: "merge", label: "合并成一条" }]} />
+                </label>
+                <p className="mb-2 text-[11px] text-loom-dim">
+                  保持分散会保留各层的位置；合并仅在上下文层的同一侧进行，始终保留上下文插入位置。
+                </p>
+
+                <h3 className="mb-1 font-semibold uppercase tracking-wide text-loom-dim">
+                  工具通道
+                </h3>
+                <Select label="工具协议" value={tools.mode === "simulated" ? "simulated" : "native"} onChange={(mode) => patchTools({ mode })}
+                  options={[{ value: "native", label: "原生工具（默认）" }, { value: "simulated", label: "文本工具协议" }]} />
+                <p className="mt-2 text-xs text-loom-dim">不支持原生工具的供应商自动使用文本工具协议。</p>
+              </>
+            ) : null}
+
+            {tab === "post" ? (
+              <div className="space-y-4">
+                <div>
+                  <h3 className="mb-1 font-semibold uppercase tracking-wide text-loom-dim">
+                    1. 发送时自动剥离标签（代码块保护）
+                  </h3>
+                  <p className="mb-2 text-[11px] text-loom-dim leading-5">
+                    填写需要从助手回复中剥离的 XML 标签名（逗号分隔，不含尖括号）。仅在组装对话上下文、摘要与改稿草稿发给模型时剥离，自动跳过 Markdown 代码块与转义，聊天窗口仍正常渲染。
+                  </p>
+                  <input
+                    className="w-full rounded border border-loom-line bg-loom-bg px-2 py-1.5 font-mono text-xs text-loom-ink"
+                    placeholder="例如：pose, choices, status, thinking（留空则不剥离标签）"
+                    value={(draft.postprocess?.strip_tags ?? ["pose", "choices"]).join(", ")}
+                    onChange={(event) => {
+                      const tags = event.target.value
+                        .split(/[,，\s]+/)
+                        .map((item) => item.trim().replace(/^[<]+|[>]+$/g, ""))
+                        .filter(Boolean);
+                      setDraft({
+                        ...draft,
+                        postprocess: {
+                          ...(draft.postprocess ?? {}),
+                          strip_tags: tags,
+                          rules: draft.postprocess?.rules ?? [],
+                        },
+                      });
+                      setRevision((value) => value + 1);
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 className="font-semibold uppercase tracking-wide text-loom-dim">
+                      2. 正则后处理规则
+                    </h3>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        const existing = draft.postprocess?.rules ?? [];
+                        const nextRule: SpecRule = {
+                          id: `rule_${Date.now().toString(36)}`,
+                          name: `规则 ${existing.length + 1}`,
+                          find: "/<status>[\\s\\S]*?<\\/status>/gi",
+                          replace: "",
+                          scope: "prompt",
+                          enabled: true,
+                          order: existing.length,
+                        };
+                        setDraft({
+                          ...draft,
+                          postprocess: {
+                            strip_tags: draft.postprocess?.strip_tags ?? ["pose", "choices"],
+                            rules: [...existing, nextRule],
+                          },
+                        });
+                        setRevision((value) => value + 1);
+                      }}
+                    >
+                      <Plus size={13} />
+                      添加规则
+                    </button>
+                  </div>
+                  <p className="mb-2 text-[11px] text-loom-dim leading-5">
+                    不改动数据库原文，可选择在「发送上下文」或「聊天界面展示」时动态替换（支持 <code>/正则/flags</code> 与 <code>$1</code> 捕获组）。
+                  </p>
+
+                  <label className="field mb-3">
+                    <span className="text-[11px]">示例文本（实时预览下方效果）</span>
+                    <textarea
+                      className="h-16 w-full resize-y rounded border border-loom-line bg-loom-bg p-1.5 font-mono text-[11px]"
+                      value={sample}
+                      onChange={(event) => setSample(event.target.value)}
+                      placeholder="输入带标签或特殊格式的示例回复文本…"
+                    />
+                  </label>
+                  <div className="mb-3 rounded border border-loom-line bg-loom-bg/60 p-2 text-[11px] space-y-1.5">
+                    <div>
+                      <span className="text-loom-dim">发给模型（Prompt）：</span>
+                      <span className="ml-1 font-mono break-words text-loom-ink">
+                        {stripAssistantUiTags(sample, draft.postprocess) || "（空）"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-loom-dim">界面展示（Display）：</span>
+                      <span className="ml-1 font-mono break-words text-loom-ink">
+                        {applyPostprocessRules(sample, draft.postprocess, "display") || "（空）"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <ul className="space-y-2.5">
+                    {(draft.postprocess?.rules ?? []).map((rule, index) => {
+                      const updateRule = (patch: Partial<SpecRule>) => {
+                        const rules = [...(draft.postprocess?.rules ?? [])];
+                        rules[index] = { ...rule, ...patch };
+                        setDraft({
+                          ...draft,
+                          postprocess: {
+                            strip_tags: draft.postprocess?.strip_tags ?? ["pose", "choices"],
+                            rules,
+                          },
+                        });
+                        setRevision((value) => value + 1);
+                      };
+                      return (
+                        <li key={rule.id || index} className="rounded border border-loom-line/70 p-2 space-y-2">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={rule.enabled}
+                              onChange={(event) => updateRule({ enabled: event.target.checked })}
+                            />
+                            <input
+                              className="min-w-0 flex-1 rounded border border-loom-line bg-loom-bg px-1.5 py-0.5 text-xs text-loom-ink"
+                              placeholder="规则名称"
+                              value={rule.name}
+                              onChange={(event) => updateRule({ name: event.target.value })}
+                            />
+                            <button
+                              type="button"
+                              className="text-button text-[11px] text-red-300"
+                              onClick={() => {
+                                const rules = (draft.postprocess?.rules ?? []).filter((_, idx) => idx !== index);
+                                setDraft({
+                                  ...draft,
+                                  postprocess: {
+                                    strip_tags: draft.postprocess?.strip_tags ?? ["pose", "choices"],
+                                    rules,
+                                  },
+                                });
+                                setRevision((value) => value + 1);
+                              }}
+                            >
+                              删除
+                            </button>
+                          </div>
+                          <Select
+                            label="规则作用时机"
+                            value={rule.scope ?? "both"}
+                            options={[
+                              { value: "prompt", label: "仅发送上下文生效（省 Token）" },
+                              { value: "display", label: "仅聊天界面渲染生效（美化/隐藏）" },
+                              { value: "both", label: "发送上下文与界面渲染皆生效" },
+                            ]}
+                            onChange={(scope) => updateRule({ scope: scope as SpecRuleScope })}
+                          />
+                          <input
+                            className="w-full rounded border border-loom-line bg-loom-bg px-1.5 py-1 font-mono text-[11px] text-loom-ink"
+                            placeholder="查找正则，例如 /<status>[\s\S]*?<\/status>/gi"
+                            value={rule.find}
+                            onChange={(event) => updateRule({ find: event.target.value })}
+                          />
+                          <input
+                            className="w-full rounded border border-loom-line bg-loom-bg px-1.5 py-1 font-mono text-[11px] text-loom-ink"
+                            placeholder="替换为（留空即删除，支持 $1 捕获组）"
+                            value={rule.replace}
+                            onChange={(event) => updateRule({ replace: event.target.value })}
+                          />
+                        </li>
+                      );
+                    })}
+                    {(draft.postprocess?.rules ?? []).length === 0 ? (
+                      <li className="text-xs text-loom-dim">暂无正则规则，可点右上角「添加规则」。</li>
+                    ) : null}
+                  </ul>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </aside>
+        <div className="preset-settings-footer"><p>修改已同步到草稿，保存新版本后生效。</p><button className="btn primary" onClick={() => setSettingsOpen(false)}>完成</button></div>
+      </Dialog>}
+    </section>
+  );
+}

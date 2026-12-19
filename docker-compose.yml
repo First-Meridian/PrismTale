@@ -1,0 +1,43 @@
+# myChat v1 单机部署
+#
+# 用法：
+#   cp .env.example .env    # 填 LOOM_SECRET 与供应商 key（key 也可只在 UI 里填）
+#   docker compose up -d
+#   打开 http://127.0.0.1:8778
+#
+# 说明：v1 是单用户单进程，SQLite 落在一个命名卷里。
+# 密钥加密用的 LOOM_SECRET 必须持久化，丢了等于所有 provider key 作废。
+
+services:
+  mychat:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    image: mychat:dev
+    container_name: mychat
+    ports:
+      - "127.0.0.1:8778:8778"
+    environment:
+      LOOM_SECRET_FILE: /data/secret
+      LOOM_DB: /data/loom.db
+      LOOM_LOG_DIR: /data/logs
+      LOOM_STATIC_DIR: /app/static
+      LOOM_PRESET_DIR: /app/presets
+      TZ: Asia/Shanghai
+    volumes:
+      - loom-data:/data
+      # 内置预设只读挂载，升级镜像不覆盖用户改过的版本
+      - ./presets:/app/presets:ro
+      # 工具通道的沙箱根目录（fs_read / fs_list 只能在这里面活动）
+      - ./sandbox:/sandbox
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8778/api/health', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  # Keep the existing data volume name across the product rename.
+  loom-data:

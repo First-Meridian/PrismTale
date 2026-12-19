@@ -1,0 +1,57 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+uv.lock.bak
+
+# node
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# env / secrets
+.env
+.env.*
+!.env.example
+*.secret
+config.local.*
+
+# data
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/
+
+# local backups, logs & run artifacts
+.backup/
+logs/
+artifacts/
+out/
+*.log
+*.bak
+*.tmp
+
+# presets, local docs & non-public scratch/reference artifacts
+presets/
+docs/
+可优化/
+reference/
+assets/
+tools/
+
+# editors & OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db

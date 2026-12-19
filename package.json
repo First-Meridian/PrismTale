@@ -1,0 +1,17 @@
+{
+  "name": "mychat",
+  "private": true,
+  "packageManager": "pnpm@12.10.1",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:background": "node scripts/py.mjs scripts/dev_background.py start",
+    "dev:status": "node scripts/py.mjs scripts/dev_background.py status",
+    "dev:stop": "node scripts/py.mjs scripts/dev_background.py stop",
+    "dev:web": "pnpm -C apps/web dev",
+    "dev:server": "node scripts/dev.mjs --only server",
+    "typecheck": "pnpm -C apps/web typecheck",
+    "contract:generate": "node scripts/py.mjs scripts/export_openapi.py && pnpm -C packages/contract generate",
+    "contract:check": "node scripts/py.mjs scripts/export_openapi.py --check && pnpm -C packages/contract check",
+    "build": "pnpm -C apps/web build"
+  }
+}

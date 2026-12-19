@@ -1,0 +1,451 @@
+/** Typed client. Shapes come from `@mychat/contract` (generated from FastAPI), never hand-written. */
+import type {
+  LogDetail as LogDetailShape,
+  LogRow as LogRowShape,
+  Message as MessageShape,
+  PresetDetail as PresetDetailShape,
+  PresetSummary as PresetSummaryShape,
+  PreviewOut as PreviewOutShape,
+  Provider as ProviderShape,
+  Session as SessionShape,
+  Schema,
+} from "@mychat/contract";
+import { randomUuid } from "./ids.ts";
+
+export type Provider = ProviderShape;
+export type ModelRow = { name: string; display_name?: string | null };
+export type MacroHint = { name: string; description?: string; example?: string };
+export type Session = SessionShape;
+export type Message = MessageShape;
+export type LogRow = LogRowShape;
+export type LogDetail = LogDetailShape;
+export type PresetSummary = PresetSummaryShape;
+export type PresetDetail = PresetDetailShape;
+export type PreviewOut = PreviewOutShape;
+export type Trace = NonNullable<PreviewOutShape["traces"]>[number];
+export type Role = "system" | "user" | "assistant";
+export type Run = Schema["RunOut"];
+export type RunEvent = Schema["RunEventOut"];
+export type RunTrace = Schema["RunTraceOut"];
+export type ContextSettings = Schema["ContextSettings"];
+export type ContextPreview = Schema["ContextPreviewOut"];
+export type SessionPreset = Schema["SessionPresetOut"];
+export type DocumentMessagePatch = Schema["DocumentMessagePatch"];
+export type MessageDeletion = Schema["MessageDeletionOut"];
+export type SessionClear = Schema["SessionClearOut"];
+export type CharacterCard = Schema["CharacterCardOut"];
+export type CharacterCardInput = Schema["CharacterCardIn"];
+export type MaterialKind = NonNullable<CharacterCardInput["kind"]>;
+export type PresetField = Schema["PresetField"];
+export type PresetSyncStatus = Schema["PresetSyncStatusOut"];
+export type PresetSyncChange = Schema["PresetSyncChange"];
+export type SessionReplacePreview = Schema["SessionReplacePreviewOut"];
+export type SessionReplacePreviewIn = Schema["SessionReplacePreviewIn"];
+export type SessionReplaceApply = Schema["SessionReplaceApplyOut"];
+export type SessionReplaceApplyIn = Schema["SessionReplaceApplyIn"];
+export type SamplingSettings = Schema["SamplingSettings"];
+export type SessionCharacterItem = Schema["SessionCharacterItem"];
+export type SessionCharactersUpdateIn = Schema["SessionCharactersUpdateIn"];
+export type SessionSearchHit = Schema["SessionSearchHit"];
+export type Preferences = Schema["PreferencesOut"];
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const text = await response.text();
+    let message = text;
+    try {
+      const body = JSON.parse(text) as { detail?: string | { msg: string }[] };
+      message = typeof body.detail === "string" ? body.detail : body.detail?.map((item) => item.msg).join("；") || text;
+    } catch { /* Non-JSON upstream response. */ }
+    throw new ApiError(response.status, message || `请求失败 (${response.status})`);
+  }
+  return (await response.json()) as T;
+}
+
+export const api = {
+  listCharacters: () => fetch("/api/characters").then((r) => readJson<Schema["CharacterCardList"]>(r)),
+  listMaterials: (kind: MaterialKind) => fetch(`/api/materials?kind=${kind}`).then((r) => readJson<Schema["CharacterCardList"]>(r)),
+  createMaterial: (body: CharacterCardInput) => fetch("/api/materials", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  }).then((r) => readJson<CharacterCard>(r)),
+  updateMaterial: (id: string, body: Schema["CharacterCardUpdate"]) => fetch(`/api/materials/${id}`, {
+    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  }).then((r) => readJson<CharacterCard>(r)),
+  deleteMaterial: async (id: string) => {
+    const response = await fetch(`/api/materials/${id}`, { method: "DELETE" });
+    if (!response.ok) await readJson<never>(response);
+  },
+  importMaterial: (file: File, kind: MaterialKind) => fetch(`/api/materials/import?filename=${encodeURIComponent(file.name)}&kind=${kind}`, {
+    method: "POST", headers: { "content-type": "application/octet-stream" }, body: file,
+  }).then((r) => readJson<CharacterCard>(r)),
+  reorderMaterials: (kind: MaterialKind, ids: string[]) => fetch("/api/materials/reorder", {
+    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, ids }),
+  }).then((r) => readJson<Schema["CharacterCardList"]>(r)),
+  listProviders: () => fetch("/api/providers").then((r) => readJson<{ items: Provider[] }>(r)),
+  updateProvider: (id: string, body: { name?: string; base_url?: string; api_key?: string; default_model?: string; enabled?: boolean }) =>
+    fetch(`/api/providers/${id}`, {
+      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((response) => readJson<Provider>(response)),
+  createProvider: (body: {
+    name: string;
+    kind: string;
+    base_url?: string | null;
+    api_key: string;
+    models?: string[];
+    default_model?: string | null;
+  }) =>
+    fetch("/api/providers", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => readJson<Provider>(r)),
+  probeModels: (body: {
+    kind: string;
+    base_url?: string | null;
+    api_key?: string;
+    provider_id?: string;
+  }) =>
+    fetch("/api/providers/models", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => readJson<{ items: ModelRow[] }>(r)),
+  refreshModels: (providerId: string, signal?: AbortSignal) =>
+    fetch(`/api/providers/${providerId}/models?refresh=true`, { signal }).then((r) =>
+      readJson<{ items: ModelRow[] }>(r),
+    ),
+  addProviderModels: (providerId: string, models: Schema["ModelSelectionIn"]["models"]) =>
+    fetch(`/api/providers/${providerId}/models`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ models }),
+    }).then((r) => readJson<Provider>(r)),
+  updateProviderModels: (providerId: string, models: Schema["ModelSelectionUpdateIn"]["models"]) =>
+    fetch(`/api/providers/${providerId}/models`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ models }),
+    }).then((r) => readJson<Provider>(r)),
+  deleteProvider: (providerId: string) =>
+    fetch(`/api/providers/${providerId}`, {
+      method: "DELETE",
+    }).then((r) => {
+      if (!r.ok) {
+        return readJson<never>(r);
+      }
+      return undefined;
+    }),
+  listSessions: () => fetch("/api/sessions").then((r) => readJson<{ items: Session[] }>(r)),
+  searchSessions: (q: string) =>
+    fetch(`/api/sessions/search?q=${encodeURIComponent(q)}`).then((r) => readJson<Schema["SessionSearchOut"]>(r)),
+  importSession: (payload: unknown) =>
+    fetch("/api/sessions/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then((r) => readJson<Session>(r)),
+  deleteSession: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}`, { method: "DELETE" }).then((r) => {
+      if (!r.ok && r.status !== 404) throw new Error(`删除失败：HTTP ${r.status}`);
+      return undefined;
+    }),
+  bulkDeleteSessions: (ids: string[]) =>
+    fetch("/api/sessions/bulk-delete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids }),
+    }).then((r) => readJson<{ deleted: number }>(r)),
+  createSession: (body: Schema["SessionIn"]) =>
+    fetch("/api/sessions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => readJson<Session>(r)),
+  duplicateSession: (sessionId: string, body: Schema["SessionCopyIn"] = {}) =>
+    fetch(`/api/sessions/${sessionId}/duplicate`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<Session>(r)),
+  branchSession: (sessionId: string, body: Schema["SessionBranchIn"]) =>
+    fetch(`/api/sessions/${sessionId}/branch`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<Session>(r)),
+  getSession: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}`).then((r) => readJson<Session>(r)),
+  getSessionPreset: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}/preset`).then((r) => readJson<SessionPreset>(r)),
+  getPresetSync: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}/preset/sync`).then((r) => readJson<PresetSyncStatus>(r)),
+  applyPresetSync: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}/preset/sync`, { method: "POST" }).then((r) => readJson<Session>(r)),
+  retryPresetFreeze: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}/preset/freeze`, { method: "POST" }).then((r) => readJson<Session>(r)),
+  renameSession: (sessionId: string, title: string) =>
+    fetch(`/api/sessions/${sessionId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title }),
+    }).then((r) => readJson<Session>(r)),
+  updateSession: (
+    sessionId: string,
+    body: Schema["SessionPatch"],
+  ) =>
+    fetch(`/api/sessions/${sessionId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => readJson<Session>(r)),
+  updateSessionCharacters: (
+    sessionId: string,
+    body: SessionCharactersUpdateIn,
+  ) =>
+    fetch(`/api/sessions/${sessionId}/characters`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => readJson<Session>(r)),
+  listMessages: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}/messages`).then((r) => readJson<{ items: Message[] }>(r)),
+  listLogs: (sessionId: string) =>
+    fetch(`/api/logs?session_id=${encodeURIComponent(sessionId)}`).then((r) =>
+      readJson<{ items: LogRow[] }>(r),
+    ),
+  getLog: (logId: string) =>
+    fetch(`/api/logs/${logId}`).then((r) => readJson<LogDetail>(r)),
+  stop: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}/stop`, { method: "POST" }).then((r) =>
+      readJson<{ cancelling: boolean }>(r),
+    ),
+  listRuns: (sessionId: string, userMessageId?: string) => fetch(`/api/sessions/${sessionId}/runs${userMessageId ? `?user_message_id=${encodeURIComponent(userMessageId)}` : ""}`).then((r) => readJson<{ items: Run[] }>(r)),
+  getRunTrace: (sessionId: string, runId: string) => fetch(`/api/sessions/${sessionId}/runs/${runId}/trace`).then((r) => readJson<RunTrace>(r)),
+  getRunEvent: (sessionId: string, runId: string, eventId: number) => fetch(`/api/sessions/${sessionId}/runs/${runId}/trace/${eventId}`).then((r) => readJson<RunEvent>(r)),
+  getSessionDocument: async (sessionId: string) => {
+    const response = await fetch(`/api/sessions/${sessionId}/context/messages`);
+    if (!response.ok) await readJson<never>(response);
+    return response.text();
+  },
+  editDocumentMessage: (sessionId: string, messageId: string, body: DocumentMessagePatch) =>
+    fetch(`/api/sessions/${sessionId}/context/messages/${messageId}`, {
+      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<Schema["DocumentMessageOut"]>(r)),
+  patchMessage: (sessionId: string, messageId: string, body: { selected?: boolean }) =>
+    fetch(`/api/sessions/${sessionId}/messages/${messageId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => readJson<Message>(r)),
+  deleteMessage: (sessionId: string, messageId: string) =>
+    fetch(`/api/sessions/${sessionId}/messages/${messageId}`, { method: "DELETE" }).then((r) => readJson<MessageDeletion>(r)),
+  clearMessages: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}/messages`, { method: "DELETE" }).then((r) => readJson<SessionClear>(r)),
+  previewSessionReplace: (sessionId: string, body: SessionReplacePreviewIn) =>
+    fetch(`/api/sessions/${sessionId}/replace/preview`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<SessionReplacePreview>(r)),
+  applySessionReplace: (sessionId: string, body: SessionReplaceApplyIn) =>
+    fetch(`/api/sessions/${sessionId}/replace`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => readJson<SessionReplaceApply>(r)),
+  contextPreview: (sessionId: string, text: string, direction = "") => fetch(`/api/sessions/${sessionId}/context/preview`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, ...(direction.trim() ? { direction: direction.trim() } : {}) }) }).then((r) => readJson<ContextPreview>(r)),
+  summarize: (sessionId: string, keep_turns: number) => fetch(`/api/sessions/${sessionId}/context/summarize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ request_id: randomUuid(), keep_turns }) }).then((r) => readJson<Run>(r)),
+  migrateProvider: (id: string, target_provider_id: string, model: string) => fetch(`/api/providers/${id}/migrate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ target_provider_id, model }) }).then((r) => readJson<{ migrated: number }>(r)),
+  getGlobalMacros: () =>
+    fetch("/api/settings/macros").then((r) => readJson<{ macros: Record<string, string> }>(r)),
+  getMacroHints: () =>
+    fetch("/api/settings/macro-hints").then((r) => readJson<{ items: MacroHint[] }>(r)),
+  putGlobalMacros: (macros: Record<string, string>) =>
+    fetch("/api/settings/macros", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ macros }),
+    }).then((r) => readJson<{ macros: Record<string, string> }>(r)),
+  getPreferences: () =>
+    fetch("/api/settings/preferences").then((r) => readJson<Preferences>(r)),
+  putPreferences: (log_retention_turns: number) =>
+    fetch("/api/settings/preferences", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ log_retention_turns }),
+    }).then((r) => readJson<Preferences>(r)),
+  getIdentity: () =>
+    fetch("/api/settings/identity").then((r) =>
+      readJson<{
+        user_name: string;
+        characters: { name: string; profile: string }[];
+        char_names: string[];
+      }>(r),
+    ),
+  putIdentity: (user_name: string, characters: { name: string; profile: string }[]) =>
+    fetch("/api/settings/identity", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ user_name, characters }),
+    }).then((r) =>
+      readJson<{
+        user_name: string;
+        characters: { name: string; profile: string }[];
+        char_names: string[];
+      }>(r),
+    ),
+};
+
+export const presetsApi = {
+  fields: () => fetch("/api/presets/fields").then((r) => readJson<Schema["PresetFieldList"]>(r)),
+  list: () => fetch("/api/presets").then((r) => readJson<{ items: PresetSummary[] }>(r)),
+  create: (name: string) =>
+    fetch("/api/presets/new", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).then((r) => readJson<PresetSummary>(r)),
+  importPreset: (payload: unknown, name?: string) =>
+    fetch(`/api/presets/import${name ? `?name=${encodeURIComponent(name)}` : ""}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then((r) => readJson<PresetSummary>(r)),
+  delete: async (presetId: string) => {
+    const response = await fetch(`/api/presets/${presetId}`, { method: "DELETE" });
+    if (!response.ok) await readJson<never>(response);
+  },
+  detail: (presetId: string) =>
+    fetch(`/api/presets/${presetId}`).then((r) => readJson<PresetDetail>(r)),
+  preview: (
+    presetId: string,
+    body: { seed?: number | null; overrides?: Record<string, boolean>; include_traces?: boolean; preview_guidance?: boolean },
+  ) =>
+    fetch(`/api/presets/${presetId}/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => readJson<PreviewOut>(r)),
+  previewSpec: (
+    spec: unknown,
+    body: { seed?: number | null; overrides?: Record<string, boolean>; include_traces?: boolean; preview_guidance?: boolean },
+  ) =>
+    fetch("/api/presets/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ spec, ...body }),
+    }).then((r) => readJson<PreviewOut>(r)),
+  saveVersion: (presetId: string, spec: unknown, name?: string) =>
+    fetch("/api/presets", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ preset_id: presetId, spec, name }),
+    }).then((r) => readJson<PresetSummary>(r)),
+  duplicate: (presetId: string, name?: string) =>
+    fetch(`/api/presets/${presetId}/duplicate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).then((r) => readJson<PresetSummary>(r)),
+  versions: (presetId: string) =>
+    fetch(`/api/presets/${presetId}/versions`).then((r) => readJson<{ items: PresetSummary[] }>(r)),
+  exportSt: (presetId: string) =>
+    fetch(`/api/presets/${presetId}/export/st`).then((r) =>
+      readJson<Record<string, unknown>>(r),
+    ),
+};
+
+export type ToolCallEvent = { id: string; name: string; args?: Record<string, unknown> | null };
+export type InputSavedEvent = { request_id: string; user_message_id: string; reused: boolean };
+export type ToolResultEvent = {
+  id: string;
+  ok: boolean;
+  mode: string;
+  chars: number;
+  warn?: string;
+  message_id?: string;
+};
+
+export type MetaEvent = {
+  turn: number;
+  provider?: string | null;
+  model?: string;
+  warnings?: string[];
+  protocol?: string;
+  request_id?: string;
+  started_at?: number;
+  user_message_id?: string;
+  kind?: string;
+};
+
+export type StreamHandlers = {
+  onInputSaved?: (payload: InputSavedEvent) => void;
+  onReplyCommitted?: (payload: { message_id: string; reused: boolean }) => void;
+  onReplyPreview?: (payload: { text: string; reset?: boolean }) => void;
+  onModelRequest?: (payload: { id: string; stage: string; model: string }) => void;
+  onActivity?: () => void;
+  onMeta?: (payload: MetaEvent) => void;
+  onDelta?: (text: string) => void;
+  onUsage?: (usage: { prompt_tokens?: number; completion_tokens?: number }) => void;
+  onDone?: (payload: { message_id: string; cancelled: boolean }) => void;
+  onError?: (payload: { code: string; message: string }) => void;
+  onToolCall?: (payload: ToolCallEvent) => void;
+  onToolResult?: (payload: ToolResultEvent) => void;
+};
+
+/** POST + ReadableStream (EventSource cannot POST). Parses `event:`/`data:` frames. */
+export async function streamSse(
+  url: string,
+  body: unknown,
+  handlers: StreamHandlers,
+  method: "POST" | "GET" = "POST",
+): Promise<void> {
+  const response = await fetch(url, {
+    method,
+    headers: { "content-type": "application/json", accept: "text/event-stream" },
+    body: method === "GET" ? undefined : JSON.stringify(body),
+  });
+
+  if (!response.ok || !response.body) {
+    if (!response.ok) await readJson<never>(response);
+    throw new Error("服务器未返回可读取的响应流");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let terminal = false;
+
+  const dispatch = (block: string) => {
+    let event = "message";
+    let data = "";
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data += line.slice(5).trim();
+    }
+    if (!data) return;
+    const payload = JSON.parse(data) as Record<string, unknown>;
+    if (event !== "delta" && event !== "reply_preview") handlers.onActivity?.();
+    if (event === "input_saved" || event === "document_written") handlers.onInputSaved?.(payload as never);
+    else if (event === "reply_committed") handlers.onReplyCommitted?.(payload as never);
+    else if (event === "reply_preview") handlers.onReplyPreview?.(payload as never);
+    else if (event === "model_request") handlers.onModelRequest?.(payload as never);
+    else if (event === "meta") handlers.onMeta?.(payload as never);
+    else if (event === "delta") handlers.onDelta?.(String(payload.text ?? ""));
+    else if (event === "usage") handlers.onUsage?.(payload as never);
+    else if (event === "done") { terminal = true; handlers.onDone?.(payload as never); }
+    else if (event === "error") { terminal = true; handlers.onError?.(payload as never); }
+    else if (event === "tool_call") handlers.onToolCall?.(payload as never);
+    else if (event === "tool_result") handlers.onToolResult?.(payload as never);
+  };
+
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let separator = /\r?\n\r?\n/.exec(buffer);
+    while (separator) {
+      const block = buffer.slice(0, separator.index);
+      buffer = buffer.slice(separator.index + separator[0].length);
+      if (block.trim()) dispatch(block);
+      separator = /\r?\n\r?\n/.exec(buffer);
+    }
+  }
+  buffer += decoder.decode();
+  reader.releaseLock();
+  if (buffer.trim()) dispatch(buffer);
+  if (!terminal) throw new Error("连接已中断，回复可能不完整。请检查网络后重试。");
+}

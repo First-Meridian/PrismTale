@@ -1,0 +1,940 @@
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, Check, CopyPlus, Download, FileText, Layers, LockKeyhole, LoaderCircle, MoreHorizontal, Pencil, Plus, RefreshCw, Replace, ScanSearch, SlidersHorizontal, Square, Trash2, Users } from "lucide-react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { Dialog } from "../components/Dialog";
+import { DeleteMessageDialog } from "../components/DeleteMessageDialog";
+import { DocumentMessageEditor } from "../components/DocumentMessageEditor";
+import { GuidanceSnippetBar } from "../components/GuidanceSnippetBar";
+import { SessionReplaceDialog } from "../components/SessionReplaceDialog";
+import { Select } from "../components/Select";
+import { MessageVersions } from "../components/MessageVersions";
+import { MessageStats } from "../components/MessageStats";
+import { MessageNavigation } from "../components/MessageNavigation";
+import { LongMessageNavigation } from "../components/LongMessageNavigation";
+import { ContextPanel } from "../components/ContextPanel";
+import { DocumentProgress } from "../components/DocumentProgress";
+import { StreamingReply } from "../components/StreamingReply";
+import { RunTimeline, TurnActivity } from "../components/RunTimeline";
+import { ConversationDocument } from "../components/ConversationDocument";
+import { Inspector } from "../components/Inspector";
+import { FrozenPreset } from "../components/FrozenPreset";
+import { CopyButton } from "../components/Markdown";
+import { api, type CharacterCard, type Message, type Run, type SamplingSettings, type SessionCharacterItem, type SessionCharactersUpdateIn } from "../lib/api";
+import { activeRun, hasPendingRun, runChatTurn } from "../lib/chatTurn";
+import { readTextDraft, writeTextDraft } from "../lib/drafts";
+import { appendGuidanceSnippet } from "../lib/guidanceSnippets";
+import type { PostprocessConfig } from "../lib/messageContent";
+import { useMessageNavigation } from "../lib/useMessageNavigation";
+import { useSessionCopy } from "../lib/useSessionCopy";
+import { useMessageDeletion } from "../lib/useMessageDeletion";
+import { regenerationView } from "../lib/regeneration";
+import { indexChatMessages } from "../lib/chatMessages";
+import { EMPTY_TURN, useStreamStore } from "../stores/stream";
+
+const NO_MESSAGES: Message[] = [];
+const NO_RUNS: Run[] = [];
+const NO_SNIPPETS: CharacterCard[] = [];
+const NO_CHARACTERS: SessionCharacterItem[] = [];
+
+function readDirectionStorage(key: string): string {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage.getItem(key) ?? "" : "";
+  } catch {
+    return "";
+  }
+}
+
+function writeDirectionStorage(key: string, value: string): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    /* Ignore storage quota errors for optional direction draft. */
+  }
+}
+
+export default function Chat() {
+  const { sessionId = "" } = useParams();
+  const queryClient = useQueryClient();
+  const session = useQuery({ queryKey: ["session", sessionId], queryFn: () => api.getSession(sessionId) });
+  const messages = useQuery({ queryKey: ["messages", sessionId], queryFn: () => api.listMessages(sessionId) });
+  const providers = useQuery({ queryKey: ["providers"], queryFn: api.listProviders });
+  const guidanceLibrary = useQuery({ queryKey: ["materials", "guidance"], queryFn: () => api.listMaterials("guidance") });
+  const guidanceSnippets = guidanceLibrary.data?.items ?? NO_SNIPPETS;
+  const provider = providers.data?.items.find((item) => item.id === session.data?.provider_id);
+  const modelOptions = [...new Set([session.data?.model ?? "", ...(provider?.models ?? [])])].filter(Boolean);
+  const turn = useStreamStore((state) => state.turns[sessionId] ?? EMPTY_TURN);
+  const [input, setInput] = useState(() => readTextDraft(`loom-draft-${sessionId}`));
+  const [direction, setDirection] = useState(() => readDirectionStorage(`loom-direction-${sessionId}`));
+  const [directionOpen, setDirectionOpen] = useState(false);
+  const [selectedChoice, setSelectedChoice] = useState<{ text: string; description: string } | null>(null);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [inspector, setInspector] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [presetOpen, setPresetOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [savingSnippet, setSavingSnippet] = useState<{ name: string; content: string; tags: string } | null>(null);
+  const [contextOpen, setContextOpen] = useState(false);
+  const [documentOpen, setDocumentOpen] = useState(false);
+  const [connectionOpen, setConnectionOpen] = useState(false);
+  const [samplingOpen, setSamplingOpen] = useState(false);
+  const [charactersOpen, setCharactersOpen] = useState(false);
+  const [characterSearch, setCharacterSearch] = useState("");
+  const characterLibrary = useQuery({
+    queryKey: ["characters"],
+    queryFn: () => api.listCharacters(),
+    enabled: charactersOpen,
+  });
+  const sessionCharacters = session.data?.characters ?? NO_CHARACTERS;
+  const activeCharacterIdsKey = useMemo(
+    () => sessionCharacters.filter((item) => item.active).map((item) => item.id).join(","),
+    [sessionCharacters],
+  );
+  const activeCharacterCount = useMemo(
+    () => sessionCharacters.filter((item) => item.active).length,
+    [sessionCharacters],
+  );
+  const [samplingDraft, setSamplingDraft] = useState<{ temperature: string; top_p: string; max_tokens: string }>({
+    temperature: "",
+    top_p: "",
+    max_tokens: "",
+  });
+  const [nextProvider, setNextProvider] = useState("");
+  const [nextModel, setNextModel] = useState("");
+  const [previewText, setPreviewText] = useState("");
+  const [previewDirection, setPreviewDirection] = useState("");
+  const runQuery = useQuery({ queryKey: ["runs", sessionId], queryFn: () => api.listRuns(sessionId),
+    refetchInterval: (query) => turn.running || query.state.data?.items.some((run) => activeRun(run.status)) ? 1500 : 15000 });
+  const recentRuns = runQuery.data?.items ?? NO_RUNS;
+  const currentRun = recentRuns.find((item) => activeRun(item.status));
+  const latestRun = recentRuns[0];
+  const busy = turn.running || Boolean(currentRun);
+  const waitingForInput = currentRun?.kind !== "summary" && !turn.inputSaved && !turn.previewText
+    && !(currentRun?.id === turn.requestId && currentRun?.user_message_id);
+  const estimate = useQuery({
+    queryKey: ["context", sessionId, previewText, previewDirection, session.data?.model, session.data?.context, activeCharacterIdsKey, messages.dataUpdatedAt],
+    queryFn: () => api.contextPreview(sessionId, previewText, previewDirection),
+    enabled: Boolean(session.data?.provider_id) && !session.data?.preset_freeze_error && !busy,
+    placeholderData: (previousData, previousQuery) => (previousQuery?.queryKey?.[1] === sessionId ? previousData : undefined),
+    gcTime: 15000,
+  });
+  const presetSync = useQuery({
+    queryKey: ["preset-sync", sessionId, session.data?.frozen_preset?.digest],
+    queryFn: () => api.getPresetSync(sessionId),
+    enabled: Boolean(session.data?.frozen_preset) && session.data?.mode !== "plain" && !busy,
+  });
+  useEffect(() => { const timer = setTimeout(() => { setPreviewText(input); setPreviewDirection(direction); }, 700); return () => clearTimeout(timer); }, [input, direction]);
+  useEffect(() => {
+    if (currentRun && !turn.running) {
+      const timer = setTimeout(() => void runChatTurn(queryClient, sessionId, { resumeId: currentRun.id }), turn.error ? 1500 : 0);
+      return () => clearTimeout(timer);
+    }
+  }, [currentRun?.id, turn.running, queryClient, sessionId, turn.error]);
+  const observedRun = useRef("");
+  useEffect(() => {
+    const signature = `${latestRun?.id}:${latestRun?.status}`;
+    if (latestRun && !activeRun(latestRun.status) && observedRun.current !== signature) {
+      void queryClient.invalidateQueries({ queryKey: ["messages", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["session", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["document", sessionId] });
+      observedRun.current = signature;
+    }
+  }, [latestRun?.id, latestRun?.status, queryClient, sessionId]);
+  const [renaming, setRenaming] = useState(false);
+  const [title, setTitle] = useState("");
+  const [exportError, setExportError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const copySession = useSessionCopy(sessionId);
+  const deletion = useMessageDeletion(sessionId);
+  const [deleting, setDeleting] = useState<Message | null>(null);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  const follow = useRef(true);
+  const viewport = useRef<HTMLDivElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const items = messages.data?.items ?? NO_MESSAGES;
+  const indexed = useMemo(() => indexChatMessages(items), [items]);
+  const regeneration = useMemo(() => regenerationView(items, turn, recentRuns), [items, turn, recentRuns]);
+  const isRegeneratingTurn = Boolean(regeneration) || turn.kind === "regenerate" || Boolean(turn.regenerating) || currentRun?.kind === "regenerate";
+  const savingContext = useIsMutating({ mutationKey: ["document-edit", sessionId] }) > 0;
+  const pauseFollow = useCallback(() => { follow.current = false; setAtBottom(false); }, []);
+  const navigation = useMessageNavigation(viewport, messages.data, Boolean(session.data), pauseFollow);
+  const positionedRegeneration = useRef("");
+  const appliedFocus = useRef("");
+  useLayoutEffect(() => {
+    if (!regeneration || !session.data || positionedRegeneration.current === regeneration.key) return;
+    navigation.jump(regeneration.userMessageId);
+    positionedRegeneration.current = regeneration.key;
+  }, [regeneration?.key, regeneration?.userMessageId, Boolean(session.data), navigation.jump]);
+  useLayoutEffect(() => {
+    if (!session.data || items.length === 0 || typeof window === "undefined") return;
+    const focusParam = new URLSearchParams(window.location.search).get("focus");
+    if (!focusParam) return;
+    const focusKey = `${sessionId}:${focusParam}`;
+    if (appliedFocus.current === focusKey) return;
+    const found = indexed.byId.get(focusParam);
+    const userAnchor = found ? (found.role === "user" ? found.id : (found.reply_to_id || found.id)) : focusParam;
+    navigation.jump(userAnchor);
+    appliedFocus.current = focusKey;
+  }, [sessionId, Boolean(session.data), items.length, indexed.byId, navigation.jump]);
+  const jumpLatest = () => {
+    navigation.resume(); follow.current = true; setAtBottom(true);
+    if (viewport.current) viewport.current.scrollTo({ top: viewport.current.scrollHeight, behavior: "instant" });
+  };
+  const committedReplyId = turn.committedReplyId || currentRun?.message_id;
+  const replyAlreadyVisible = Boolean(committedReplyId && indexed.byId.has(committedReplyId));
+  const hasRunTimeline = recentRuns.some((run) => run.id === turn.requestId);
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ["session", sessionId] });
+    void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+    void queryClient.invalidateQueries({ queryKey: ["document", sessionId] });
+  };
+  const rename = useMutation({ mutationFn: (value: string) => api.renameSession(sessionId, value), onSuccess: () => { invalidate(); setRenaming(false); } });
+  const setting = useMutation({ mutationFn: (body: { model?: string; mode?: string; provider_id?: string; sampling?: SamplingSettings }) => api.updateSession(sessionId, body), onSuccess: (updated) => {
+    queryClient.setQueryData(["session", updated.id], updated);
+    invalidate();
+    void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
+    setConnectionOpen(false);
+    setSamplingOpen(false);
+  } });
+  const freeze = useMutation({ mutationFn: () => api.retryPresetFreeze(sessionId), onSuccess: () => { invalidate(); void queryClient.invalidateQueries({ queryKey: ["session-preset", sessionId] }); void queryClient.invalidateQueries({ queryKey: ["preset-sync", sessionId] }); void queryClient.invalidateQueries({ queryKey: ["context", sessionId] }); } });
+  const applySync = useMutation({
+    mutationFn: () => api.applyPresetSync(sessionId),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["session", updated.id], updated);
+      invalidate();
+      void queryClient.invalidateQueries({ queryKey: ["session-preset", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["preset-sync", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
+      setSyncOpen(false);
+    },
+  });
+  const updateCharacters = useMutation({
+    mutationFn: (body: SessionCharactersUpdateIn) => api.updateSessionCharacters(sessionId, body),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["session", updated.id], updated);
+      void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      void queryClient.invalidateQueries({ queryKey: ["session-preset", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["preset-sync", sessionId] });
+      void queryClient.invalidateQueries({ queryKey: ["context", sessionId] });
+    },
+  });
+  const toggleSessionCharacter = (cardId: string) => {
+    if (busy || updateCharacters.isPending) return;
+    const currentActive = sessionCharacters.filter((item) => item.active).map((item) => item.id);
+    const nextActive = currentActive.includes(cardId)
+      ? currentActive.filter((id) => id !== cardId)
+      : [...currentActive, cardId];
+    updateCharacters.mutate({ active_ids: nextActive });
+  };
+  const patchMessage = useMutation({ mutationFn: ({ id, ...body }: { id: string; selected?: boolean }) => api.patchMessage(sessionId, id, body), onSuccess: () => { void messages.refetch(); invalidate(); } });
+  const clearHistory = useMutation({
+    mutationFn: () => api.clearMessages(sessionId),
+    onSuccess: () => {
+      setClearOpen(false);
+      setEditingId(null);
+      setDeleting(null);
+      queryClient.setQueryData(["messages", sessionId], { items: [] });
+      queryClient.setQueryData(["runs", sessionId], { items: [] });
+      queryClient.setQueryData(["document", sessionId], JSON.stringify({ messages: [] }));
+      try {
+        useStreamStore.getState()?.patch?.(sessionId, { ...EMPTY_TURN });
+        if (typeof localStorage !== "undefined") localStorage.removeItem(`loom-pending-run-${sessionId}`);
+      } catch {
+        /* Ignore storage cleanup errors. */
+      }
+      for (const key of ["messages", "runs", "user-runs", "run-trace", "run-event", "logs", "document", "context", "session"]) {
+        void queryClient.invalidateQueries({ queryKey: [key, sessionId] });
+      }
+      void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+    },
+  });
+  const saveSnippet = useMutation({
+    mutationFn: (payload: { name: string; content: string; tags: string[] }) =>
+      api.createMaterial({ kind: "guidance", ...payload }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["materials", "guidance"] });
+      setSavingSnippet(null);
+    },
+  });
+  const requestSaveSnippet = useCallback((content: string) => {
+    const trimmed = content.trim();
+    if (!trimmed) return;
+    setSavingSnippet({ name: trimmed.replace(/\s+/g, " ").slice(0, 18), content: trimmed, tags: "" });
+  }, []);
+  const requestDelete = useCallback((message: Message) => { deletion.reset(); setDeleting(message); }, [deletion.reset]);
+  const startEdit = useCallback((message: Message) => setEditingId(message.id), []);
+  const closeEdit = useCallback(() => setEditingId(null), []);
+  const selectReply = useCallback((id: string) => patchMessage.mutate({ id, selected: true }), [patchMessage.mutate]);
+  const branchReply = useCallback((messageId: string) => copySession.mutate({ messageId }), [copySession.mutate]);
+  const showDocument = useCallback(() => setDocumentOpen(true), []);
+  const stop = useMutation({ mutationFn: async () => {
+    useStreamStore.getState().patch(sessionId, { phase: "stopping" });
+    return api.stop(sessionId);
+  }, onError: () => useStreamStore.getState().patch(sessionId, { phase: "running" }), onSuccess: () => {
+    void queryClient.invalidateQueries({ queryKey: ["runs", sessionId] });
+  } });
+  useEffect(() => { setDraftError(writeTextDraft(`loom-draft-${sessionId}`, input)); }, [sessionId, input]);
+  useEffect(() => { writeDirectionStorage(`loom-direction-${sessionId}`, direction); }, [sessionId, direction]);
+  useLayoutEffect(() => {
+    if (textarea.current) { textarea.current.style.height = "auto"; textarea.current.style.height = `${Math.min(textarea.current.scrollHeight, 220)}px`; }
+  }, [input]);
+  useLayoutEffect(() => {
+    if (follow.current && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
+  }, [messages.data, turn.text, turn.previewText, turn.pendingUser, turn.tools.length, turn.phase]);
+
+  const run = useCallback((text?: string, messageId?: string, extra?: { direction?: string; instruction?: string; includeDraft?: boolean }) => {
+    if (messageId) {
+      const userId = indexed.byId.get(messageId)?.reply_to_id;
+      pauseFollow();
+      if (userId) navigation.jump(userId);
+    } else { navigation.resume(); follow.current = true; setAtBottom(true); }
+    stop.reset();
+    return runChatTurn(queryClient, sessionId, {
+      text,
+      messageId,
+      baselineSeq: indexed.lastSeq,
+      ...(extra?.direction ? { direction: extra.direction } : {}),
+      ...(extra?.instruction ? { instruction: extra.instruction, includeDraft: extra.includeDraft } : {}),
+    });
+  }, [indexed, navigation.jump, navigation.resume, pauseFollow, queryClient, sessionId, stop.reset]);
+  const regenerateReply = useCallback((id: string, options?: { instruction: string; includeDraft: boolean }) => {
+    void run(undefined, id, options);
+  }, [run]);
+  const canSend = !busy && !savingContext && !copySession.isPending && !deletion.isPending && !updateCharacters.isPending && !session.data?.preset_freeze_error && Boolean(session.data?.provider_id)
+    && provider?.enabled !== false && !setting.isPending && !patchMessage.isPending && Boolean(messages.data) && !messages.isError;
+  const send = (content = input, clearDraft = true) => {
+    const text = content.trim();
+    const turnDirection = clearDraft ? direction.trim() : "";
+    // The preview belongs to the composer draft; the server checks a selected choice's budget.
+    if (!text || !canSend || (clearDraft && estimate.data?.exceeds_limit)) return;
+    if (clearDraft) {
+      setInput("");
+      setDirection("");
+      setDirectionOpen(false);
+    }
+    void run(text, undefined, turnDirection ? { direction: turnDirection } : undefined);
+  };
+  const sendChoice = useCallback((content: string) => { const text = content.trim(); if (text && canSend) void run(text); }, [canSend, run]);
+  const chooseReply = useCallback((text: string, description: string) => setSelectedChoice({ text, description }), []);
+  const copyChoiceToInput = () => {
+    if (!selectedChoice?.description) return;
+    setInput(selectedChoice.description);
+    setSelectedChoice(null);
+    requestAnimationFrame(() => {
+      const element = textarea.current;
+      element?.focus();
+      element?.setSelectionRange(element.value.length, element.value.length);
+    });
+  };
+  const issueRun = regeneration?.run ?? latestRun;
+  const retry = () => {
+    if (!issueRun) return;
+    if (regeneration) navigation.jump(regeneration.userMessageId);
+    void runChatTurn(queryClient, sessionId, { retryOf: issueRun.id });
+  };
+  const runIssues = <>
+    {!busy && issueRun && ["error", "cancelled", "interrupted", "blocked"].includes(issueRun.status) && <div className="warning-banner"><span>{issueRun.error || "上一轮已停止"}</span>{issueRun.kind !== "summary" && <button className="btn ml-3" disabled={setting.isPending || savingContext || deletion.isPending} onClick={retry}>重试这一轮（不重复发送问题）</button>}</div>}
+    {turn.error && <div className="error-banner" role="alert"><p>{turn.error}</p><p className="mt-1 text-xs">已保存的消息仍保留在当前会话中。</p>{turn.failedInput && !hasPendingRun(sessionId) && <button className="btn mt-2" onClick={() => { setInput((current) => current ? `${current}\n\n${turn.failedInput}` : turn.failedInput); if (turn.failedDirection) { setDirection((current) => current ? `${current}\n${turn.failedDirection}` : turn.failedDirection!); setDirectionOpen(true); } useStreamStore.getState().patch(sessionId, { failedInput: "", failedDirection: "" }); }}>恢复输入内容</button>}</div>}
+    {!busy && hasPendingRun(sessionId) && <div className="warning-banner">上次连接未确认完成。<button className="btn ml-3" onClick={() => void runChatTurn(queryClient, sessionId, { resendPending: true })}>重新连接原请求</button></div>}
+  </>;
+  const exportChat = async (format: "markdown" | "json" | "jsonl") => {
+    setExportError(""); setExporting(true);
+    try {
+      const response = await fetch(`/api/sessions/${sessionId}/export?format=${format}`);
+      if (!response.ok) throw new Error("导出失败，请重试");
+      const url = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a"); anchor.href = url;
+      anchor.download = `${(session.data?.title || "对话").replace(/[<>:"/\\|?*]/g, "_")}.${format === "markdown" ? "md" : format}`;
+      anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { setExportError(String(error)); }
+    finally { setExporting(false); }
+  };
+
+  if (session.isLoading) return <div className="page-state"><LoaderCircle className="animate-spin" />正在打开对话…</div>;
+  if (session.error) return <div className="page-state"><p>无法打开这条会话</p><p className="text-sm text-loom-dim">{session.error.message}</p><Link className="btn" to="/">返回首页</Link></div>;
+  return <section className="chat-layout">
+    <header className="chat-header">
+      <div className="chat-title"><h1>{session.data?.title || "新对话"}</h1><button className="icon-button" title="重命名会话" aria-label="重命名会话" onClick={() => { setTitle(session.data?.title || ""); rename.reset(); setRenaming(true); }}><Pencil size={15} /></button></div>
+      <div className="chat-header-actions"><div className="chat-header-desktop-actions"><button type="button" className="btn subtle" aria-label="复制会话" title="复制全部消息、回复版本与会话配置"
+        disabled={busy || savingContext || setting.isPending || patchMessage.isPending || copySession.isPending || deletion.isPending || clearHistory.isPending || !messages.data || messages.isError}
+        onClick={() => copySession.mutate({})}>{copySession.isPending ? <LoaderCircle size={16} className="animate-spin" /> : <CopyPlus size={16} />}<span>{copySession.isPending ? "创建中…" : "复制会话"}</span></button><button type="button" className="btn subtle" aria-label="批量查找替换" title="批量查找并替换当前对话中的文本" disabled={busy || savingContext || copySession.isPending || deletion.isPending || clearHistory.isPending || !messages.data || messages.isError} onClick={() => setReplaceOpen(true)}><Replace size={16} /><span>查找替换</span></button><button type="button" className="btn subtle" aria-label="清空历史" title="清空本会话的全部消息记录，保留预设与会话配置" disabled={busy || savingContext || copySession.isPending || deletion.isPending || clearHistory.isPending || items.length === 0 || messages.isError} onClick={() => { clearHistory.reset(); setClearOpen(true); }}><Trash2 size={16} /><span>清空历史</span></button><button className="btn subtle" aria-label="请求检查" title="查看实际请求与用量" onClick={() => setInspector(true)}><ScanSearch size={16} /><span>请求检查</span></button></div><button className="btn subtle" aria-label="查看上下文消息" aria-pressed={documentOpen} onClick={() => setDocumentOpen(!documentOpen)}><FileText size={16} /><span>上下文</span></button><details className="dropdown chat-header-desktop-actions"><summary className="btn subtle" aria-label="导出"><Download size={16} /><span>导出</span></summary><div className="dropdown-menu"><button disabled={exporting} onClick={() => void exportChat("markdown")}>Markdown 文件</button><button disabled={exporting} onClick={() => void exportChat("json")}>JSON 文件</button><button disabled={exporting} onClick={() => void exportChat("jsonl")}>消息记录（JSONL）</button></div></details><details className="dropdown chat-header-compact-menu"><summary className="btn subtle" aria-label="更多操作"><MoreHorizontal size={16} /></summary><div className="dropdown-menu"><button disabled={busy || savingContext || copySession.isPending || deletion.isPending || clearHistory.isPending || !messages.data || messages.isError} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); copySession.mutate({}); }}>复制会话</button><button disabled={busy || savingContext || copySession.isPending || deletion.isPending || clearHistory.isPending || !messages.data || messages.isError} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setReplaceOpen(true); }}>批量查找替换</button><button disabled={busy || savingContext || copySession.isPending || deletion.isPending || clearHistory.isPending || items.length === 0 || messages.isError} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); clearHistory.reset(); setClearOpen(true); }}>清空对话历史</button><button onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setInspector(true); }}>请求检查</button><button disabled={exporting} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void exportChat("markdown"); }}>导出 Markdown</button><button disabled={exporting} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void exportChat("json"); }}>导出 JSON（可恢复）</button><button disabled={exporting} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void exportChat("jsonl"); }}>导出 JSONL</button></div></details></div>
+      <div className="chat-context"><span className="provider-dot" /><button className="copy-button" disabled={busy} onClick={() => { setNextProvider(session.data?.provider_id ?? ""); setNextModel(session.data?.model ?? ""); setConnectionOpen(true); }}>{provider?.name || "选择供应商"}{provider?.enabled === false ? "（已停用）" : ""}</button>
+        <Select label="对话模型" variant="ghost" value={session.data?.model ?? ""} disabled={busy || setting.isPending || !session.data?.provider_id || provider?.enabled === false} searchable allowCustom
+          options={modelOptions.map((model) => ({ value: model, label: model.split("/").pop() || model, description: model.includes("/") ? model : undefined }))}
+          onChange={(model) => setting.mutate({ model })} />
+        <button
+          type="button"
+          className={`copy-button ${(session.data?.sampling?.temperature != null || session.data?.sampling?.top_p != null || session.data?.sampling?.max_tokens != null) ? "composer-direction-active" : ""}`}
+          disabled={busy || setting.isPending}
+          title="临时覆盖本对话的温度、Top P 等生成参数"
+          onClick={() => {
+            const cur = session.data?.sampling;
+            setSamplingDraft({
+              temperature: cur?.temperature != null ? String(cur.temperature) : "",
+              top_p: cur?.top_p != null ? String(cur.top_p) : "",
+              max_tokens: cur?.max_tokens != null ? String(cur.max_tokens) : "",
+            });
+            setting.reset();
+            setSamplingOpen(true);
+          }}
+        >
+          <SlidersHorizontal size={12} />
+          <span>
+            {session.data?.sampling?.temperature != null
+              ? `T=${session.data.sampling.temperature}`
+              : session.data?.sampling?.top_p != null || session.data?.sampling?.max_tokens != null
+                ? "自定义参数"
+                : "采样参数"}
+          </span>
+        </button>
+        <span className="context-divider" /><Layers size={14} />
+        {session.data?.frozen_preset ? <>
+          <button className="frozen-preset-button" aria-label="查看冻结预设" onClick={() => setPresetOpen(true)} title="查看本对话固定的预设内容">
+            <span>{session.data.frozen_preset.name} · v{session.data.frozen_preset.version}{session.data.preset_sync && session.data.preset_sync.version !== session.data.frozen_preset.version ? ` → v${session.data.preset_sync.version}` : ""}</span>
+            <LockKeyhole size={12} />
+            <small>{session.data.mode === "plain" ? "已冻结 · 纯对话" : session.data.mode === "preset_no_prefill" ? "已冻结 · 无预填充" : session.data.preset_sync ? "已同步更新" : "已冻结"}</small>
+          </button>
+          {session.data.mode !== "plain" && (presetSync.data?.has_update ? (
+            <button type="button" className="preset-sync-button" disabled={busy || applySync.isPending} onClick={() => { applySync.reset(); setSyncOpen(true); }} title="预设的非冻结层有新变化，点击查看并决定是否应用">
+              <RefreshCw size={12} />
+              <span>预设可更新（{(presetSync.data.changes ?? []).length}）</span>
+            </button>
+          ) : (
+            <button type="button" className="icon-button" aria-label="刷新预设非冻结层" title="检查预设中的非冻结层是否有更新" disabled={busy || presetSync.isFetching} onClick={() => { applySync.reset(); void presetSync.refetch().then(() => setSyncOpen(true)); }}>
+              <RefreshCw size={13} className={presetSync.isFetching ? "animate-spin" : ""} />
+            </button>
+          ))}
+        </> : <span>{session.data?.has_preset ? "预设待冻结" : "无预设"}</span>}
+      </div>
+    </header>
+    {session.data?.fork_origin && (
+      <p className="chat-origin">
+        {session.data.fork_origin.kind === "branch" ? "分支" : "副本"} · 来源于
+        <Link
+          className="chat-origin-link"
+          to={`/chat/${session.data.fork_origin.source_session_id}${session.data.fork_origin.source_message_id ? `?focus=${encodeURIComponent(session.data.fork_origin.source_message_id)}` : ""}`}
+        >
+          「{session.data.fork_origin.source_title}」
+        </Link>
+        · 点击可跳回原会话对应位置
+      </p>
+    )}
+    {copySession.error && <p className="error-banner mx-4" role="alert">创建会话失败：{copySession.error.message}</p>}
+    {patchMessage.error && <p className="error-banner">{patchMessage.error.message}</p>}
+    {session.data?.preset_freeze_error && <div className="error-banner mx-4" role="alert"><p>{session.data.preset_freeze_error}</p><div className="mt-2 flex flex-wrap gap-3"><Link className="text-button" to="/settings">补全全局宏</Link><button className="text-button" disabled={busy || freeze.isPending} onClick={() => freeze.mutate()}>{freeze.isPending ? "正在冻结…" : "重试冻结"}</button></div>{freeze.error && <p className="mt-2">{freeze.error.message}</p>}</div>}
+    {!session.data?.provider_id && <p className="warning-banner mx-4">供应商连接已移除，历史仍保留。选择新供应商后可以继续对话。</p>}
+    {(setting.error || stop.error || updateCharacters.error || exportError) && <div className="error-banner mx-4" role="alert">{setting.error?.message || stop.error?.message || updateCharacters.error?.message || exportError}</div>}
+    {turn.warnings.length > 0 && <details className="warning-banner mx-4"><summary>{turn.warnings.length} 条提示 · 点击查看</summary><p className="mt-2">{turn.warnings.join("；")}</p></details>}
+    <div className="chat-workspace"><div className="chat-main">
+    <div className="chat-message-area">
+    <MessageNavigation messages={items} currentId={navigation.currentId} atLatest={atBottom} onJump={navigation.jump} onLatest={jumpLatest} />
+    <div className="chat-scroll" ref={viewport} tabIndex={0} aria-label="聊天消息" onScroll={() => { const el = viewport.current; if (el) { const near = el.scrollHeight - el.scrollTop - el.clientHeight < 100 && !navigation.isPinned(); follow.current = near; setAtBottom(near); } }}>
+      <div className="message-column">
+        {messages.isLoading && <p className="text-center text-loom-dim">加载消息…</p>}
+        {messages.error && <div className="error-banner">消息加载失败。<button className="text-button" onClick={() => void messages.refetch()}>重新加载</button></div>}
+        {!messages.isLoading && !messages.error && items.length === 0 && !busy && <div className="chat-empty"><h2>有什么可以帮你？</h2><p>发送消息，与 {session.data?.model.split("/").pop()} 开始对话。</p></div>}
+        {indexed.visible.map((message) => {
+          const actionBusy = busy || savingContext || patchMessage.isPending || setting.isPending || copySession.isPending || deletion.isPending;
+          if (message.role === "assistant") {
+            const replyKey = message.reply_to_id || message.id;
+            const variants = indexed.replies.get(replyKey)!;
+            return <MessageVersions key={`replies-${replyKey}`} variants={variants} busy={actionBusy}
+              onChoice={chooseReply} choicesDisabled={!canSend} onSelect={selectReply} onRegenerate={regenerateReply} onDelete={requestDelete} onEdit={startEdit}
+              onBranch={branchReply} guidanceSnippets={guidanceSnippets} onSaveSnippet={requestSaveSnippet} postprocess={session.data?.postprocess as PostprocessConfig} eagerBody={indexed.eager.has(message.id)} regeneration={regeneration?.userMessageId === replyKey ? regeneration : undefined} />;
+          }
+          return <Fragment key={message.id}><article data-user-message-id={message.role === "user" ? message.id : undefined}
+            className={`message message-user ${message.excluded ? "message-excluded" : ""} ${navigation.highlightedId === message.id ? "message-located" : ""}`}>
+            <div className="message-label">{message.role === "user" ? "你" : message.role === "assistant" ? "myChat" : "工具"}{typeof message.meta.direction === "string" && message.meta.direction.trim() && <span className="badge">含本轮指导</span>}{Boolean(message.meta.cancelled) && <span className="badge">已停止</span>}{Boolean(message.context_revision) && <span className="badge">已编辑</span>}{message.excluded && <span className="badge">旧记录 · 未纳入上下文</span>}</div>
+            <div className="message-body"><p className="whitespace-pre-wrap break-words">{message.content}</p></div>
+            {typeof message.meta.direction === "string" && message.meta.direction.trim() && <details className="message-guidance-note message-user-guidance" aria-label="本轮指导说明">
+              <summary><span className="badge">本轮指导</span><span className="message-guidance-preview">{message.meta.direction.trim()}</span><small>仅本轮生效</small></summary>
+              <p>{message.meta.direction.trim()}</p>
+            </details>}
+            <MessageStats text={message.content} />
+            <div className="message-actions"><CopyButton text={message.content} /><button type="button" className="copy-button" disabled={actionBusy || !message.content}
+              onClick={() => startEdit(message)}><Pencil size={14} />编辑</button><button type="button" className="copy-button" disabled={actionBusy}
+              onClick={() => requestDelete(message)}><Trash2 size={14} />{message.role === "user" ? "删除这轮对话" : "删除消息"}</button></div>
+          </article>{message.role === "user" && <>
+            <TurnActivity sessionId={sessionId} userMessageId={message.id} recentRuns={recentRuns} onDocument={showDocument}
+              pendingRunId={regeneration?.userMessageId === message.id ? regeneration.key : undefined}
+              pending={regeneration?.userMessageId === message.id ? <DocumentProgress turn={regeneration.turn} run={regeneration.run} busy={regeneration.busy} /> : undefined} />
+            {regeneration?.userMessageId === message.id && runIssues}
+          </>}</Fragment>;
+        })}
+        {turn.pendingUser && !items.some((item) => item.role === "user" && item.seq > turn.baselineSeq) && <article className="message message-user"><div className="message-label">你{Boolean(turn.pendingDirection?.trim()) && <span className="badge">含本轮指导</span>}</div><div className="message-body"><p className="whitespace-pre-wrap break-words">{turn.pendingUser}</p></div>{Boolean(turn.pendingDirection?.trim()) && <details className="message-guidance-note message-user-guidance"><summary><span className="badge">本轮指导</span><span className="message-guidance-preview">{turn.pendingDirection}</span></summary><p>{turn.pendingDirection}</p></details>}<MessageStats text={turn.pendingUser} /></article>}
+        {!isRegeneratingTurn && (turn.running || turn.error) && !hasRunTimeline && <DocumentProgress turn={turn} run={currentRun ?? latestRun} busy={busy} />}
+        {currentRun?.kind === "summary" && <RunTimeline sessionId={sessionId} run={currentRun} onDocument={() => setDocumentOpen(true)} />}
+        {!isRegeneratingTurn && (busy || turn.previewText) && !waitingForInput && !replyAlreadyVisible && <StreamingReply turn={turn} run={currentRun} busy={busy} postprocess={session.data?.postprocess as PostprocessConfig} />}
+        {!isRegeneratingTurn && runIssues}
+      </div>
+    </div>
+    <LongMessageNavigation viewport={viewport} onJump={navigation.jumpToEdge} />
+    </div>
+    <footer className="chat-footer">
+      {draftError && <p className="error-banner">{draftError}</p>}
+      {!atBottom && <button className="jump-bottom btn" onClick={jumpLatest}><ArrowDown size={16} />回到最新消息</button>}
+      <div className="composer">
+        {sessionCharacters.length > 0 && (
+          <div className="composer-character-bar" role="group" aria-label="出场角色开关">
+            <span className="composer-character-label">
+              <Users size={12} />
+              <span>出场 {activeCharacterCount}/{sessionCharacters.length}</span>
+            </span>
+            <div className="composer-character-chips">
+              {sessionCharacters.map((char) => (
+                <button
+                  key={char.id}
+                  type="button"
+                  aria-pressed={char.active}
+                  disabled={busy || updateCharacters.isPending}
+                  title={char.active ? `${char.name}：当前在场（发送时注入人物卡），点击切换为退场` : `${char.name}：当前退场（不注入上下文），点击切换为上场`}
+                  className={`character-toggle-chip ${char.active ? "is-active" : ""}`}
+                  onClick={() => toggleSessionCharacter(char.id)}
+                >
+                  <span className="character-toggle-dot" aria-hidden="true" />
+                  <span>{char.name}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                className="character-manage-chip"
+                disabled={busy}
+                title="管理出场角色：从资料库追加角色、移出角色或刷新卡面"
+                onClick={() => { updateCharacters.reset(); setCharactersOpen(true); }}
+              >
+                <Plus size={12} />
+                <span>管理</span>
+              </button>
+            </div>
+          </div>
+        )}
+        <textarea ref={textarea} rows={2} aria-label="消息输入" placeholder="输入消息…" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); send(); } }} />
+        {directionOpen && <div className="composer-direction">
+          <div className="composer-direction-header">
+            <span>本轮回复指导 · 仅本次生成生效，不进入后续历史</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link className="text-button" to="/materials/guidance">管理常用词</Link>
+              {direction.trim() && <button type="button" className="text-button" onClick={() => { saveSnippet.reset(); requestSaveSnippet(direction); }}>存为常用</button>}
+              {direction && <button type="button" className="text-button" onClick={() => setDirection("")}>清空</button>}
+            </div>
+          </div>
+          {guidanceSnippets.length > 0 ? <GuidanceSnippetBar
+            snippets={guidanceSnippets}
+            ariaLabel="常用指导词选择"
+            onSelect={(content) => setDirection((current) => appendGuidanceSnippet(current, content))}
+          /> : <p className="text-[11px] text-loom-dim mb-1.5">暂无常用指导词，输入后可点右上角「存为常用」，或前往资料库集中维护。</p>}
+          <textarea
+            rows={2}
+            aria-label="本轮回复指导"
+            placeholder="填写对模型本轮如何回复的指导（例如：放慢节奏、不要急于揭示悬念）…"
+            value={direction}
+            onChange={(event) => setDirection(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                send();
+              }
+            }}
+          />
+        </div>}
+        <div className="composer-bottom">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={`copy-button ${direction.trim() ? "composer-direction-active" : ""}`} aria-expanded={directionOpen} onClick={() => setDirectionOpen((open) => !open)}>
+              <SlidersHorizontal size={13} />
+              <span>{direction.trim() ? "已设本轮指导" : "本轮指导"}</span>
+            </button>
+            {sessionCharacters.length === 0 && (
+              <button
+                type="button"
+                className="copy-button"
+                disabled={busy}
+                title="从资料库添加本对话出场人物卡"
+                onClick={() => { updateCharacters.reset(); setCharactersOpen(true); }}
+              >
+                <Users size={13} />
+                <span>出场角色</span>
+              </button>
+            )}
+            <span className="text-xs text-loom-dim">{busy ? "生成时也可以准备下一条消息" : "Enter 发送 · Shift + Enter 换行"}</span>
+          </div>
+          {busy ? <button className="send-button stop-button" aria-label="停止生成" title="停止生成" disabled={stop.isPending || currentRun?.status === "stopping"} onClick={() => stop.mutate()}><Square size={17} fill="currentColor" /></button> : <button className="send-button" aria-label="发送消息" title="发送消息" disabled={!input.trim() || !canSend || estimate.data?.exceeds_limit} onClick={() => send()}><ArrowUp size={21} /></button>}
+        </div>
+      </div>
+      <div className="composer-note">
+        <button
+          type="button"
+          className={`text-button ${estimate.data?.exceeds_limit ? "text-red-400" : ""}`}
+          onClick={() => setContextOpen(true)}
+        >
+          {estimate.data
+            ? `上下文 ≈ ${estimate.data.input_tokens_estimate.toLocaleString()} tokens${estimate.data.exceeds_limit ? " · 已超限" : ""}`
+            : "上下文设置"}
+        </button>
+      </div>
+    </footer>
+    </div>{documentOpen && <ConversationDocument key={sessionId} sessionId={sessionId} busy={busy || copySession.isPending || deletion.isPending} messages={items} onChoice={chooseReply} choicesDisabled={!canSend} onClose={() => setDocumentOpen(false)} />}</div>
+    {selectedChoice && <Dialog title="选择回复方式" onClose={() => setSelectedChoice(null)}>
+      <p className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-7">{selectedChoice.text}</p>
+      <p className="mt-3 text-sm text-loom-dim">复制到输入框仅保留【标签】之后的正文，可编辑后再发送。{input && "当前输入内容会被替换。"}</p>
+      {!selectedChoice.description && <p className="mt-2 text-sm text-loom-dim">此选项没有可复制的正文。</p>}
+      <div className="dialog-actions flex-wrap">
+        <button type="button" className="btn" onClick={() => setSelectedChoice(null)}>取消</button>
+        <button type="button" className="btn" disabled={!selectedChoice.description} onClick={copyChoiceToInput}>复制到输入框</button>
+        <button type="button" className="btn primary" disabled={!canSend} onClick={() => {
+          if (!canSend) return;
+          sendChoice(selectedChoice.text); setSelectedChoice(null);
+        }}>直接发送</button>
+      </div>
+    </Dialog>}
+    {inspector && <Dialog title="请求检查" wide onClose={() => setInspector(false)}><Inspector sessionId={sessionId} /></Dialog>}
+    {replaceOpen && <SessionReplaceDialog sessionId={sessionId} hasFrozenPreset={Boolean(session.data?.frozen_preset) && session.data?.mode !== "plain"} busy={busy || savingContext || copySession.isPending || deletion.isPending} onClose={() => setReplaceOpen(false)} />}
+    {presetOpen && session.data && <FrozenPreset sessionId={sessionId} model={session.data.model} onClose={() => setPresetOpen(false)} />}
+    {syncOpen && session.data && <Dialog title="同步预设非冻结层" wide onClose={() => setSyncOpen(false)}>
+      <div className="space-y-4 text-sm">
+        <p className="text-loom-dim leading-6">仅检查并更新预设中未勾选“随会话冻结”的层；已冻结的角色、世界观设定与开局随机结果保持不变。</p>
+        {presetSync.isLoading || presetSync.isFetching ? <p className="text-loom-dim">正在检查预设更新…</p> : null}
+        {presetSync.error && <p className="error-banner">{presetSync.error.message}</p>}
+        {presetSync.data?.error && <p className="error-banner">预设编译检查失败：{presetSync.data.error}</p>}
+        {!presetSync.isFetching && presetSync.data && !presetSync.data.error && (() => {
+          const syncChanges = presetSync.data.changes ?? [];
+          return syncChanges.length > 0 ? <>
+            <p className="text-xs text-loom-dim">
+              会话创建版本：v{presetSync.data.current_version ?? "?"}{presetSync.data.synced_version ? `（上次已同步至 v${presetSync.data.synced_version}）` : ""} · 预设库最新版本：v{presetSync.data.latest_version ?? "?"} · 共 {syncChanges.length} 处非冻结层变化
+            </p>
+            <div className="preset-sync-changes">
+              {syncChanges.map((change) => (
+                <details key={`${change.kind}-${change.fragment_id}`} className="snapshot-block" open={syncChanges.length <= 3}>
+                  <summary>
+                    <span className="badge mr-2">{change.kind === "added" ? "新增层" : change.kind === "removed" ? "移除层" : "更新层"}</span>
+                    <span>{change.layer_name} / {change.name}</span>
+                    <small>{change.position} · {change.role}{change.enabled === false ? " · 已停用" : ""}</small>
+                  </summary>
+                  {change.after_content !== null && change.after_content !== undefined ? (
+                    <pre>{change.after_content || "（空内容 / 停用不发送）"}</pre>
+                  ) : (
+                    <pre>{change.before_content || "（已从预设移除）"}</pre>
+                  )}
+                </details>
+              ))}
+            </div>
+          </> : <p className="text-loom-dim">当前对话的非冻结层已与最新预设（v{presetSync.data.latest_version ?? session.data.frozen_preset?.version ?? "?"}）一致，无需更新。</p>;
+        })()}
+        {applySync.error && <p className="error-banner">{applySync.error.message}</p>}
+      </div>
+      <div className="dialog-actions">
+        <button type="button" className="btn" onClick={() => setSyncOpen(false)}>{presetSync.data?.has_update ? "暂不更新" : "关闭"}</button>
+        {presetSync.data?.has_update && <button type="button" className="btn primary" disabled={busy || applySync.isPending} onClick={() => applySync.mutate()}>{applySync.isPending ? "应用中…" : "应用更新到本对话"}</button>}
+      </div>
+    </Dialog>}
+    {contextOpen && session.data && <ContextPanel session={session.data} messages={items} estimate={estimate.data} busy={busy || savingContext || deletion.isPending} onClose={() => setContextOpen(false)} />}
+    {deleting && <DeleteMessageDialog message={deleting}
+      replyCount={items.filter((item) => item.role === "assistant" && (deleting.role === "user" ? item.reply_to_id === deleting.id : item.reply_to_id === deleting.reply_to_id && Boolean(deleting.reply_to_id) || item.id === deleting.id)).length}
+      pending={deletion.isPending} disabled={busy || savingContext || copySession.isPending || patchMessage.isPending || setting.isPending || clearHistory.isPending} error={deletion.error?.message}
+      onConfirm={() => deletion.mutate(deleting.id, { onSuccess: () => setDeleting(null) })} onClose={() => setDeleting(null)} />}
+    {clearOpen && <Dialog title="清空对话历史" onClose={() => { if (!clearHistory.isPending) setClearOpen(false); }}>
+      <p className="text-sm leading-7 text-loom-dim">
+        确认清空「{session.data?.title || "当前对话"}」中的全部 {items.length} 条消息记录（含多版本回复、历史摘要与请求日志）？此操作不可撤销，如需留档可先通过顶部「导出 → JSON 文件」备份。
+      </p>
+      <p className="mt-2 text-xs leading-6 text-loom-dim">
+        本对话的标题、供应商与模型、采样参数、冻结预设及已绑定的资料卡均会完整保留，清空后可直接重新开始对话。
+      </p>
+      {clearHistory.error && <p className="error-banner">{clearHistory.error.message}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="btn" disabled={clearHistory.isPending} onClick={() => setClearOpen(false)}>取消</button>
+        <button type="button" className="btn danger" disabled={busy || clearHistory.isPending} onClick={() => clearHistory.mutate()}>
+          <Trash2 size={15} />
+          {clearHistory.isPending ? "清空中…" : "确认清空"}
+        </button>
+      </div>
+    </Dialog>}
+    {editingId && (() => {
+      const targetMessage = indexed.byId.get(editingId);
+      if (!targetMessage) return null;
+      const replyVariants = targetMessage.role === "assistant" && targetMessage.reply_to_id
+        ? indexed.replies.get(targetMessage.reply_to_id)
+        : undefined;
+      const versionIndex = replyVariants ? replyVariants.findIndex((item) => item.id === targetMessage.id) : -1;
+      const dialogTitle = targetMessage.role === "user"
+        ? "编辑用户消息"
+        : replyVariants && replyVariants.length > 1 && versionIndex >= 0
+          ? `编辑助手回复（第 ${versionIndex + 1} / ${replyVariants.length} 版）`
+          : "编辑助手回复";
+      return <Dialog title={dialogTitle} wide className="dialog-editor" onClose={() => { if (!savingContext) closeEdit(); }}>
+        <DocumentMessageEditor
+          key={`${sessionId}-${targetMessage.id}`}
+          sessionId={sessionId}
+          messageId={targetMessage.id}
+          content={targetMessage.content}
+          disabled={busy || copySession.isPending || deletion.isPending}
+          postprocess={session.data?.postprocess as PostprocessConfig}
+          onClose={closeEdit}
+        />
+      </Dialog>;
+    })()}
+    {connectionOpen && <Dialog title="切换供应商与模型" onClose={() => setConnectionOpen(false)}><div className="space-y-4"><p className="text-sm text-loom-dim">只影响后续请求，历史回复会保留各自的模型来源。</p><label className="field">供应商<Select label="会话供应商" value={nextProvider} options={(providers.data?.items ?? []).filter((item) => item.enabled !== false).map((item) => ({ value: item.id, label: item.name }))} onChange={(value) => { setNextProvider(value); const found = providers.data?.items.find((item) => item.id === value); setNextModel(found?.default_model || found?.models?.[0] || ""); }} /></label><label className="field">模型<Select label="供应商模型" value={nextModel} allowCustom options={(providers.data?.items.find((item) => item.id === nextProvider)?.models ?? []).map((model) => ({ value: model, label: model }))} onChange={setNextModel} /></label>{setting.error && <p className="error-banner">{setting.error.message}</p>}</div><div className="dialog-actions"><button className="btn" onClick={() => setConnectionOpen(false)}>取消</button><button className="btn primary" disabled={busy || setting.isPending || !nextProvider || !nextModel.trim()} onClick={() => setting.mutate({ provider_id: nextProvider, model: nextModel.trim() })}>应用到后续请求</button></div></Dialog>}
+    {samplingOpen && (() => {
+      const tVal = samplingDraft.temperature.trim() === "" ? null : Number(samplingDraft.temperature);
+      const pVal = samplingDraft.top_p.trim() === "" ? null : Number(samplingDraft.top_p);
+      const mVal = samplingDraft.max_tokens.trim() === "" ? null : Number(samplingDraft.max_tokens);
+      const validSampling =
+        (tVal === null || (Number.isFinite(tVal) && tVal >= 0 && tVal <= 2)) &&
+        (pVal === null || (Number.isFinite(pVal) && pVal >= 0 && pVal <= 1)) &&
+        (mVal === null || (Number.isInteger(mVal) && mVal >= 1 && mVal <= 1000000));
+      return (
+        <Dialog title="会话采样参数微调" onClose={() => { if (!setting.isPending) setSamplingOpen(false); }}>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!validSampling || busy || setting.isPending) return;
+              setting.mutate({ sampling: { temperature: tVal, top_p: pVal, max_tokens: mVal } });
+            }}
+          >
+            <p className="text-xs text-loom-dim leading-6">
+              仅覆盖当前对话后续请求的生成参数；留空的项将自动沿用冻结预设配置或供应商默认值。
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="field">
+                温度 Temperature（0 – 2）
+                <input
+                  type="number"
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  placeholder="沿用预设 / 默认"
+                  value={samplingDraft.temperature}
+                  disabled={setting.isPending}
+                  onChange={(e) => setSamplingDraft({ ...samplingDraft, temperature: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                Top P（0 – 1）
+                <input
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  placeholder="沿用预设 / 默认"
+                  value={samplingDraft.top_p}
+                  disabled={setting.isPending}
+                  onChange={(e) => setSamplingDraft({ ...samplingDraft, top_p: e.target.value })}
+                />
+              </label>
+            </div>
+            <label className="field">
+              单次最大输出 Max Tokens
+              <input
+                type="number"
+                min={1}
+                step={1}
+                placeholder="沿用预设或上下文预留输出设置"
+                value={samplingDraft.max_tokens}
+                disabled={setting.isPending}
+                onChange={(e) => setSamplingDraft({ ...samplingDraft, max_tokens: e.target.value })}
+              />
+            </label>
+            {!validSampling && <p className="error-banner">请检查参数范围：温度 0–2，Top P 0–1，Max Tokens 为正整数。</p>}
+            {setting.error && <p className="error-banner">{setting.error.message}</p>}
+            <div className="dialog-actions flex-wrap">
+              <button
+                type="button"
+                className="text-button mr-auto"
+                disabled={setting.isPending}
+                onClick={() => setting.mutate({ sampling: { temperature: null, top_p: null, max_tokens: null } })}
+              >
+                恢复预设默认
+              </button>
+              <button type="button" className="btn" disabled={setting.isPending} onClick={() => setSamplingOpen(false)}>
+                取消
+              </button>
+              <button className="btn primary" disabled={busy || setting.isPending || !validSampling}>
+                {setting.isPending ? "应用中…" : "保存参数"}
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      );
+    })()}
+    {renaming && <Dialog title="重命名会话" onClose={() => setRenaming(false)}><form onSubmit={(event) => { event.preventDefault(); if (title.trim()) rename.mutate(title.trim()); }}><label className="field">会话名称<input autoFocus maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} /></label>{rename.error && <p className="error-banner">{rename.error.message}</p>}<div className="dialog-actions"><button type="button" className="btn" onClick={() => setRenaming(false)}>取消</button><button className="btn primary" disabled={!title.trim() || rename.isPending}>保存名称</button></div></form></Dialog>}
+    {charactersOpen && (() => {
+      const rosterIds = new Set(sessionCharacters.map((item) => item.id));
+      const userCardId = session.data?.user_card_id ?? "";
+      const needle = characterSearch.trim().toLowerCase();
+      const libraryItems = (characterLibrary.data?.items ?? []).filter((card) => {
+        if (rosterIds.has(card.id) || (userCardId && card.id === userCardId)) return false;
+        if (!needle) return true;
+        return (
+          card.name.toLowerCase().includes(needle)
+          || (card.tags ?? []).some((tag) => tag.toLowerCase().includes(needle))
+        );
+      });
+      return (
+        <Dialog title="管理本对话出场角色" wide onClose={() => { if (!updateCharacters.isPending) setCharactersOpen(false); }}>
+          <div className="space-y-4 text-sm">
+            <p className="text-xs leading-6 text-loom-dim">
+              开启「在场」的角色会在后续每次发送消息与重新生成时注入人物卡；不在当前剧情场景中的角色可随时关闭，不占用上下文 Token，开关状态会自动延续到后续轮次。
+            </p>
+            {session.data?.mode === "plain" && (
+              <p className="warning-banner">当前会话处于「纯对话」模式，需切回预设模式后预设与角色卡才会注入请求。</p>
+            )}
+            <section className="character-roster-section">
+              <div className="character-roster-toolbar">
+                <strong>本对话角色池（在场 {activeCharacterCount} / {sessionCharacters.length}）</strong>
+                {sessionCharacters.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={busy || updateCharacters.isPending || activeCharacterCount === sessionCharacters.length}
+                      onClick={() => updateCharacters.mutate({ active_ids: sessionCharacters.map((item) => item.id) })}
+                    >
+                      全部上场
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={busy || updateCharacters.isPending || activeCharacterCount === 0}
+                      onClick={() => updateCharacters.mutate({ active_ids: [] })}
+                    >
+                      全部退场
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button inline-flex items-center gap-1"
+                      disabled={busy || updateCharacters.isPending}
+                      title="若你在资料库修改了角色卡正文，点击将最新内容同步到本会话"
+                      onClick={() => updateCharacters.mutate({ refresh_from_library: true })}
+                    >
+                      <RefreshCw size={11} className={updateCharacters.isPending ? "animate-spin" : ""} />
+                      同步资料库最新卡面
+                    </button>
+                  </div>
+                )}
+              </div>
+              {sessionCharacters.length > 0 ? (
+                <ul className="character-roster-list">
+                  {sessionCharacters.map((char) => (
+                    <li key={char.id} className={`character-roster-row ${char.active ? "is-active" : ""}`}>
+                      <button
+                        type="button"
+                        aria-pressed={char.active}
+                        disabled={busy || updateCharacters.isPending}
+                        className="character-roster-toggle"
+                        onClick={() => toggleSessionCharacter(char.id)}
+                      >
+                        <span className={`character-roster-check ${char.active ? "is-checked" : ""}`} aria-hidden="true">
+                          {char.active && <Check size={12} />}
+                        </span>
+                        <span className="character-roster-name">{char.name}</span>
+                        <span className={`badge ${char.active ? "character-badge-active" : ""}`}>
+                          {char.active ? "在场" : "退场"}
+                        </span>
+                        {(char.tags ?? []).length > 0 && (
+                          <span className="text-xs text-loom-dim truncate">{(char.tags ?? []).join(" · ")}</span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="copy-button shrink-0"
+                        disabled={busy || updateCharacters.isPending}
+                        title="从本对话角色池移出"
+                        onClick={() => updateCharacters.mutate({ remove_card_ids: [char.id] })}
+                      >
+                        <Trash2 size={13} />
+                        <span>移出</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-loom-dim py-2">本对话尚未加入任何参与角色，可从下方资料库一键添加并上场。</p>
+              )}
+            </section>
+            <section className="character-roster-section">
+              <div className="character-roster-toolbar">
+                <strong>从资料库添加角色</strong>
+                <Link className="text-button" to="/characters">前往资料库新建 / 导入角色卡</Link>
+              </div>
+              {(characterLibrary.data?.items?.length ?? 0) > 4 && (
+                <input
+                  type="search"
+                  placeholder="搜索角色名称或标签…"
+                  value={characterSearch}
+                  onChange={(event) => setCharacterSearch(event.target.value)}
+                  className="character-roster-search"
+                />
+              )}
+              {characterLibrary.isLoading ? (
+                <p className="text-xs text-loom-dim py-2">正在加载角色库…</p>
+              ) : libraryItems.length > 0 ? (
+                <ul className="character-roster-list">
+                  {libraryItems.map((card) => (
+                    <li key={card.id} className="character-roster-row">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-loom-ink">{card.name}</span>
+                          {(card.tags ?? []).map((tag) => (
+                            <span key={tag} className="badge">{tag}</span>
+                          ))}
+                        </div>
+                        {card.content && (
+                          <p className="text-xs text-loom-dim truncate mt-0.5">{card.content.replace(/\s+/g, " ").slice(0, 90)}</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn shrink-0"
+                        disabled={busy || updateCharacters.isPending}
+                        onClick={() => updateCharacters.mutate({ add_card_ids: [card.id] })}
+                      >
+                        <Plus size={14} />
+                        <span>加入并上场</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-loom-dim py-2">
+                  {(characterLibrary.data?.items?.length ?? 0) === 0
+                    ? "资料库中还没有角色卡，可点击右上角前往资料库新建或导入 PNG / JSON 角色卡。"
+                    : needle
+                      ? "没有匹配的角色卡。"
+                      : "资料库中的可用角色已全部加入本对话。"}
+                </p>
+              )}
+            </section>
+            {updateCharacters.error && <p className="error-banner">{updateCharacters.error.message}</p>}
+          </div>
+          <div className="dialog-actions">
+            <button type="button" className="btn primary" disabled={updateCharacters.isPending} onClick={() => setCharactersOpen(false)}>完成</button>
+          </div>
+        </Dialog>
+      );
+    })()}
+    {savingSnippet && <Dialog title="保存为常用指导词" onClose={() => { if (!saveSnippet.isPending) setSavingSnippet(null); }}>
+      <form className="space-y-4" onSubmit={(event) => {
+        event.preventDefault();
+        if (!savingSnippet.name.trim() || !savingSnippet.content.trim() || saveSnippet.isPending) return;
+        saveSnippet.mutate({
+          name: savingSnippet.name.trim(),
+          content: savingSnippet.content.trim(),
+          tags: savingSnippet.tags.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
+        });
+      }}>
+        <label className="field">指导词名称<input autoFocus maxLength={200} placeholder="例如：放慢节奏增强氛围" value={savingSnippet.name} onChange={(event) => setSavingSnippet({ ...savingSnippet, name: event.target.value })} /></label>
+        <label className="field">指导词内容<textarea rows={5} maxLength={20000} value={savingSnippet.content} onChange={(event) => setSavingSnippet({ ...savingSnippet, content: event.target.value })} /></label>
+        <label className="field">标签（可选，逗号分隔）<input placeholder="例如：本轮指导, 节奏, 改稿" value={savingSnippet.tags} onChange={(event) => setSavingSnippet({ ...savingSnippet, tags: event.target.value })} /></label>
+        <p className="text-xs text-loom-dim">保存至「资料库 → 常用指导词」，后续在所有对话的本轮指导与修改重写面板中均可直接选用。</p>
+        {saveSnippet.error && <p className="error-banner">{saveSnippet.error.message}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn" disabled={saveSnippet.isPending} onClick={() => setSavingSnippet(null)}>取消</button>
+          <button className="btn primary" disabled={saveSnippet.isPending || !savingSnippet.name.trim() || !savingSnippet.content.trim()}>{saveSnippet.isPending ? "保存中…" : "保存到资料库"}</button>
+        </div>
+      </form>
+    </Dialog>}
+  </section>;
+}

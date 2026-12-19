@@ -1,0 +1,246 @@
+export type MessagePart = {
+  kind: "markdown" | "pose" | "choices";
+  text: string;
+  start: number;
+  closed: boolean;
+};
+
+function escapedAt(text: string, index: number) {
+  let slashes = 0;
+  while (index > 0 && text[--index] === "\\") slashes++;
+  return slashes % 2 === 1;
+}
+
+export function splitMessageContent(text: string, streaming = false): MessagePart[] {
+  const parts: MessagePart[] = [];
+  const tokens = /(^ {0,3}(`{3,}|~{3,})[^\r\n]*(?:\r?\n|$))|(`+)|(<(\/?)(pose|choices)\s*>)/gim;
+  let plainStart = 0;
+  let protectedUntil = 0;
+  let opened: { kind: "pose" | "choices"; start: number; contentStart: number } | undefined;
+  const append = (part: MessagePart) => {
+    if (part.text.trim() || part.kind !== "markdown") parts.push(part);
+  };
+  for (let match = tokens.exec(text); match; match = tokens.exec(text)) {
+    if (escapedAt(text, match.index)) continue;
+    if (match[2]) {
+      const fence = match[2];
+      const end = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*(?:\\r?\\n|$)`, "gm");
+      end.lastIndex = tokens.lastIndex;
+      const closing = end.exec(text);
+      tokens.lastIndex = closing ? end.lastIndex : text.length;
+      protectedUntil = tokens.lastIndex;
+      continue;
+    }
+    if (match[3]) {
+      const ticks = /`+/g;
+      ticks.lastIndex = tokens.lastIndex;
+      for (let closing = ticks.exec(text); closing; closing = ticks.exec(text)) {
+        if (closing[0].length === match[3].length) {
+          tokens.lastIndex = ticks.lastIndex;
+          protectedUntil = tokens.lastIndex;
+          break;
+        }
+      }
+      continue;
+    }
+    const kind = match[6].toLowerCase() as "pose" | "choices";
+    if (!match[5] && !opened) {
+      append({ kind: "markdown", text: text.slice(plainStart, match.index), start: plainStart, closed: true });
+      opened = { kind, start: match.index, contentStart: tokens.lastIndex };
+    } else if (match[5] && opened?.kind === kind) {
+      append({ kind, text: text.slice(opened.contentStart, match.index), start: opened.start, closed: true });
+      opened = undefined;
+      plainStart = tokens.lastIndex;
+    }
+  }
+  let visibleEnd = text.length;
+  // Hold unfinished delimiters until the next stream chunk, including closing tags.
+  if (streaming) {
+    const angle = text.lastIndexOf("<");
+    const suffix = text.slice(angle).toLowerCase();
+    if (angle >= protectedUntil && (["<pose>", "</pose>", "<choices>", "</choices>"].some((tag) => tag.startsWith(suffix))
+      || /^<\/?(?:pose|choices)\s*$/.test(suffix)) && !escapedAt(text, angle)) visibleEnd = angle;
+  }
+  if (opened) {
+    append({ kind: opened.kind, text: text.slice(opened.contentStart, visibleEnd), start: opened.start, closed: false });
+  } else {
+    append({ kind: "markdown", text: text.slice(plainStart, visibleEnd), start: plainStart, closed: true });
+  }
+  return parts;
+}
+
+export type PostprocessRuleLike = {
+  id?: string;
+  name?: string;
+  find?: string;
+  replace?: string;
+  pattern?: string;
+  replacement?: string;
+  scope?: string;
+  enabled?: boolean;
+};
+
+export type PostprocessConfig = {
+  strip_tags?: string[];
+  rules?: PostprocessRuleLike[];
+} | null;
+
+const DEFAULT_STRIP_TAGS = ["pose", "choices"];
+const VALID_TAG_RE = /^[a-zA-Z][a-zA-Z0-9_-]{0,49}$/;
+
+export function normalizeStripTags(postprocess?: PostprocessConfig): string[] {
+  if (!postprocess || typeof postprocess !== "object" || !("strip_tags" in postprocess)) {
+    return DEFAULT_STRIP_TAGS;
+  }
+  if (!Array.isArray(postprocess.strip_tags)) return DEFAULT_STRIP_TAGS;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of postprocess.strip_tags) {
+    const cleaned = String(item ?? "").trim().replace(/^[<\s]+|[>\s]+$/g, "").toLowerCase();
+    if (cleaned && !seen.has(cleaned) && VALID_TAG_RE.test(cleaned)) {
+      seen.add(cleaned);
+      out.push(cleaned);
+    }
+  }
+  return out;
+}
+
+export function applyPostprocessRules(
+  text: string,
+  postprocess: PostprocessConfig | undefined,
+  targetScope: "prompt" | "display",
+): string {
+  if (!text || !postprocess || !Array.isArray(postprocess.rules) || postprocess.rules.length === 0) {
+    return text;
+  }
+  const allowed = targetScope === "prompt" ? ["prompt", "both"] : ["display", "both"];
+  let current = text;
+  for (const rule of postprocess.rules) {
+    if (!rule || !rule.enabled) continue;
+    const scope = String(rule.scope || "both").toLowerCase();
+    if (!allowed.includes(scope)) continue;
+    const rawFind = String(rule.find ?? rule.pattern ?? "");
+    if (!rawFind) continue;
+    const replaceStr = String(rule.replace ?? rule.replacement ?? "");
+    const wrapped = rawFind.match(/^\/([\s\S]*)\/([gimsuy]*)$/);
+    try {
+      const regex = wrapped ? new RegExp(wrapped[1], wrapped[2]) : new RegExp(rawFind, "gm");
+      current = current.replace(regex, replaceStr);
+    } catch {
+      /* Ignore malformed user regex while typing. */
+    }
+  }
+  return current;
+}
+
+function stripTagsOutsideCode(text: string, tags: string[]): string {
+  if (!text || tags.length === 0) return text;
+  const lowerText = text.toLowerCase();
+  if (!tags.some((tag) => lowerText.includes(tag))) return text;
+  const escapedTags = tags.map((tag) => tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const tokens = new RegExp(`(^ {0,3}(\`{3,}|~{3,})[^\\r\\n]*(?:\\r?\\n|$))|(\`+)|(<(\\/?)(${escapedTags})\\s*>)`, "gim");
+  const intervals: [number, number][] = [];
+  let plainStart = 0;
+  let opened: string | undefined;
+  let strippedAny = false;
+
+  for (let match = tokens.exec(text); match; match = tokens.exec(text)) {
+    if (escapedAt(text, match.index)) continue;
+    if (match[2]) {
+      const fence = match[2];
+      const end = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*(?:\\r?\\n|$)`, "gm");
+      end.lastIndex = tokens.lastIndex;
+      const closing = end.exec(text);
+      tokens.lastIndex = closing ? end.lastIndex : text.length;
+      continue;
+    }
+    if (match[3]) {
+      const ticks = /`+/g;
+      ticks.lastIndex = tokens.lastIndex;
+      for (let closing = ticks.exec(text); closing; closing = ticks.exec(text)) {
+        if (closing[0].length === match[3].length) {
+          tokens.lastIndex = ticks.lastIndex;
+          break;
+        }
+      }
+      continue;
+    }
+    const kind = match[6].toLowerCase();
+    if (!match[5] && !opened) {
+      intervals.push([plainStart, match.index]);
+      opened = kind;
+      strippedAny = true;
+    } else if (match[5] && opened === kind) {
+      opened = undefined;
+      plainStart = tokens.lastIndex;
+    }
+  }
+
+  if (!opened) {
+    intervals.push([plainStart, text.length]);
+  } else {
+    strippedAny = true;
+  }
+
+  if (!strippedAny) return text;
+  const nonEmpty = intervals.filter(([start, end]) => text.slice(start, end).trim().length > 0);
+  if (nonEmpty.length === 0) return "";
+
+  const parts: string[] = [];
+  for (let idx = 0; idx < nonEmpty.length; idx++) {
+    const [start, end] = nonEmpty[idx];
+    let piece = text.slice(start, end);
+    if (idx === 0) {
+      if (start > 0) piece = piece.replace(/^(?:[ \t]*\r?\n)+/, "");
+    } else {
+      const prevPiece = parts[parts.length - 1];
+      const prevCore = prevPiece.replace(/[ \t\r\n]+$/, "");
+      const prevWs = prevPiece.slice(prevCore.length);
+      const currLstrip = piece.replace(/^[ \t\r\n]+/, "");
+      const currWs = piece.slice(0, piece.length - currLstrip.length);
+      const prevEnd = nonEmpty[idx - 1][1];
+      const betweenWs = intervals
+        .filter(([s, e]) => s >= prevEnd && e <= start)
+        .map(([s, e]) => text.slice(s, e))
+        .join("");
+      const lineBreaks = (prevWs + betweenWs + currWs).split("\n").length - 1;
+      if (lineBreaks >= 2) {
+        parts[parts.length - 1] = `${prevCore}\n\n`;
+        piece = currLstrip;
+      } else if (lineBreaks === 1) {
+        parts[parts.length - 1] = `${prevCore}\n`;
+        piece = currLstrip;
+      }
+    }
+    if (idx === nonEmpty.length - 1 && end < text.length) {
+      piece = piece.replace(/[ \t\r\n]+$/, "");
+    }
+    parts.push(piece);
+  }
+  return parts.join("");
+}
+
+export function stripAssistantUiTags(text: string, postprocess?: PostprocessConfig): string {
+  if (!text) return text;
+  const tags = normalizeStripTags(postprocess);
+  const withoutTags = stripTagsOutsideCode(text, tags);
+  const cleaned = applyPostprocessRules(withoutTags, postprocess, "prompt");
+  if (cleaned !== text && !cleaned.trim()) return "";
+  return cleaned;
+}
+
+export function parseChoices(text: string) {
+  const matches = [...text.matchAll(/^[ \t]*(\d+)\.[ \t]*\u3010([^\u3011\r\n]+)\u3011[ \t]*/gm)];
+  return {
+    leadingText: text.slice(0, matches[0]?.index ?? text.length).trim(),
+    choices: matches.map((match, index) => {
+      const end = matches[index + 1]?.index ?? text.length;
+      return {
+        number: match[1],
+        label: match[2],
+        description: text.slice(match.index + match[0].length, end).trim(),
+        text: text.slice(match.index, end).trim(),
+      };
+    }),
+  };
+}
