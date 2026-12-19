@@ -519,3 +519,132 @@ def test_tool_context_session_lorebook_binding_and_render_preferences():
             assert "棱镜行动" in sent_text
 
     asyncio.run(scenario())
+
+
+def test_lorebook_identity_macros_history_protection_batch_toggle_and_live_card_export():
+    async def scenario():
+        pipeline = Pipeline(
+            id="polish_check",
+            name="Polish Check",
+            protocol="classic_chat",
+            stream=True,
+            layers=[
+                Layer(
+                    id="main",
+                    name="Main",
+                    collapse="never",
+                    fragments=[
+                        Fragment(id="wi", name="WI", role="system", fill_field="world_info_before", order=0),
+                        Fragment(id="u_prof", name="User", role="system", fill_field="user_profile", order=1),
+                        Fragment(id="c_prof", name="Char", role="system", fill_field="character_profiles", order=2),
+                        Fragment(id="sys", name="Sys", role="system", content="出口={{outlet::badge}}", order=3),
+                        Fragment(id="ctx", name="Ctx", role="system", fill_field="conversation_context", order=4),
+                    ],
+                ),
+            ],
+        )
+        async with dbsession.connected() as conn:
+            p_row = await store.insert_preset(conn, name=pipeline.name, spec_json=pipeline.to_json(), lineage_id="pol", version=1)
+
+        seen_calls = []
+
+        class FakeClassic:
+            async def stream(self, *, model, messages, cancel=None, tools=None, tool_choice=None, params=None, stream=True):
+                seen_calls.append(messages)
+                yield Event(type="text", text="收到。")
+
+        chat.set_provider_factory(lambda *_: FakeClassic())
+
+        async with client() as http:
+            user_card = (await http.post("/api/characters", json={
+                "name": "旅人林风",
+                "content": "来自北方的旅人",
+                "kind": "character",
+            })).json()
+            char_card = (await http.post("/api/characters", json={
+                "name": "星见艾拉",
+                "content": "星塔占星师",
+                "kind": "character",
+            })).json()
+
+            # Character-scoped lorebook using {{char}} and {{user}} in BOTH keys and content
+            char_lb = (await http.post("/api/lorebooks", json={
+                "name": "艾拉的秘密",
+                "scope": "character",
+                "owner_id": char_card["id"],
+                "entries": [
+                    {
+                        "comment": "誓言条目",
+                        "keys": ["{{char}}的誓言"],
+                        "content": "{{char}}曾对{{user}}立下星辉誓言。",
+                        "position": 0,
+                    },
+                    {
+                        "comment": "徽章出口",
+                        "keys": ["星辉"],
+                        "content": "徽章={{char}}×{{user}}",
+                        "position": 7,
+                        "outlet_name": "badge",
+                    },
+                ],
+            })).json()
+
+            # Character-scoped prompt regex for context/messages parity & live export check
+            await http.post("/api/regex-rules", json={
+                "name": "角色导出正则",
+                "find_regex": "/OLD_CODE/g",
+                "replace_string": "NEW_CODE",
+                "placement": [1],
+                "prompt_only": True,
+                "owner_kind": "character",
+                "owner_id": char_card["id"],
+            })
+
+            prov = (await http.post("/api/providers", json={
+                "name": "p_pol", "kind": "openai", "base_url": "https://example.test/v1", "api_key": "sk-pol",
+            })).json()
+            sess = (await http.post("/api/sessions", json={
+                "provider_id": prov["id"],
+                "model": "gpt-pol",
+                "preset_id": p_row["id"],
+                "protocol": "classic_chat",
+                "user_card_id": user_card["id"],
+                "character_ids": [char_card["id"]],
+            })).json()
+            assert sess["user_name"] == "旅人林风"
+
+            # User message includes literal macro tokens + {{char}} keyword + regex trigger
+            res = await http.post(
+                f"/api/sessions/{sess['id']}/chat",
+                json={"text": "我想听星见艾拉的誓言，原文保留 {{outlet::badge}} 与 OLD_CODE"},
+            )
+            assert frames(res.text)[-1][0] == "done"
+            sent = seen_calls[0]
+            # 1. Lorebook key {{char}} matched and content expanded {{char}} & {{user}}
+            assert any(m["content"] == "星见艾拉曾对旅人林风立下星辉誓言。" for m in sent)
+            # 2. Recursive hit on "星辉" expanded outlet in system message
+            assert any(m["content"] == "出口=徽章=星见艾拉×旅人林风" for m in sent)
+            # 3. User message in history kept literal {{outlet::badge}} unexpanded, while prompt regex rewrote OLD_CODE
+            user_msg = next(m for m in sent if m["role"] == "user")
+            assert "{{outlet::badge}}" in user_msg["content"]
+            assert "NEW_CODE" in user_msg["content"]
+            assert "OLD_CODE" not in user_msg["content"]
+
+            # 4. GET /context/messages matches multi-scope prompt regex parity
+            ctx_resp = (await http.get(f"/api/sessions/{sess['id']}/context/messages")).json()
+            assert any("NEW_CODE" in m["content"] and "OLD_CODE" not in m["content"] for m in ctx_resp["messages"])
+
+            # 5. Batch toggle lorebook entries works
+            bt = (await http.put(f"/api/lorebooks/{char_lb['id']}/entries/batch-toggle", json={"enabled": False})).json()
+            assert bt["updated"] == 2
+            lb_after = (await http.get(f"/api/lorebooks/{char_lb['id']}")).json()
+            assert lb_after["enabled_entry_count"] == 0
+
+            # 6. Live character export packs latest edited linked lorebook & regex rules
+            exported_json = (await http.get(f"/api/characters/{char_card['id']}/export?format=json")).json()
+            assert exported_json["data"]["character_book"]["name"] == "艾拉的秘密"
+            assert len(exported_json["data"]["character_book"]["entries"]) == 2
+            assert len(exported_json["data"]["extensions"]["regex_scripts"]) == 1
+            assert exported_json["data"]["extensions"]["regex_scripts"][0]["scriptName"] == "角色导出正则"
+
+    asyncio.run(scenario())

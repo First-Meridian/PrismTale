@@ -121,6 +121,7 @@ export default function Chat() {
     () => sessionCharacters.find((item) => item.active)?.name ?? sessionCharacters[0]?.name ?? "助手",
     [sessionCharacters],
   );
+  const sessionUserName = session.data?.user_name || "用户";
   const activeCharacterIdsKey = useMemo(
     () => sessionCharacters.filter((item) => item.active).map((item) => item.id).join(","),
     [sessionCharacters],
@@ -554,7 +555,7 @@ export default function Chat() {
             const variants = indexed.replies.get(replyKey)!;
             return <MessageVersions key={`replies-${replyKey}`} variants={variants} busy={actionBusy}
               onChoice={chooseReply} choicesDisabled={!canSend} onSelect={selectReply} onRegenerate={regenerateReply} onDelete={requestDelete} onEdit={startEdit}
-              onBranch={branchReply} guidanceSnippets={guidanceSnippets} onSaveSnippet={requestSaveSnippet} postprocess={session.data?.postprocess as PostprocessConfig} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} messageDepth={messageDepth} charName={primaryCharName} eagerBody={indexed.eager.has(message.id)} regeneration={regeneration?.userMessageId === replyKey ? regeneration : undefined}
+              onBranch={branchReply} guidanceSnippets={guidanceSnippets} onSaveSnippet={requestSaveSnippet} postprocess={session.data?.postprocess as PostprocessConfig} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} messageDepth={messageDepth} userName={sessionUserName} charName={primaryCharName} eagerBody={indexed.eager.has(message.id)} regeneration={regeneration?.userMessageId === replyKey ? regeneration : undefined}
               greetingOptions={session.data?.greeting_options} canSwitchGreeting={canSwitchGreeting}
               onSwitchGreeting={handleSwitchGreeting} />;
           }
@@ -580,7 +581,7 @@ export default function Chat() {
         {turn.pendingUser && !items.some((item) => item.role === "user" && item.seq > turn.baselineSeq) && <article className="message message-user"><div className="message-label">你{Boolean(turn.pendingDirection?.trim()) && <span className="badge">含本轮指导</span>}</div><div className="message-body"><p className="whitespace-pre-wrap break-words">{turn.pendingUser}</p></div>{Boolean(turn.pendingDirection?.trim()) && <details className="message-guidance-note message-user-guidance"><summary><span className="badge">本轮指导</span><span className="message-guidance-preview">{turn.pendingDirection}</span></summary><p>{turn.pendingDirection}</p></details>}<MessageStats text={turn.pendingUser} /></article>}
         {!isRegeneratingTurn && (turn.running || turn.error) && !hasRunTimeline && <DocumentProgress turn={turn} run={currentRun ?? latestRun} busy={busy} />}
         {currentRun?.kind === "summary" && <RunTimeline sessionId={sessionId} run={currentRun} onDocument={() => setDocumentOpen(true)} />}
-        {!isRegeneratingTurn && (busy || turn.previewText || turn.reasoningText) && !waitingForInput && !replyAlreadyVisible && <StreamingReply turn={turn} run={currentRun} busy={busy} postprocess={session.data?.postprocess as PostprocessConfig} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} charName={primaryCharName} />}
+        {!isRegeneratingTurn && (busy || turn.previewText || turn.reasoningText) && !waitingForInput && !replyAlreadyVisible && <StreamingReply turn={turn} run={currentRun} busy={busy} postprocess={session.data?.postprocess as PostprocessConfig} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} userName={sessionUserName} charName={primaryCharName} />}
         {!isRegeneratingTurn && runIssues}
       </div>
     </div>

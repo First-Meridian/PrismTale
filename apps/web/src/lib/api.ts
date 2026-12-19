@@ -454,6 +454,10 @@ export const lorebooksApi = {
     const response = await fetch(`/api/lorebooks/${lorebookId}/entries/${entryId}`, { method: "DELETE" });
     if (!response.ok) await readJson<never>(response);
   },
+  batchToggleEntries: (lorebookId: string, enabled: boolean) =>
+    fetch(`/api/lorebooks/${lorebookId}/entries/batch-toggle`, {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled }),
+    }).then((r) => readJson<{ updated: number }>(r)),
   test: (lorebookId: string, body: Schema["LorebookTestIn"]) =>
     fetch(`/api/lorebooks/${lorebookId}/test`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),

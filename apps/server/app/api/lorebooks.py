@@ -172,6 +172,8 @@ class LorebookTestIn(BaseModel):
     current_turn: int = Field(default=1, ge=1)
     seed: int = 42
     extra_scan_text: str = ""
+    user_name: str = "用户"
+    char_name: str = "助手"
 
 
 class LorebookTestOut(BaseModel):
@@ -277,6 +279,26 @@ async def export_lorebook(lorebook_id: str):
     )
 
 
+class LorebookEntriesBatchToggleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+
+
+@router.put("/lorebooks/{lorebook_id}/entries/batch-toggle")
+async def batch_toggle_lorebook_entries(lorebook_id: str, body: LorebookEntriesBatchToggleIn) -> Dict[str, int]:
+    async with dbsession.connected() as conn:
+        exists = await (await conn.execute("SELECT id FROM lorebooks WHERE id = ?", (lorebook_id,))).fetchone()
+        if exists is None:
+            raise HTTPException(404, "世界书不存在")
+        cur = await conn.execute(
+            "UPDATE lorebook_entries SET enabled = ? WHERE lorebook_id = ?",
+            (int(bool(body.enabled)), lorebook_id),
+        )
+        await conn.execute("UPDATE lorebooks SET updated_at = ? WHERE id = ?", (lorebooks.store.now(), lorebook_id))
+        await conn.commit()
+    return {"updated": cur.rowcount}
+
+
 @router.post("/lorebooks/{lorebook_id}/entries", response_model=LoreEntryOut, status_code=201)
 async def add_lorebook_entry(lorebook_id: str, body: LoreEntryIn):
     async with dbsession.connected() as conn:
@@ -319,4 +341,6 @@ async def test_lorebook(lorebook_id: str, body: LorebookTestIn):
         current_turn=body.current_turn,
         seed=body.seed,
         extra_scan_text=body.extra_scan_text,
+        user_name=body.user_name,
+        char_name=body.char_name,
     )

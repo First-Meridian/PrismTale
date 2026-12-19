@@ -471,6 +471,8 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
         states=lore_states,
         extra_scan_text=extra_scan_text,
         transform_content=_transform_wi_content if engine_rules else None,
+        user_name=user_name,
+        char_name=char_name,
     )
     prompt_rows = (
         apply_regex_to_history(
@@ -504,8 +506,12 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
             )
             if result.messages and result.messages[-1].source_ids == ["<prefill>"]:
                 prefill_text = result.messages[-1].content
-            messages = [{"role": m.role, "content": m.content} for m in result.messages]
-            messages = render_turn_macros(messages, history=history_msgs, outlets=lore_result.outlets)
+            raw_msgs = [
+                {"role": m.role, "content": m.content, "source_ids": list(m.source_ids)}
+                for m in result.messages
+            ]
+            rendered_msgs = render_turn_macros(raw_msgs, history=history_msgs, outlets=lore_result.outlets)
+            messages = [{"role": m["role"], "content": m["content"]} for m in rendered_msgs]
             report = {"counts": result.counts(), "unknown": result.unknown, "stats": result.stats, "seed": seed}
         else:
             plain_char_block = ""
@@ -514,8 +520,11 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                     "character_profiles",
                     {"user": user_card, "participants": active_participants},
                 )
-            plain_history = _apply_plain_depth_injections(history_msgs, lore_result)
-            messages = (
+            plain_history = [
+                {**m, "source_ids": ["<history>"]}
+                for m in _apply_plain_depth_injections(history_msgs, lore_result)
+            ]
+            raw_plain = (
                 [{"role": "system", "content": store.SYSTEM_PROMPT}]
                 + ([{"role": "system", "content": lore_result.before_char}] if lore_result.before_char else [])
                 + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
@@ -524,7 +533,8 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 + _classic_plain_guidance(runtime_guidance)
             )
             if lore_result.outlets:
-                messages = render_turn_macros(messages, history=history_msgs, outlets=lore_result.outlets)
+                raw_plain = render_turn_macros(raw_plain, history=history_msgs, outlets=lore_result.outlets)
+            messages = [{"role": m["role"], "content": m["content"]} for m in raw_plain]
         tools_mode = "off"
         schemas = None
     else:

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FlaskConical, Folder, Pencil, Plus, Sparkles, Trash2, Upload } from "lucide-react";
+import { Copy, Download, Eye, FlaskConical, Folder, Pencil, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
-import { regexRulesApi, type RegexRuleIn, type RegexRuleItem } from "../lib/api";
+import { api, regexRulesApi, type RegexRuleIn, type RegexRuleItem } from "../lib/api";
+import { sanitizeL1Html } from "../lib/messageContent";
 
 const PLACEMENT_OPTIONS = [
   { value: 1, label: "1 · 用户输入" },
@@ -47,7 +48,7 @@ function ruleToForm(rule?: RegexRuleItem, defaultOwnerKind: "global" | "characte
   return {
     name: rule?.name ?? "",
     folder: rule?.folder ?? "",
-    owner_kind: (rule?.owner_kind === "character" ? "character" : defaultOwnerKind),
+    owner_kind: rule?.owner_kind === "character" ? "character" : defaultOwnerKind,
     owner_id: rule?.owner_id ?? defaultOwnerId,
     find_regex: rule?.find_regex ?? "",
     replace_string: rule?.replace_string ?? "",
@@ -70,7 +71,7 @@ function formToPayload(form: RuleFormState): RegexRuleIn {
     return Number.isInteger(n) && n >= 0 ? n : null;
   };
   return {
-    name: form.name.trim(),
+    name: form.name.trim() || "未命名规则",
     folder: form.folder.trim(),
     owner_kind: form.owner_kind,
     owner_id: form.owner_kind === "character" && form.owner_id.trim() ? form.owner_id.trim() : null,
@@ -78,7 +79,6 @@ function formToPayload(form: RuleFormState): RegexRuleIn {
     replace_string: form.replace_string,
     trim_strings: form.trim_strings_text
       .split(/\r?\n/)
-      .map((line) => line)
       .filter((line) => line.length > 0),
     placement: form.placement.length > 0 ? form.placement : [2],
     enabled: form.enabled,
@@ -92,6 +92,16 @@ function formToPayload(form: RuleFormState): RegexRuleIn {
   };
 }
 
+function SafeHtmlPreview({ html, scopeId }: { html: string; scopeId: string }) {
+  const sanitized = useMemo(() => sanitizeL1Html(html, scopeId, false), [html, scopeId]);
+  return (
+    <div className="l1-html-block rounded border border-ui-line bg-ui-panel p-3" data-msg-scope={scopeId}>
+      {sanitized.scopedCss && <style>{sanitized.scopedCss}</style>}
+      <div dangerouslySetInnerHTML={{ __html: sanitized.html }} />
+    </div>
+  );
+}
+
 export default function RegexRules() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -103,12 +113,16 @@ export default function RegexRules() {
 
   const [editing, setEditing] = useState<{ mode: "create" | "edit"; rule?: RegexRuleItem } | null>(null);
   const [form, setForm] = useState<RuleFormState>(() => ruleToForm());
+  const [inlineSample, setInlineSample] = useState("");
+  const [inlinePreviewHtml, setInlinePreviewHtml] = useState(false);
+  const [inlineResult, setInlineResult] = useState<{ output: string; changed: boolean } | null>(null);
 
   const [testerOpen, setTesterOpen] = useState(false);
   const [testText, setTestText] = useState("");
   const [testPlacement, setTestPlacement] = useState(2);
   const [testChannel, setTestChannel] = useState<"display" | "prompt">("display");
   const [testDepth, setTestDepth] = useState(0);
+  const [testPreviewHtml, setTestPreviewHtml] = useState(false);
   const [testOutput, setTestOutput] = useState<{ output: string; changed: boolean } | null>(null);
 
   const rulesQuery = useQuery({
@@ -119,10 +133,20 @@ export default function RegexRules() {
         ...(paramOwnerId ? { owner_id: paramOwnerId } : {}),
       }),
   });
+  const charsQuery = useQuery({
+    queryKey: ["characters"],
+    queryFn: api.listCharacters,
+  });
+
+  const charNameById = useMemo(
+    () => new Map((charsQuery.data?.items ?? []).map((c) => [c.id, c.name])),
+    [charsQuery.data?.items],
+  );
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["regex-rules"] });
     void queryClient.invalidateQueries({ queryKey: ["session"] });
+    void queryClient.invalidateQueries({ queryKey: ["characters"] });
   };
 
   const saveRule = useMutation({
@@ -132,6 +156,14 @@ export default function RegexRules() {
       invalidate();
       setEditing(null);
     },
+  });
+
+  const duplicateRule = useMutation({
+    mutationFn: (rule: RegexRuleItem) => {
+      const f = ruleToForm(rule);
+      return regexRulesApi.create(formToPayload({ ...f, name: `${f.name || "规则"} (副本)` }));
+    },
+    onSuccess: invalidate,
   });
 
   const toggleRule = useMutation({
@@ -181,6 +213,20 @@ export default function RegexRules() {
     onSuccess: (res) => setTestOutput(res),
   });
 
+  const runInlineTest = useMutation({
+    mutationFn: () =>
+      regexRulesApi.test({
+        text: inlineSample,
+        placement: form.placement[0] ?? 2,
+        channel: form.channel === "prompt" ? "prompt" : "display",
+        depth: form.min_depth.trim() ? Number(form.min_depth) || 0 : 0,
+        user_name: "User",
+        char_name: (form.owner_kind === "character" && form.owner_id ? charNameById.get(form.owner_id) : null) || "Assistant",
+        inline_rule: { ...formToPayload(form), enabled: true },
+      }),
+    onSuccess: (res) => setInlineResult(res),
+  });
+
   const grouped = useMemo(() => {
     const map = new Map<string, { folder: string; ownerKind: "global" | "character"; ownerId: string | null; items: RegexRuleItem[] }>();
     for (const rule of rulesQuery.data?.items ?? []) {
@@ -203,6 +249,19 @@ export default function RegexRules() {
         }).toString()}`
       : ""
   }`;
+
+  const openEditor = (mode: "create" | "edit", rule?: RegexRuleItem) => {
+    setForm(
+      mode === "edit"
+        ? ruleToForm(rule)
+        : ruleToForm(undefined, ownerFilter === "character" ? "character" : "global", paramOwnerId),
+    );
+    setInlineResult(null);
+    setInlinePreviewHtml(false);
+    saveRule.reset();
+    runInlineTest.reset();
+    setEditing({ mode, rule });
+  };
 
   return (
     <section className="mx-auto max-w-5xl space-y-5">
@@ -235,15 +294,7 @@ export default function RegexRules() {
           <a className="btn subtle" href={exportUrl} download>
             <Download size={15} />导出 ST JSON
           </a>
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => {
-              setForm(ruleToForm(undefined, ownerFilter === "character" ? "character" : "global", paramOwnerId));
-              saveRule.reset();
-              setEditing({ mode: "create" });
-            }}
-          >
+          <button type="button" className="btn primary" onClick={() => openEditor("create")}>
             <Plus size={15} />新建规则
           </button>
         </div>
@@ -270,7 +321,7 @@ export default function RegexRules() {
         ))}
         {paramOwnerId && (
           <span className="badge">
-            已筛选角色 ID：{paramOwnerId}
+            已筛选角色：{charNameById.get(paramOwnerId) || paramOwnerId}
             <button type="button" className="ml-1.5 underline" onClick={() => { setOwnerFilter("all"); setSearchParams({}); }}>
               清除
             </button>
@@ -291,13 +342,17 @@ export default function RegexRules() {
         <div className="space-y-4">
           {grouped.map((group) => {
             const enabledCount = group.items.filter((r) => !r.disabled).length;
+            const ownerLabel =
+              group.ownerKind === "character"
+                ? `角色 · ${group.ownerId ? (charNameById.get(group.ownerId) || group.ownerId) : "未指定"}`
+                : "全局";
             return (
               <div key={`${group.ownerKind}:${group.ownerId ?? ""}:${group.folder}`} className="rounded-xl border border-ui-line bg-ui-panel p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ui-line pb-2.5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Folder size={15} className="text-ui-dim" />
                     <strong className="text-sm text-ui-ink">{group.folder || "默认分组"}</strong>
-                    <span className="badge">{group.ownerKind === "character" ? "角色专属" : "全局"}</span>
+                    <span className="badge">{ownerLabel}</span>
                     <span className="text-xs text-ui-dim">{enabledCount} / {group.items.length} 条启用</span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -348,16 +403,16 @@ export default function RegexRules() {
                           </span>
                         )}
                         <div className="ml-auto flex items-center gap-1.5">
+                          <button type="button" className="copy-button" onClick={() => openEditor("edit", rule)}>
+                            <Pencil size={13} />编辑
+                          </button>
                           <button
                             type="button"
                             className="copy-button"
-                            onClick={() => {
-                              setForm(ruleToForm(rule));
-                              saveRule.reset();
-                              setEditing({ mode: "edit", rule });
-                            }}
+                            disabled={duplicateRule.isPending}
+                            onClick={() => duplicateRule.mutate(rule)}
                           >
-                            <Pencil size={13} />编辑
+                            <Copy size={13} />复制
                           </button>
                           <button
                             type="button"
@@ -404,6 +459,35 @@ export default function RegexRules() {
                 所属分组文件夹（folder）
                 <input value={form.folder} onChange={(e) => setForm({ ...form, folder: e.target.value })} placeholder="可选，用于整组批量开关" />
               </label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="field">
+                作用域
+                <select
+                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-xs text-ui-ink"
+                  value={form.owner_kind}
+                  onChange={(e) => setForm({ ...form, owner_kind: e.target.value as "global" | "character" })}
+                >
+                  <option value="global">全局正则（对所有对话生效）</option>
+                  <option value="character">角色专属正则（仅对应角色在场时生效）</option>
+                </select>
+              </label>
+              {form.owner_kind === "character" && (
+                <label className="field">
+                  绑定角色卡
+                  <select
+                    className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-xs text-ui-ink"
+                    value={form.owner_id}
+                    onChange={(e) => setForm({ ...form, owner_id: e.target.value })}
+                  >
+                    <option value="">请选择角色卡…</option>
+                    {(charsQuery.data?.items ?? []).map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
 
             <label className="field">
@@ -510,10 +594,62 @@ export default function RegexRules() {
               />
             </label>
 
+            {/* Inline live tester for the rule currently being edited */}
+            <details className="rounded-lg border border-ui-line bg-ui-bg/40 p-3 text-xs">
+              <summary className="cursor-pointer font-medium text-ui-dim select-none">
+                实时试跑当前编辑中的规则（保存前即时验证替换与 HTML 效果）
+              </summary>
+              <div className="mt-3 space-y-2.5">
+                <textarea
+                  rows={3}
+                  className="w-full rounded border border-ui-line bg-ui-bg p-2 font-mono text-xs text-ui-ink"
+                  value={inlineSample}
+                  onChange={(e) => setInlineSample(e.target.value)}
+                  placeholder="粘贴样本文本测试当前正则…"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn subtle text-xs"
+                    disabled={!form.find_regex || runInlineTest.isPending}
+                    onClick={() => runInlineTest.mutate()}
+                  >
+                    <FlaskConical size={13} />{runInlineTest.isPending ? "试跑中…" : "测试当前规则"}
+                  </button>
+                  {inlineResult && (
+                    <>
+                      <span className="badge">{inlineResult.changed ? "命中并替换" : "未命中"}</span>
+                      <button
+                        type="button"
+                        className={`copy-button text-xs ${inlinePreviewHtml ? "composer-direction-active" : ""}`}
+                        onClick={() => setInlinePreviewHtml((v) => !v)}
+                      >
+                        <Eye size={12} />{inlinePreviewHtml ? "查看原始文本" : "L1 安全 HTML 预览"}
+                      </button>
+                    </>
+                  )}
+                </div>
+                {runInlineTest.error && <p className="error-banner">{runInlineTest.error.message}</p>}
+                {inlineResult && (
+                  inlinePreviewHtml ? (
+                    <SafeHtmlPreview html={inlineResult.output} scopeId="rx_inline_preview" />
+                  ) : (
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-ui-line bg-ui-bg p-2 font-mono text-[11px] text-ui-ink">
+                      {inlineResult.output}
+                    </pre>
+                  )
+                )}
+              </div>
+            </details>
+
             {saveRule.error && <p className="error-banner">{saveRule.error.message}</p>}
             <div className="dialog-actions">
               <button type="button" className="btn" onClick={() => setEditing(null)}>取消</button>
-              <button type="submit" className="btn primary" disabled={saveRule.isPending || !form.name.trim() || !form.find_regex}>
+              <button
+                type="submit"
+                className="btn primary"
+                disabled={saveRule.isPending || !form.name.trim() || !form.find_regex || (form.owner_kind === "character" && !form.owner_id)}
+              >
                 {saveRule.isPending ? "保存中…" : "保存规则"}
               </button>
             </div>
@@ -564,13 +700,24 @@ export default function RegexRules() {
             {runTest.error && <p className="error-banner">{runTest.error.message}</p>}
             {testOutput && (
               <div className="space-y-2 rounded-lg border border-ui-line bg-ui-bg p-3">
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-semibold">输出结果</span>
                   <span className="badge">{testOutput.changed ? "已发生替换" : "无变化"}</span>
+                  <button
+                    type="button"
+                    className={`copy-button ml-auto text-xs ${testPreviewHtml ? "composer-direction-active" : ""}`}
+                    onClick={() => setTestPreviewHtml((v) => !v)}
+                  >
+                    <Eye size={12} />{testPreviewHtml ? "查看原始文本" : "L1 安全 HTML 预览"}
+                  </button>
                 </div>
-                <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ui-ink">
-                  {testOutput.output}
-                </pre>
+                {testPreviewHtml ? (
+                  <SafeHtmlPreview html={testOutput.output} scopeId="rx_global_preview" />
+                ) : (
+                  <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ui-ink">
+                    {testOutput.output}
+                  </pre>
+                )}
               </div>
             )}
           </div>

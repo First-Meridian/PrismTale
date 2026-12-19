@@ -347,9 +347,23 @@ async def export_card(
 ):
     async with dbsession.connected() as conn:
         raw = await character_cards.get_card_raw(conn, card_id)
-    if not raw:
-        raise HTTPException(404, "资料不存在")
-    card = character_cards.public(raw)
+        if not raw:
+            raise HTTPException(404, "资料不存在")
+        card = character_cards.public(raw)
+        if card.get("kind") == "character":
+            cd = dict(card.get("card_data") or {})
+            linked_books = await lorebooks.list_lorebooks(conn, scope="character", owner_id=card_id)
+            if linked_books:
+                exported_book = await lorebooks.export_st_lorebook(conn, linked_books[0]["id"])
+                if exported_book is not None:
+                    cd["character_book"] = exported_book
+            linked_rx = await regex_rules.export_st_rules(conn, owner_kind="character", owner_id=card_id)
+            if linked_rx:
+                ext = dict(cd.get("extensions") or {})
+                ext["regex_scripts"] = linked_rx
+                cd["extensions"] = ext
+            if cd:
+                card["card_data"] = cd
     safe_name = quote(f"{card['name']}.{fmt}", safe=".-_")
     disposition = f"attachment; filename*=UTF-8''{safe_name}"
     if fmt == "json":

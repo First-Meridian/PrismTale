@@ -1876,6 +1876,20 @@
         "title": "LorebookDetailOut",
         "type": "object"
       },
+      "LorebookEntriesBatchToggleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "LorebookEntriesBatchToggleIn",
+        "type": "object"
+      },
       "LorebookIn": {
         "additionalProperties": false,
         "properties": {
@@ -2100,6 +2114,11 @@
       "LorebookTestIn": {
         "additionalProperties": false,
         "properties": {
+          "char_name": {
+            "default": "助手",
+            "title": "Char Name",
+            "type": "string"
+          },
           "current_turn": {
             "default": 1,
             "minimum": 1.0,
@@ -2129,6 +2148,11 @@
           "text": {
             "default": "",
             "title": "Text",
+            "type": "string"
+          },
+          "user_name": {
+            "default": "用户",
+            "title": "User Name",
             "type": "string"
           }
         },
@@ -5642,6 +5666,11 @@
               }
             ],
             "title": "User Card Id"
+          },
+          "user_name": {
+            "default": "用户",
+            "title": "User Name",
+            "type": "string"
           }
         },
         "required": [
@@ -7133,6 +7162,62 @@
           }
         },
         "summary": "Add Lorebook Entry",
+        "tags": [
+          "lorebooks"
+        ]
+      }
+    },
+    "/api/lorebooks/{lorebook_id}/entries/batch-toggle": {
+      "put": {
+        "operationId": "batch_toggle_lorebook_entries_api_lorebooks__lorebook_id__entries_batch_toggle_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lorebook_id",
+            "required": true,
+            "schema": {
+              "title": "Lorebook Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LorebookEntriesBatchToggleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Batch Toggle Lorebook Entries Api Lorebooks  Lorebook Id  Entries Batch Toggle Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Batch Toggle Lorebook Entries",
         "tags": [
           "lorebooks"
         ]

@@ -243,6 +243,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lorebooks/{lorebook_id}/entries/batch-toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Batch Toggle Lorebook Entries */
+        put: operations["batch_toggle_lorebook_entries_api_lorebooks__lorebook_id__entries_batch_toggle_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lorebooks/{lorebook_id}/entries/{entry_id}": {
         parameters: {
             query?: never;
@@ -2169,6 +2186,11 @@ export interface components {
             /** Updated At */
             updated_at: number;
         };
+        /** LorebookEntriesBatchToggleIn */
+        LorebookEntriesBatchToggleIn: {
+            /** Enabled */
+            enabled: boolean;
+        };
         /** LorebookIn */
         LorebookIn: {
             config?: components["schemas"]["LorebookConfigModel"];
@@ -2256,6 +2278,11 @@ export interface components {
         /** LorebookTestIn */
         LorebookTestIn: {
             /**
+             * Char Name
+             * @default 助手
+             */
+            char_name: string;
+            /**
              * Current Turn
              * @default 1
              */
@@ -2279,6 +2306,11 @@ export interface components {
              * @default
              */
             text: string;
+            /**
+             * User Name
+             * @default 用户
+             */
+            user_name: string;
         };
         /** LorebookTestOut */
         LorebookTestOut: {
@@ -3576,6 +3608,11 @@ export interface components {
             title?: string | null;
             /** User Card Id */
             user_card_id?: string | null;
+            /**
+             * User Name
+             * @default 用户
+             */
+            user_name: string;
         };
         /** SessionPatch */
         SessionPatch: {
@@ -4389,6 +4426,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoreEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_toggle_lorebook_entries_api_lorebooks__lorebook_id__entries_batch_toggle_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lorebook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LorebookEntriesBatchToggleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
                 };
             };
             /** @description Validation Error */

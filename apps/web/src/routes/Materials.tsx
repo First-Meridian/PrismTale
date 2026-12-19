@@ -558,8 +558,20 @@ export default function Materials({ kind = "character" }: { kind?: MaterialKind 
               <strong>{card.name}</strong>
               {kind === "character" && card.card_spec && card.card_spec !== "native" && <span className="badge">{card.card_spec.replace("chara_card_", "CC").toUpperCase()}</span>}
               {kind === "character" && (card.greetings?.length ?? 0) > 0 && <span className="badge">{card.greetings?.length} 条开场白</span>}
-              {kind === "character" && card.has_embedded_worldbook && <span className="badge">世界书</span>}
-              {kind === "character" && (card.embedded_regex_count ?? 0) > 0 && <span className="badge">{card.embedded_regex_count} 正则</span>}
+              {kind === "character" && card.linked_lorebook_id ? (
+                <Link className="badge hover:underline" to={`/lorebooks?book=${encodeURIComponent(card.linked_lorebook_id)}`} title="查看已拆包的角色世界书">
+                  世界书
+                </Link>
+              ) : kind === "character" && card.has_embedded_worldbook ? (
+                <span className="badge" title="编辑卡片可一键拆包">内嵌世界书</span>
+              ) : null}
+              {kind === "character" && (card.linked_regex_count ?? 0) > 0 ? (
+                <Link className="badge hover:underline" to={`/regex?owner_kind=character&owner_id=${encodeURIComponent(card.id)}`} title="查看已拆包的角色正则">
+                  {card.linked_regex_count} 角色正则
+                </Link>
+              ) : kind === "character" && (card.embedded_regex_count ?? 0) > 0 ? (
+                <span className="badge" title="编辑卡片可一键拆包">{card.embedded_regex_count} 内嵌正则</span>
+              ) : null}
             </div>
             {kind === "guidance" && <p className="text-xs text-ui-dim mt-1 line-clamp-2">{card.content}</p>}
             <p className="text-xs text-ui-dim mt-1">{(card.tags ?? []).join(" · ") || "无标签"} · v{card.revision}</p>

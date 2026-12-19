@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { BookOpen, Copy, Download, FlaskConical, Pencil, Plus, Search, Settings2, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
-import { lorebooksApi, type LorebookConfig, type LorebookDetail, type LorebookTestOut, type LoreEntry, type LoreEntryIn } from "../lib/api";
+import { api, lorebooksApi, type LorebookConfig, type LorebookDetail, type LorebookTestOut, type LoreEntry, type LoreEntryIn } from "../lib/api";
 
 function mergeBookConfig(base: LorebookConfig | undefined, patch: Partial<LorebookConfig>): LorebookConfig {
   return {
@@ -61,6 +61,30 @@ function splitCsv(raw: string): string[] {
     .split(/[,，\n]/)
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+function parseSimMessages(raw: string): { role: string; content: string }[] {
+  const lines = raw.split(/\r?\n/);
+  const hasPrefix = lines.some((l) => /^(?:user|assistant|u|a|用户|助手)\s*[:：]/i.test(l.trim()));
+  if (!hasPrefix) {
+    return raw.trim() ? [{ role: "user", content: raw.trim() }] : [];
+  }
+  const messages: { role: string; content: string }[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const match = trimmed.match(/^(user|assistant|u|a|用户|助手)\s*[:：]\s*(.*)$/i);
+    if (match) {
+      const token = match[1].toLowerCase();
+      const role = token === "assistant" || token === "a" || token === "助手" ? "assistant" : "user";
+      messages.push({ role, content: match[2] });
+    } else if (messages.length > 0) {
+      messages[messages.length - 1].content += `\n${trimmed}`;
+    } else {
+      messages.push({ role: "user", content: trimmed });
+    }
+  }
+  return messages;
 }
 
 type EntryFormState = {
@@ -160,7 +184,14 @@ export default function Lorebooks() {
   const [creatingBook, setCreatingBook] = useState(false);
   const [newBookName, setNewBookName] = useState("");
   const [newBookDesc, setNewBookDesc] = useState("");
-  const [newBookScope, setNewBookScope] = useState<"global" | "session">("global");
+  const [newBookScope, setNewBookScope] = useState<"global" | "session" | "character">("global");
+  const [newBookOwnerId, setNewBookOwnerId] = useState("");
+
+  const [editingMeta, setEditingMeta] = useState(false);
+  const [metaName, setMetaName] = useState("");
+  const [metaDesc, setMetaDesc] = useState("");
+  const [metaScope, setMetaScope] = useState<"global" | "session" | "character">("global");
+  const [metaOwnerId, setMetaOwnerId] = useState("");
 
   const [editingEntry, setEditingEntry] = useState<{ mode: "create" | "edit"; entry?: LoreEntry } | null>(null);
   const [entryForm, setEntryForm] = useState<EntryFormState>(() => entryToForm());
@@ -169,6 +200,8 @@ export default function Lorebooks() {
   const [simText, setSimText] = useState("");
   const [simTurn, setSimTurn] = useState(1);
   const [simSeed, setSimSeed] = useState(42);
+  const [simUserName, setSimUserName] = useState("用户");
+  const [simCharName, setSimCharName] = useState("助手");
   const [simResult, setSimResult] = useState<LorebookTestOut | null>(null);
 
   const [deletingBook, setDeletingBook] = useState<LorebookDetail | null>(null);
@@ -179,15 +212,32 @@ export default function Lorebooks() {
     queryKey: ["lorebooks"],
     queryFn: () => lorebooksApi.list(),
   });
+  const charsQuery = useQuery({
+    queryKey: ["characters"],
+    queryFn: api.listCharacters,
+  });
+
+  const charNameById = useMemo(
+    () => new Map((charsQuery.data?.items ?? []).map((c) => [c.id, c.name])),
+    [charsQuery.data?.items],
+  );
+
+  const scopeBadgeText = (scope?: string, ownerId?: string | null) => {
+    if (scope === "character" && ownerId) {
+      return `角色 · ${charNameById.get(ownerId) || ownerId}`;
+    }
+    return SCOPE_LABELS[scope ?? "global"] ?? scope ?? "全局";
+  };
 
   const filteredBooks = useMemo(() => {
     const q = bookSearch.trim().toLowerCase();
     return (booksQuery.data?.items ?? []).filter((book) => {
       if (scopeFilter !== "all" && book.scope !== scopeFilter) return false;
-      if (q && !`${book.name} ${book.description}`.toLowerCase().includes(q)) return false;
+      const ownerName = book.owner_id ? (charNameById.get(book.owner_id) ?? "") : "";
+      if (q && !`${book.name} ${book.description} ${ownerName}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [booksQuery.data?.items, scopeFilter, bookSearch]);
+  }, [booksQuery.data?.items, scopeFilter, bookSearch, charNameById]);
 
   useEffect(() => {
     if (requestedBookId && requestedBookId !== selectedId) {
@@ -214,6 +264,7 @@ export default function Lorebooks() {
     void queryClient.invalidateQueries({ queryKey: ["lorebooks"] });
     if (id) void queryClient.invalidateQueries({ queryKey: ["lorebook", id] });
     void queryClient.invalidateQueries({ queryKey: ["session-lorebooks"] });
+    void queryClient.invalidateQueries({ queryKey: ["characters"] });
   };
 
   const createBook = useMutation({
@@ -222,6 +273,7 @@ export default function Lorebooks() {
         name: newBookName.trim(),
         description: newBookDesc.trim(),
         scope: newBookScope,
+        owner_id: newBookScope === "character" && newBookOwnerId ? newBookOwnerId : null,
         enabled: true,
       }),
     onSuccess: (created) => {
@@ -231,6 +283,7 @@ export default function Lorebooks() {
       setCreatingBook(false);
       setNewBookName("");
       setNewBookDesc("");
+      setNewBookOwnerId("");
     },
   });
 
@@ -240,6 +293,7 @@ export default function Lorebooks() {
     onSuccess: (updated) => {
       queryClient.setQueryData(["lorebook", updated.id], updated);
       invalidateAll(updated.id);
+      setEditingMeta(false);
     },
   });
 
@@ -279,6 +333,21 @@ export default function Lorebooks() {
     },
   });
 
+  const duplicateEntry = useMutation({
+    mutationFn: ({ bookId, entry }: { bookId: string; entry: LoreEntry }) => {
+      const form = entryToForm(entry);
+      const payload = formToPayload({ ...form, comment: `${form.comment || "条目"} (副本)` });
+      return lorebooksApi.addEntry(bookId, payload);
+    },
+    onSuccess: () => invalidateAll(selectedId),
+  });
+
+  const batchToggleEntries = useMutation({
+    mutationFn: ({ bookId, enabled }: { bookId: string; enabled: boolean }) =>
+      lorebooksApi.batchToggleEntries(bookId, enabled),
+    onSuccess: () => invalidateAll(selectedId),
+  });
+
   const toggleEntry = useMutation({
     mutationFn: ({ bookId, entryId, enabled }: { bookId: string; entryId: string; enabled: boolean }) =>
       lorebooksApi.updateEntry(bookId, entryId, { enabled }),
@@ -292,13 +361,18 @@ export default function Lorebooks() {
   });
 
   const runSim = useMutation({
-    mutationFn: () =>
-      lorebooksApi.test(selectedId, {
-        text: simText,
+    mutationFn: () => {
+      const parsedMsgs = parseSimMessages(simText);
+      return lorebooksApi.test(selectedId, {
+        messages: parsedMsgs,
+        text: "",
         current_turn: simTurn,
         seed: simSeed,
         extra_scan_text: "",
-      }),
+        user_name: simUserName.trim() || "用户",
+        char_name: simCharName.trim() || "助手",
+      });
+    },
     onSuccess: (data) => setSimResult(data),
   });
 
@@ -321,6 +395,16 @@ export default function Lorebooks() {
     setEntryForm(entryToForm(entry));
     saveEntry.reset();
     setEditingEntry({ mode: "edit", entry });
+  };
+
+  const openEditMeta = () => {
+    if (!detail) return;
+    setMetaName(detail.name);
+    setMetaDesc(detail.description ?? "");
+    setMetaScope((detail.scope === "character" || detail.scope === "session" ? detail.scope : "global"));
+    setMetaOwnerId(detail.owner_id ?? "");
+    updateBook.reset();
+    setEditingMeta(true);
   };
 
   return (
@@ -357,7 +441,7 @@ export default function Lorebooks() {
       {importError && <p className="error-banner">{importError}</p>}
       {booksQuery.error && <p className="error-banner">世界书加载失败：{booksQuery.error.message}</p>}
 
-      <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
         {/* Left column: book list */}
         <aside className="space-y-3 rounded-xl border border-ui-line bg-ui-panel p-3">
           <div className="flex flex-wrap gap-1 text-xs">
@@ -381,7 +465,7 @@ export default function Lorebooks() {
             <Search size={14} />
             <input
               aria-label="搜索世界书"
-              placeholder="筛选世界书…"
+              placeholder="筛选世界书或角色名…"
               value={bookSearch}
               onChange={(e) => setBookSearch(e.target.value)}
             />
@@ -401,8 +485,8 @@ export default function Lorebooks() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <strong className="truncate text-sm text-ui-ink">{book.name}</strong>
-                    <span className={`badge text-[10px] ${book.enabled ? "" : "opacity-50"}`}>
-                      {SCOPE_LABELS[book.scope ?? "global"] ?? book.scope}
+                    <span className={`badge text-[10px] shrink-0 ${book.enabled ? "" : "opacity-50"}`}>
+                      {scopeBadgeText(book.scope, book.owner_id)}
                     </span>
                   </div>
                   <div className="mt-1 flex items-center justify-between text-[11px] text-ui-dim">
@@ -432,7 +516,7 @@ export default function Lorebooks() {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-lg font-semibold text-ui-ink">{detail.name}</h2>
-                    <span className="badge">{SCOPE_LABELS[detail.scope ?? "global"] ?? detail.scope}</span>
+                    <span className="badge">{scopeBadgeText(detail.scope, detail.owner_id)}</span>
                     <label className="flex items-center gap-1.5 text-xs text-ui-dim cursor-pointer">
                       <input
                         type="checkbox"
@@ -445,10 +529,19 @@ export default function Lorebooks() {
                   {detail.description && <p className="text-xs text-ui-dim">{detail.description}</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" className="btn subtle text-xs" onClick={openEditMeta}>
+                    <Settings2 size={14} />编辑信息
+                  </button>
                   <button
                     type="button"
                     className="btn subtle text-xs"
-                    onClick={() => { setSimResult(null); setSimOpen(true); }}
+                    onClick={() => {
+                      setSimResult(null);
+                      if (detail.scope === "character" && detail.owner_id) {
+                        setSimCharName(charNameById.get(detail.owner_id) || "助手");
+                      }
+                      setSimOpen(true);
+                    }}
                   >
                     <FlaskConical size={14} />触发模拟器
                   </button>
@@ -461,8 +554,8 @@ export default function Lorebooks() {
                 </div>
               </div>
 
-              {/* Book-level config */}
-              <details className="rounded-lg border border-ui-line bg-ui-bg/50 px-3 py-2 text-xs">
+              {/* Book-level config — keyed by detail.id so switching books resets input defaults cleanly */}
+              <details key={detail.id} className="rounded-lg border border-ui-line bg-ui-bg/50 px-3 py-2 text-xs">
                 <summary className="cursor-pointer font-medium text-ui-dim select-none">
                   扫描与预算配置（扫描深度 {detail.config?.scan_depth ?? 4} · 预算 {detail.config?.token_budget ?? 2048} tok · {detail.config?.recursive_scanning ? `递归 ${detail.config?.max_recursion_steps ?? 3} 层` : "关闭递归"}）
                 </summary>
@@ -512,7 +605,7 @@ export default function Lorebooks() {
                       }
                     />
                   </label>
-                  <div className="flex flex-col justify-center gap-1.5 pt-2">
+                  <div className="flex flex-col justify-center gap-1.5 pt-1">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"
@@ -539,6 +632,32 @@ export default function Lorebooks() {
                       />
                       <span>同时扫描角色卡字段</span>
                     </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(detail.config?.case_sensitive)}
+                        onChange={(e) =>
+                          updateBook.mutate({
+                            id: detail.id,
+                            patch: { config: mergeBookConfig(detail.config, { case_sensitive: e.target.checked }) },
+                          })
+                        }
+                      />
+                      <span>默认区分大小写</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(detail.config?.match_whole_words)}
+                        onChange={(e) =>
+                          updateBook.mutate({
+                            id: detail.id,
+                            patch: { config: mergeBookConfig(detail.config, { match_whole_words: e.target.checked }) },
+                          })
+                        }
+                      />
+                      <span>英文默认全词匹配</span>
+                    </label>
                   </div>
                 </div>
               </details>
@@ -554,9 +673,31 @@ export default function Lorebooks() {
                     onChange={(e) => setEntrySearch(e.target.value)}
                   />
                 </div>
-                <button type="button" className="btn primary text-xs" onClick={openCreateEntry}>
-                  <Plus size={14} />新增条目
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(detail.entries?.length ?? 0) > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn subtle text-xs"
+                        disabled={batchToggleEntries.isPending}
+                        onClick={() => batchToggleEntries.mutate({ bookId: detail.id, enabled: true })}
+                      >
+                        全部启用
+                      </button>
+                      <button
+                        type="button"
+                        className="btn subtle text-xs"
+                        disabled={batchToggleEntries.isPending}
+                        onClick={() => batchToggleEntries.mutate({ bookId: detail.id, enabled: false })}
+                      >
+                        全部停用
+                      </button>
+                    </>
+                  )}
+                  <button type="button" className="btn primary text-xs" onClick={openCreateEntry}>
+                    <Plus size={14} />新增条目
+                  </button>
+                </div>
               </div>
 
               {/* Entry list */}
@@ -586,6 +727,14 @@ export default function Lorebooks() {
                       <div className="ml-auto flex items-center gap-1.5">
                         <button type="button" className="copy-button" onClick={() => openEditEntry(entry)}>
                           <Pencil size={13} />编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="copy-button"
+                          disabled={duplicateEntry.isPending}
+                          onClick={() => duplicateEntry.mutate({ bookId: detail.id, entry })}
+                        >
+                          <Copy size={13} />复制
                         </button>
                         <button
                           type="button"
@@ -640,12 +789,28 @@ export default function Lorebooks() {
               <select
                 className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-sm text-ui-ink"
                 value={newBookScope}
-                onChange={(e) => setNewBookScope(e.target.value as "global" | "session")}
+                onChange={(e) => setNewBookScope(e.target.value as "global" | "session" | "character")}
               >
                 <option value="global">全局（默认对所有对话生效，可在单会话中覆盖关闭）</option>
                 <option value="session">会话私用（仅在手动绑定到指定对话时生效）</option>
+                <option value="character">角色专属（仅当绑定角色在当前会话在场时自动生效）</option>
               </select>
             </label>
+            {newBookScope === "character" && (
+              <label className="field">
+                所属角色卡
+                <select
+                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-sm text-ui-ink"
+                  value={newBookOwnerId}
+                  onChange={(e) => setNewBookOwnerId(e.target.value)}
+                >
+                  <option value="">请选择角色卡…</option>
+                  {(charsQuery.data?.items ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="field">
               简介（可选）
               <textarea rows={2} value={newBookDesc} onChange={(e) => setNewBookDesc(e.target.value)} placeholder="说明该世界书适用的题材或设定范围…" />
@@ -653,8 +818,81 @@ export default function Lorebooks() {
             {createBook.error && <p className="error-banner">{createBook.error.message}</p>}
             <div className="dialog-actions">
               <button type="button" className="btn" onClick={() => setCreatingBook(false)}>取消</button>
-              <button type="submit" className="btn primary" disabled={!newBookName.trim() || createBook.isPending}>
+              <button
+                type="submit"
+                className="btn primary"
+                disabled={!newBookName.trim() || (newBookScope === "character" && !newBookOwnerId) || createBook.isPending}
+              >
                 {createBook.isPending ? "创建中…" : "创建"}
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+
+      {/* Edit Book Metadata Dialog */}
+      {editingMeta && detail && (
+        <Dialog title="编辑世界书信息" onClose={() => !updateBook.isPending && setEditingMeta(false)}>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!metaName.trim()) return;
+              updateBook.mutate({
+                id: detail.id,
+                patch: {
+                  name: metaName.trim(),
+                  description: metaDesc.trim(),
+                  scope: metaScope,
+                  owner_id: metaScope === "character" && metaOwnerId ? metaOwnerId : null,
+                },
+              });
+            }}
+          >
+            <label className="field">
+              名称
+              <input value={metaName} maxLength={200} autoFocus onChange={(e) => setMetaName(e.target.value)} />
+            </label>
+            <label className="field">
+              作用域
+              <select
+                className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-sm text-ui-ink"
+                value={metaScope}
+                onChange={(e) => setMetaScope(e.target.value as "global" | "session" | "character")}
+              >
+                <option value="global">全局</option>
+                <option value="session">会话私用</option>
+                <option value="character">角色专属</option>
+              </select>
+            </label>
+            {metaScope === "character" && (
+              <label className="field">
+                所属角色卡
+                <select
+                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-sm text-ui-ink"
+                  value={metaOwnerId}
+                  onChange={(e) => setMetaOwnerId(e.target.value)}
+                >
+                  <option value="">请选择角色卡…</option>
+                  {(charsQuery.data?.items ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="field">
+              简介
+              <textarea rows={2} value={metaDesc} onChange={(e) => setMetaDesc(e.target.value)} />
+            </label>
+            {updateBook.error && <p className="error-banner">{updateBook.error.message}</p>}
+            <div className="dialog-actions">
+              <button type="button" className="btn" onClick={() => setEditingMeta(false)}>取消</button>
+              <button
+                type="submit"
+                className="btn primary"
+                disabled={!metaName.trim() || (metaScope === "character" && !metaOwnerId) || updateBook.isPending}
+              >
+                {updateBook.isPending ? "保存中…" : "保存修改"}
               </button>
             </div>
           </form>
@@ -742,7 +980,7 @@ export default function Lorebooks() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field">
-                主关键词（逗号或换行分隔，支持 <code>/regex/i</code>）
+                主关键词（逗号或换行分隔，支持 <code>/regex/i</code> 与 <code>{"{{char}}/{{user}}"}</code>）
                 <input
                   value={entryForm.keysText}
                   onChange={(e) => setEntryForm({ ...entryForm, keysText: e.target.value })}
@@ -760,7 +998,7 @@ export default function Lorebooks() {
             </div>
 
             <label className="field">
-              设定正文（content）
+              设定正文（content，支持 <code>{"{{char}}"}</code> / <code>{"{{user}}"}</code> 动态替换）
               <textarea
                 rows={7}
                 value={entryForm.content}
@@ -858,55 +1096,111 @@ export default function Lorebooks() {
         <Dialog title={`触发模拟器 · ${detail.name}`} wide onClose={() => setSimOpen(false)}>
           <div className="space-y-4">
             <label className="field">
-              测试对话文本
+              测试对话文本（支持多轮前缀，如 <code>user: ...</code> / <code>assistant: ...</code>）
               <textarea
                 rows={4}
                 value={simText}
                 onChange={(e) => setSimText(e.target.value)}
-                placeholder="输入一段玩家对话，测试哪些世界书条目会被关键词、递归或常驻规则触发…"
+                placeholder={"user: 我们去看看黄金树吧\nassistant: 那棵古树就在山谷尽头。"}
               />
             </label>
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="field w-32">
+            <div className="grid gap-3 sm:grid-cols-4 items-end">
+              <label className="field">
                 当前轮数
                 <input type="number" min={1} value={simTurn} onChange={(e) => setSimTurn(Math.max(1, Number(e.target.value) || 1))} />
               </label>
-              <label className="field w-32">
+              <label className="field">
                 随机种子
                 <input type="number" value={simSeed} onChange={(e) => setSimSeed(Number(e.target.value) || 42)} />
               </label>
+              <label className="field">
+                {"{{user}} 名称"}
+                <input value={simUserName} onChange={(e) => setSimUserName(e.target.value)} />
+              </label>
+              <label className="field">
+                {"{{char}} 名称"}
+                <input value={simCharName} onChange={(e) => setSimCharName(e.target.value)} />
+              </label>
+            </div>
+            <div>
               <button type="button" className="btn primary" disabled={runSim.isPending} onClick={() => runSim.mutate()}>
                 <FlaskConical size={14} />{runSim.isPending ? "计算中…" : "运行触发模拟"}
               </button>
             </div>
             {runSim.error && <p className="error-banner">{runSim.error.message}</p>}
-            {simResult && (
-              <div className="space-y-3 rounded-lg border border-ui-line bg-ui-bg p-3 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="badge">
-                    已触发 {Array.isArray(simResult.trace?.activated) ? simResult.trace.activated.length : 0} 条
-                  </span>
-                  <span className="badge">
-                    预算 {String(simResult.trace?.tokens_used ?? 0)} / {String(simResult.trace?.token_budget || "∞")} tok
-                  </span>
-                  <span className="badge">递归 {String(simResult.trace?.recursion_steps_used ?? 0)} 层</span>
+            {simResult && (() => {
+              const trace = (simResult.trace ?? {}) as Record<string, unknown>;
+              const activated = (Array.isArray(trace.activated) ? trace.activated : []) as Record<string, unknown>[];
+              const dropped = (Array.isArray(trace.dropped_by_budget) ? trace.dropped_by_budget : []) as Record<string, unknown>[];
+              const skippedDelay = (Array.isArray(trace.skipped_by_delay) ? trace.skipped_by_delay : []) as Record<string, unknown>[];
+              const skippedGroup = (Array.isArray(trace.skipped_by_group) ? trace.skipped_by_group : []) as Record<string, unknown>[];
+              const skippedProb = (Array.isArray(trace.skipped_by_probability) ? trace.skipped_by_probability : []) as Record<string, unknown>[];
+              const outlets = simResult.outlets ?? {};
+              return (
+                <div className="space-y-3 rounded-lg border border-ui-line bg-ui-bg p-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="badge">已触发 {activated.length} 条</span>
+                    {dropped.length > 0 && <span className="badge text-orange-400">超预算截断 {dropped.length} 条</span>}
+                    {skippedDelay.length > 0 && <span className="badge">延迟跳过 {skippedDelay.length} 条</span>}
+                    {skippedGroup.length > 0 && <span className="badge">互斥跳过 {skippedGroup.length} 条</span>}
+                    {skippedProb.length > 0 && <span className="badge">概率未中 {skippedProb.length} 条</span>}
+                    <span className="badge">
+                      预算 {String(trace.tokens_used ?? 0)} / {String(trace.token_budget || "∞")} tok
+                    </span>
+                    <span className="badge">递归 {String(trace.recursion_steps_used ?? 0)} 层</span>
+                  </div>
+                  {activated.length > 0 ? (
+                    <ul className="space-y-1">
+                      {activated.map((item, idx) => (
+                        <li key={idx} className="flex flex-wrap items-center gap-2 rounded border border-ui-line/60 bg-ui-panel px-2.5 py-1.5">
+                          <strong>{String(item.title ?? "条目")}</strong>
+                          <span className="badge">{String(item.reason ?? "")}</span>
+                          {Boolean(item.matched_key) && <span className="font-mono text-ui-dim">命中: {String(item.matched_key)}</span>}
+                          <span className="ml-auto font-mono text-ui-dim">order={String(item.order ?? 100)} · ~{String(item.tokens ?? 0)} tok</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-ui-dim">没有条目被触发。</p>
+                  )}
+                  {(simResult.before_char?.length || simResult.after_char?.length || simResult.depth_injections?.length || Object.keys(outlets).length > 0) && (
+                    <details className="rounded border border-ui-line bg-ui-panel p-2.5" open>
+                      <summary className="cursor-pointer font-medium text-ui-ink select-none">展开查看实际注入内容预览</summary>
+                      <div className="mt-2 space-y-2">
+                        {(simResult.before_char?.length ?? 0) > 0 && (
+                          <div>
+                            <span className="badge mb-1">角色前 (before_char)</span>
+                            <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-ui-bg p-2 font-mono text-[11px]">{simResult.before_char!.join("\n\n")}</pre>
+                          </div>
+                        )}
+                        {(simResult.after_char?.length ?? 0) > 0 && (
+                          <div>
+                            <span className="badge mb-1">角色后 (after_char)</span>
+                            <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-ui-bg p-2 font-mono text-[11px]">{simResult.after_char!.join("\n\n")}</pre>
+                          </div>
+                        )}
+                        {(simResult.depth_injections?.length ?? 0) > 0 && (
+                          <div>
+                            <span className="badge mb-1">@D 深度注入</span>
+                            <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-ui-bg p-2 font-mono text-[11px]">
+                              {simResult.depth_injections!.map((d) => `[@D${String(d.depth)} ${String(d.role)} order=${String(d.order)}]\n${String(d.content)}`).join("\n\n")}
+                            </pre>
+                          </div>
+                        )}
+                        {Object.keys(outlets).length > 0 && (
+                          <div>
+                            <span className="badge mb-1">Outlet 出口</span>
+                            <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-ui-bg p-2 font-mono text-[11px]">
+                              {Object.entries(outlets).map(([k, vals]) => `{{outlet::${k}}}\n${vals.join("\n\n")}`).join("\n\n")}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    </details>
+                  )}
                 </div>
-                {Array.isArray(simResult.trace?.activated) && (simResult.trace.activated as Record<string, unknown>[]).length > 0 ? (
-                  <ul className="space-y-1">
-                    {(simResult.trace.activated as Record<string, unknown>[]).map((item, idx) => (
-                      <li key={idx} className="flex flex-wrap items-center gap-2 rounded border border-ui-line/60 bg-ui-panel px-2.5 py-1.5">
-                        <strong>{String(item.title ?? "条目")}</strong>
-                        <span className="badge">{String(item.reason ?? "")}</span>
-                        {Boolean(item.matched_key) && <span className="font-mono text-ui-dim">命中: {String(item.matched_key)}</span>}
-                        <span className="ml-auto font-mono text-ui-dim">~{String(item.tokens ?? 0)} tok</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-ui-dim">没有条目被触发。</p>
-                )}
-              </div>
-            )}
+              );
+            })()}
           </div>
         </Dialog>
       )}

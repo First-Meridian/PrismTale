@@ -1,4 +1,4 @@
-import { Brain, Check, Code2, Copy, LoaderCircle, Play } from "lucide-react";
+import { Brain, Check, Code2, Copy, LoaderCircle, Play, RotateCcw } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -165,6 +165,8 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
   choicesDisabled?: boolean;
 }) {
   const [activated, setActivated] = useState(!deferred);
+  const [showSource, setShowSource] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [height, setHeight] = useState(140);
   const [theme, setTheme] = useState<"dark" | "light">(() =>
     typeof document !== "undefined" && document.documentElement.dataset.theme === "light" ? "light" : "dark",
@@ -185,7 +187,7 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
   }, []);
 
   useEffect(() => {
-    if (!activated || typeof window === "undefined") return;
+    if (!activated || showSource || typeof window === "undefined") return;
     const onMessage = (event: MessageEvent) => {
       if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
       const data = event.data as { type?: string; frameId?: string; height?: number; text?: string } | null;
@@ -200,7 +202,7 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [activated, frameId, choicesDisabled, onChoice]);
+  }, [activated, showSource, frameId, choicesDisabled, onChoice]);
 
   const srcdoc = useMemo(
     () => (activated ? buildSandboxedSrcdoc(html, theme, frameId, allowExternalMedia) : ""),
@@ -223,15 +225,50 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
 
   return (
     <div className="sandboxed-html-frame-wrap">
-      <iframe
-        ref={iframeRef}
-        className="sandboxed-html-frame"
-        title="交互式内容卡片"
-        sandbox="allow-scripts"
-        referrerPolicy="no-referrer"
-        srcDoc={srcdoc}
-        style={{ height: `${height}px` }}
-      />
+      <div className="sandboxed-html-bar">
+        <span className="flex items-center gap-1.5 text-[11px] text-ui-dim">
+          <Code2 size={12} />
+          <span>沙盒交互卡片</span>
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            className="sandboxed-html-btn"
+            onClick={() => setShowSource((v) => !v)}
+          >
+            {showSource ? "返回渲染" : "源码"}
+          </button>
+          {!showSource && (
+            <button
+              type="button"
+              className="sandboxed-html-btn"
+              title="重新载入沙盒卡片"
+              onClick={() => {
+                setHeight(140);
+                setReloadNonce((n) => n + 1);
+              }}
+            >
+              <RotateCcw size={11} />重置
+            </button>
+          )}
+        </div>
+      </div>
+      {showSource ? (
+        <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words bg-ui-bg p-3 font-mono text-[11px] leading-5 text-ui-dim">
+          {html}
+        </pre>
+      ) : (
+        <iframe
+          key={reloadNonce}
+          ref={iframeRef}
+          className="sandboxed-html-frame"
+          title="交互式内容卡片"
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+          srcDoc={srcdoc}
+          style={{ height: `${height}px` }}
+        />
+      )}
     </div>
   );
 });

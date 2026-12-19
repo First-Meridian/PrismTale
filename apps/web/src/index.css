@@ -634,6 +634,32 @@ kbd { font-size: 10px; border: 1px solid var(--ui-line); border-radius: 4px; pad
   overflow: hidden;
   background: transparent;
 }
+.sandboxed-html-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-panel);
+}
+.sandboxed-html-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--ui-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.sandboxed-html-btn:hover {
+  color: var(--ui-ink);
+  border-color: var(--ui-line);
+  background: var(--ui-bg);
+}
 .sandboxed-html-frame {
   display: block;
   width: 100%;

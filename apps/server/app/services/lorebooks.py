@@ -529,6 +529,8 @@ def simulate_lorebook(
     current_turn: int = 1,
     seed: int = 42,
     extra_scan_text: str = "",
+    user_name: Optional[str] = None,
+    char_name: Optional[str] = None,
 ) -> Dict[str, Any]:
     book = detail_to_engine_lorebook(detail)
     result = evaluate_lorebooks(
@@ -537,6 +539,8 @@ def simulate_lorebook(
         current_turn=current_turn,
         seed=seed,
         extra_scan_text=extra_scan_text,
+        user_name=user_name,
+        char_name=char_name,
     )
     return {
         "before_char": result.before_char,

@@ -499,10 +499,31 @@ def _match_single_key(
     return key.lower() in haystack.lower()
 
 
+_IDENTITY_MACRO_RE = re.compile(r"\{\{\s*(user|char)\s*\}\}", re.IGNORECASE)
+
+
+def _expand_identity_macros(text: str, user_name: Optional[str], char_name: Optional[str]) -> str:
+    if not text or "{{" not in text or (user_name is None and char_name is None):
+        return text
+
+    def _sub(match: re.Match[str]) -> str:
+        key = match.group(1).lower()
+        if key == "user" and user_name is not None:
+            return user_name
+        if key == "char" and char_name is not None:
+            return char_name
+        return match.group(0)
+
+    return _IDENTITY_MACRO_RE.sub(_sub, text)
+
+
 def _match_entry(
     entry: LoreEntry,
     haystack: str,
     book_cfg: LorebookConfig,
+    *,
+    user_name: Optional[str] = None,
+    char_name: Optional[str] = None,
 ) -> Optional[str]:
     if not entry.keys:
         return None
@@ -510,7 +531,8 @@ def _match_entry(
     ww = book_cfg.match_whole_words if entry.match_whole_words is None else entry.match_whole_words
 
     matched_primary: Optional[str] = None
-    for key in entry.keys:
+    for raw_key in entry.keys:
+        key = _expand_identity_macros(raw_key, user_name, char_name)
         if _match_single_key(key, haystack, case_sensitive=cs, whole_words=ww, force_regex=entry.use_regex):
             matched_primary = key
             break
@@ -521,8 +543,14 @@ def _match_entry(
         return matched_primary
 
     sec_hits = [
-        _match_single_key(key, haystack, case_sensitive=cs, whole_words=ww, force_regex=entry.use_regex)
-        for key in entry.secondary_keys
+        _match_single_key(
+            _expand_identity_macros(raw_key, user_name, char_name),
+            haystack,
+            case_sensitive=cs,
+            whole_words=ww,
+            force_regex=entry.use_regex,
+        )
+        for raw_key in entry.secondary_keys
     ]
     logic = entry.selective_logic
     if logic == LOGIC_AND_ANY:
@@ -562,6 +590,8 @@ def evaluate_lorebooks(
     extra_scan_text: str = "",
     token_budget_override: Optional[int] = None,
     transform_content: Optional[Callable[[str], str]] = None,
+    user_name: Optional[str] = None,
+    char_name: Optional[str] = None,
 ) -> LoreEvaluationResult:
     """Evaluate one or more Lorebooks deterministically against recent chat history."""
     if not lorebooks:
@@ -644,7 +674,7 @@ def evaluate_lorebooks(
         if entry.delay_until_recursion > 0:
             continue
         haystack = per_book_base.get(book.id or book.name, "")
-        hit = _match_entry(entry, haystack, book.config)
+        hit = _match_entry(entry, haystack, book.config, user_name=user_name, char_name=char_name)
         if hit is not None:
             cand = _Candidate(book=book, entry=entry, reason="keyword", matched_key=hit, recursion_step=0)
             activated_map[entry.id] = cand
@@ -654,7 +684,9 @@ def evaluate_lorebooks(
     rec_steps_used = 0
     if allow_recursion and max_rec_steps > 0:
         recursion_chunks: List[str] = [
-            c.entry.content for c in newly_activated if not c.entry.prevent_recursion and c.entry.content.strip()
+            _expand_identity_macros(c.entry.content, user_name, char_name)
+            for c in newly_activated
+            if not c.entry.prevent_recursion and c.entry.content.strip()
         ]
         for step in range(1, max_rec_steps + 1):
             if not recursion_chunks:
@@ -670,7 +702,7 @@ def evaluate_lorebooks(
                     continue
                 if not book.config.recursive_scanning or step > book.config.max_recursion_steps:
                     continue
-                hit = _match_entry(entry, rec_text, book.config)
+                hit = _match_entry(entry, rec_text, book.config, user_name=user_name, char_name=char_name)
                 if hit is not None:
                     cand = _Candidate(
                         book=book,
@@ -685,7 +717,9 @@ def evaluate_lorebooks(
                 break
             rec_steps_used = step
             recursion_chunks = [
-                c.entry.content for c in step_hits if not c.entry.prevent_recursion and c.entry.content.strip()
+                _expand_identity_macros(c.entry.content, user_name, char_name)
+                for c in step_hits
+                if not c.entry.prevent_recursion and c.entry.content.strip()
             ]
 
     candidates = list(activated_map.values())
@@ -764,7 +798,7 @@ def evaluate_lorebooks(
 
     tokens_used = 0
     for cand in after_prob:
-        body = cand.entry.content
+        body = _expand_identity_macros(cand.entry.content, user_name, char_name)
         if transform_content is not None:
             body = transform_content(body)
         if not body.strip():

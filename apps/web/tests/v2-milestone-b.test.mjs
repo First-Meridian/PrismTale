@@ -182,3 +182,45 @@ test("applyDisplayRegexRules honors placements, depth bounds, trim_strings, {{ma
   });
   assert.equal(outReason, "Think *** [HP:95]");
 });
+
+test("splitRichSegments preserves Markdown prose between top and bottom HTML blocks and shares styles", () => {
+  const mixed = [
+    `<style>.banner{font-weight:700}.hud{border:1px solid #444}</style>`,
+    `<div class="banner"><div>第一章</div></div>`,
+    ``,
+    `雨点打在窗棂上，**他**轻声说道。`,
+    ``,
+    `<div class="hud">HP: 100</div>`,
+  ].join("\n");
+  const segs = splitRichSegments(mixed, {
+    allowExternalMedia: false,
+    enableHtmlRender: true,
+    enableIframeSandbox: true,
+    iframeRenderDepth: 4,
+  });
+  assert.deepEqual(segs.map((s) => s.kind), ["html_l1", "markdown", "html_l1"]);
+  assert.match(segs[1].text, /\*\*他\*\*/);
+  assert.match(segs[0].html, /\.banner/);
+  assert.match(segs[2].html, /\.hud/);
+});
+
+test("splitRichSegments merges adjacent HTML + script into one iframe while preserving surrounding Markdown", () => {
+  const text = `开场白 **加粗**。\n\n<style>.btn{color:cyan}</style>\n<div id="hud"></div>\n<script>localStorage.setItem("k","1");</script>\n\n尾声 *斜体*。`;
+  const segs = splitRichSegments(text, {
+    allowExternalMedia: false,
+    enableHtmlRender: true,
+    enableIframeSandbox: true,
+    iframeRenderDepth: 4,
+  });
+  assert.deepEqual(segs.map((s) => s.kind), ["markdown", "html_iframe", "markdown"]);
+  assert.match(segs[0].text, /开场白/);
+  assert.match(segs[1].html, /<style>/);
+  assert.match(segs[1].html, /<div id="hud">/);
+  assert.match(segs[1].html, /<script>/);
+  assert.match(segs[2].text, /尾声/);
+
+  const doc = buildSandboxedSrcdoc(segs[1].html, "dark", "f9", false);
+  assert.match(doc, /makeMemStore/);
+  assert.match(doc, /localStorage/);
+  assert.match(doc, /window\.triggerSlash=/);
+});

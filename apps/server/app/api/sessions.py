@@ -179,6 +179,7 @@ class SessionOut(BaseModel):
     postprocess: Optional[Dict[str, Any]] = None
     characters: List[SessionCharacterItem] = Field(default_factory=list)
     user_card_id: Optional[str] = None
+    user_name: str = "用户"
     greeting: Optional[SessionGreetingState] = None
     greeting_options: List[GreetingOptionOut] = Field(default_factory=list)
     has_preset: bool = False
@@ -358,6 +359,8 @@ def session_public(row: Dict[str, Any]) -> Dict[str, Any]:
         else None
     )
     characters, user_card_id = session_characters.public_characters(row)
+    _parts, _aids, _uid, user_card = session_characters.extract_session_characters(row)
+    user_name = str(user_card.get("name") or "用户") if isinstance(user_card, dict) else "用户"
     raw_greeting = params.get("greeting")
     greeting = (
         {"card_id": str(raw_greeting["card_id"]), "index": int(raw_greeting["index"])}
@@ -383,6 +386,7 @@ def session_public(row: Dict[str, Any]) -> Dict[str, Any]:
         "postprocess": postprocess,
         "characters": characters,
         "user_card_id": user_card_id,
+        "user_name": user_name,
         "greeting": greeting,
         "greeting_options": _greeting_options_for_row(row),
         "has_preset": bool(frozen or row.get("preset_snapshot_json")),
@@ -693,8 +697,44 @@ async def context_messages(session_id: str):
             else None
         )
         rows, _ = await turn_history(conn, session_id, None, context, document_content=True)
-    from ..services.tool_chat import context_content
-    return Response(context_content(rows, context.summary, postprocess=postprocess), media_type="application/json")
+        participants, active_ids, _uid, user_card = session_characters.extract_session_characters(session)
+        active_set = set(active_ids)
+        active_parts = [c for c in participants if str(c.get("id")) in active_set]
+        user_name = str(user_card.get("name") or "用户") if isinstance(user_card, dict) else "用户"
+        char_name = str(active_parts[0].get("name") or "助手") if active_parts else "助手"
+        engine_rules = await regex_rules.effective_engine_rules(
+            conn,
+            preset_postprocess=postprocess,
+            active_character_ids=active_ids,
+        )
+    from prompt_engine import apply_regex_to_history
+    from ..services.tool_chat import context_content, strip_assistant_ui_tags
+
+    strip_only_pp = (
+        {"strip_tags": postprocess.get("strip_tags")}
+        if isinstance(postprocess, dict) and "strip_tags" in postprocess
+        else None
+    )
+    cleaned_rows = [
+        {
+            **r,
+            "content": (
+                strip_assistant_ui_tags(r["content"], postprocess=strip_only_pp)
+                if r["role"] == "assistant"
+                else r["content"]
+            ),
+        }
+        for r in rows
+    ]
+    if engine_rules:
+        cleaned_rows = apply_regex_to_history(
+            cleaned_rows,
+            engine_rules,
+            channel="prompt",
+            user_name=user_name,
+            char_name=char_name,
+        )
+    return Response(context_content(cleaned_rows, context.summary, postprocess={"strip_tags": []}), media_type="application/json")
 
 
 @router.patch("/sessions/{session_id}/document/messages/{message_id}", response_model=DocumentMessageOut, include_in_schema=False)
