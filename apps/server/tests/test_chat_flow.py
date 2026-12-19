@@ -7,13 +7,13 @@ from typing import List, Tuple
 import pytest
 from cryptography.fernet import Fernet
 
-from loom_server.db import session as dbsession
-from loom_server.db import store
-from loom_server.providers.base import Capabilities, Event, ProviderError, ToolCallDelta
+from app.db import session as dbsession
+from app.db import store
+from app.providers.base import Capabilities, Event, ProviderError, ToolCallDelta
 from chat_fakes import context_of, tool
-from loom_server.security import crypto
-from loom_server.services import cancel as cancel_registry
-from loom_server.services import chat as chat_service
+from app.security import crypto
+from app.services import cancel as cancel_registry
+from app.services import chat as chat_service
 
 
 class FakeProvider:
@@ -62,8 +62,8 @@ def parse_sse(raw: str) -> List[Tuple[str, dict]]:
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "loom.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "app.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
     asyncio.run(dbsession.migrate())
     yield
@@ -228,7 +228,7 @@ def test_log_detail_exposes_the_payload(env):
     """Inspector must show exactly what was sent, not a summary."""
     from httpx import ASGITransport, AsyncClient
 
-    from loom_server.main import create_app
+    from app.main import create_app
 
     _, session_id = _seed()
     chat_service.set_provider_factory(lambda row, key: FakeProvider(["ok"]))
@@ -252,7 +252,7 @@ def test_log_detail_exposes_the_payload(env):
 def test_session_export_markdown_and_json(env):
     from httpx import ASGITransport, AsyncClient
 
-    from loom_server.main import create_app
+    from app.main import create_app
 
     _, session_id = _seed()
     chat_service.set_provider_factory(lambda row, key: FakeProvider(["答复"]))
@@ -282,7 +282,7 @@ def test_session_export_markdown_and_json(env):
 def test_session_can_be_renamed(env):
     from httpx import ASGITransport, AsyncClient
 
-    from loom_server.main import create_app
+    from app.main import create_app
 
     _, session_id = _seed()
 
@@ -299,8 +299,8 @@ def test_session_can_be_renamed(env):
 def test_delete_session_removes_its_messages_and_logs(env):
     from httpx import ASGITransport, AsyncClient
 
-    from loom_server.db import store
-    from loom_server.main import create_app
+    from app.db import store
+    from app.main import create_app
 
     _, session_id = _seed()
     chat_service.set_provider_factory(lambda row, key: FakeProvider(["ok"]))
@@ -327,7 +327,7 @@ def test_delete_session_removes_its_messages_and_logs(env):
 def test_bulk_delete_sessions(env):
     from httpx import ASGITransport, AsyncClient
 
-    from loom_server.main import create_app
+    from app.main import create_app
 
     _, first = _seed()
     _, second = _seed()
@@ -351,7 +351,7 @@ def test_bulk_delete_sessions(env):
 def test_provider_http_shape_never_leaks_key(env):
     from httpx import ASGITransport, AsyncClient
 
-    from loom_server.main import create_app
+    from app.main import create_app
 
     app = create_app()
 
@@ -380,9 +380,9 @@ def test_chat_payload_matches_frozen_snapshot(env):
     from httpx import ASGITransport, AsyncClient
 
     from _preset_fixtures import sample_full_pipeline
-    from loom_server.db import store
-    from loom_server.main import create_app
-    from loom_engine import Pipeline, assemble
+    from app.db import store
+    from app.main import create_app
+    from prompt_engine import Pipeline, assemble
 
     async def scenario():
         async with dbsession.connected() as conn:
@@ -433,7 +433,7 @@ def test_chat_payload_matches_frozen_snapshot(env):
             request = json.loads(logs[-1]["request_json"])
             row = await store.get_session(conn, session["id"])
             frozen = json.loads(row["preset_frozen_json"])
-            from loom_server.services import tool_chat
+            from app.services import tool_chat
             pipeline = Pipeline.from_dict(frozen["pipeline"])
             pipeline.prefill = {}
             result = assemble(pipeline, [], literal=True)

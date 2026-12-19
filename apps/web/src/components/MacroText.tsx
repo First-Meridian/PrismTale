@@ -5,7 +5,7 @@ const KIND_CLASS: Record<string, string> = {
   random: "text-fuchsia-300 bg-fuchsia-950/40",
   setvar: "text-cyan-300 bg-cyan-950/40",
   getvar: "text-teal-300 bg-teal-950/40",
-  comment: "text-loom-dim bg-loom-line/40",
+  comment: "text-ui-dim bg-ui-line/40",
   unknown: "text-red-300 bg-red-950/40 underline decoration-red-500",
 };
 
@@ -49,7 +49,7 @@ export function MacroText({ raw, traces }: { raw: string; traces: Trace[] }) {
         const trace = candidate?.raw === piece.text ? candidate : undefined;
         offset += Array.from(piece.text).length;
         const kind = trace?.kind;
-        const cls = kind ? KIND_CLASS[kind] ?? "text-loom-accent bg-loom-soft" : "text-loom-dim bg-loom-soft";
+        const cls = kind ? KIND_CLASS[kind] ?? "text-ui-accent bg-ui-soft" : "text-ui-dim bg-ui-soft";
         const title = trace
           ? `${trace.raw} → ${trace.result === "" ? "（空串）" : trace.result}`
           : "未求值（块被跳过，或该宏未被识别）";

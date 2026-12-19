@@ -4,14 +4,14 @@ import sqlite3
 
 import pytest
 
-from loom_server.db import documents, session as dbsession, store
-from loom_server.services import chat, runs
+from app.db import documents, session as dbsession, store
+from app.services import chat, runs
 from chat_fakes import Model, client, document, frames, records, setup
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "editing.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "editing.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()
@@ -241,7 +241,7 @@ def test_old_database_upgrades_without_changing_original_document(tmp_path, monk
         for migration in sorted(dbsession.MIGRATIONS_DIR.glob("*.sql")):
             if int(migration.name.split("_", 1)[0]) <= 9:
                 conn.executescript(migration.read_text(encoding="utf-8"))
-    monkeypatch.setenv("LOOM_DB", str(path))
+    monkeypatch.setenv("APP_DB", str(path))
 
     async def scenario():
         async with dbsession.connected() as conn:

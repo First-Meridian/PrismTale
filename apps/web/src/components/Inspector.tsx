@@ -28,16 +28,16 @@ export function Inspector({ sessionId }: { sessionId: string }) {
   const items = [...(logs.data?.items ?? [])].reverse();
 
   return (
-    <section className="mt-2 rounded-lg border border-loom-line bg-loom-panel p-3">
-      <div className="flex items-center justify-between text-xs text-loom-dim">
+    <section className="mt-2 rounded-lg border border-ui-line bg-ui-panel p-3">
+      <div className="flex items-center justify-between text-xs text-ui-dim">
         <h2 className="font-semibold uppercase tracking-wide">请求历史</h2>
         <span className="font-mono">{items.length} 轮</span>
       </div>
 
-      {logs.isLoading ? <p className="mt-2 text-xs text-loom-dim">加载中…</p> : null}
+      {logs.isLoading ? <p className="mt-2 text-xs text-ui-dim">加载中…</p> : null}
       {logs.error && <p className="error-banner">{logs.error.message}</p>}
 
-      <ul className="mt-2 divide-y divide-loom-line text-xs">
+      <ul className="mt-2 divide-y divide-ui-line text-xs">
         {items.map((row) => {
           const open = openId === row.id;
           return (
@@ -47,7 +47,7 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                 onClick={() => setOpenId(open ? null : row.id)}
                 className="flex w-full flex-wrap items-center gap-3 py-3 text-left"
               >
-                <span className="font-mono text-loom-dim">#{row.turn}</span>
+                <span className="font-mono text-ui-dim">#{row.turn}</span>
                 <span
                   className={
                     row.status === "done"
@@ -61,22 +61,22 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                 >
                   {{ done: "已完成", cancelled: "已停止", blocked: "被拦截", error: "失败" }[row.status ?? ""] ?? row.status}
                 </span>
-                <span className="font-mono text-loom-dim">
+                <span className="font-mono text-ui-dim">
                   {row.prompt_tokens ?? "?"}→{row.completion_tokens ?? "?"} tok
                   {row.cached_tokens ? ` (缓存 ${row.cached_tokens})` : ""}
                 </span>
-                <span className="font-mono text-loom-dim">{row.latency_ms ?? 0} ms</span>
+                <span className="font-mono text-ui-dim">{row.latency_ms ?? 0} ms</span>
                 {row.pruned && <span className="badge">已精简报文</span>}
-                <span className="ml-auto text-loom-dim">{open ? "收起" : "查看详情"}</span>
+                <span className="ml-auto text-ui-dim">{open ? "收起" : "查看详情"}</span>
               </button>
 
               {open ? (
-                <div className="mt-2 mb-3 space-y-3 border-t border-loom-line pt-3">
-                  {detail.isLoading ? <p className="text-loom-dim">读取中…</p> : null}
+                <div className="mt-2 mb-3 space-y-3 border-t border-ui-line pt-3">
+                  {detail.isLoading ? <p className="text-ui-dim">读取中…</p> : null}
                   {detail.error && <p className="error-banner">{detail.error.message}</p>}
                   {detail.data && detail.data.id === row.id ? (
                     detail.data.pruned ? (
-                      <div className="rounded-lg border border-loom-line bg-loom-bg p-3 text-loom-dim space-y-1.5">
+                      <div className="rounded-lg border border-ui-line bg-ui-bg p-3 text-ui-dim space-y-1.5">
                         <p>该轮较早的完整请求报文已按日志保留策略自动精简，仅保留耗时、状态与 Token 用量记录。</p>
                         {detail.data.assemble_report && (
                           <p className="font-mono text-[11px]">
@@ -92,7 +92,7 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                         const rawJson = JSON.stringify(req, null, 2);
                         return (
                           <>
-                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-loom-dim">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-ui-dim">
                               <span className="badge">模型：{String(req.model || "—")}</span>
                               <span className="badge">协议：{String(req.tools_mode || req.protocol || "—")}</span>
                               {reqParams.temperature !== undefined && (
@@ -124,7 +124,7 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                             </div>
 
                             {viewMode === "json" ? (
-                              <pre className="max-h-[54vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-loom-line bg-loom-bg p-3 font-mono text-[11px] leading-6">
+                              <pre className="max-h-[54vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ui-line bg-ui-bg p-3 font-mono text-[11px] leading-6">
                                 {rawJson}
                               </pre>
                             ) : (
@@ -135,11 +135,11 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                                   return (
                                     <details
                                       key={idx}
-                                      className="rounded-lg border border-loom-line bg-loom-bg px-3 py-2"
+                                      className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2"
                                       open={payloadMessages.length <= 4 || idx >= payloadMessages.length - 2}
                                     >
                                       <summary className="flex flex-wrap items-center gap-2 cursor-pointer select-none">
-                                        <span className="font-mono text-loom-dim">#{idx + 1}</span>
+                                        <span className="font-mono text-ui-dim">#{idx + 1}</span>
                                         <span className="badge">{msg.role || "unknown"}</span>
                                         {Array.isArray(msg.sources) && msg.sources.length > 0 && (
                                           <span className="badge">{msg.sources.join(" · ")}</span>
@@ -150,21 +150,21 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                                           </span>
                                         )}
                                         {msg.tool_call_id && <span className="badge">tool_result</span>}
-                                        <span className="text-[11px] text-loom-dim truncate max-w-md">
+                                        <span className="text-[11px] text-ui-dim truncate max-w-md">
                                           {content ? content.replace(/\s+/g, " ").slice(0, 56) : "（无文本正文）"}
                                         </span>
-                                        <span className="ml-auto font-mono text-[10px] text-loom-dim">
+                                        <span className="ml-auto font-mono text-[10px] text-ui-dim">
                                           {content.length.toLocaleString()} 字
                                         </span>
                                       </summary>
-                                      <div className="mt-2 border-t border-loom-line pt-2 space-y-2">
+                                      <div className="mt-2 border-t border-ui-line pt-2 space-y-2">
                                         {content ? (
-                                          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-6 text-loom-ink">
+                                          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-6 text-ui-ink">
                                             {content}
                                           </pre>
                                         ) : null}
                                         {hasTools ? (
-                                          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-loom-dim">
+                                          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-ui-dim">
                                             {JSON.stringify(msg.tool_calls, null, 2)}
                                           </pre>
                                         ) : null}
@@ -187,7 +187,7 @@ export function Inspector({ sessionId }: { sessionId: string }) {
           );
         })}
         {items.length === 0 && !logs.isLoading ? (
-          <li className="py-2 text-loom-dim">还没有请求记录。</li>
+          <li className="py-2 text-ui-dim">还没有请求记录。</li>
         ) : null}
       </ul>
     </section>

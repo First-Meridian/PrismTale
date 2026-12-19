@@ -1,6 +1,6 @@
 """Streaming tool_calls arrive as fragments; accumulation must be exact."""
 
-from loom_server.providers.openai import accumulate_tool_calls, finalize_tool_calls
+from app.providers.openai import accumulate_tool_calls, finalize_tool_calls
 
 
 def test_single_call_fragmented_arguments():

@@ -1,16 +1,16 @@
 import asyncio
 
 import pytest
-from loom_engine import Fragment, Injection, Layer, Pipeline
+from prompt_engine import Fragment, Injection, Layer, Pipeline
 
-from loom_server.db import session as dbsession, store
-from loom_server.services import chat, tool_chat
+from app.db import session as dbsession, store
+from app.services import chat, tool_chat
 from chat_fakes import Model, client, frames, setup
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "blocks.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "blocks.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()

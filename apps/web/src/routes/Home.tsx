@@ -21,9 +21,9 @@ export default function Home() {
   const providers = useQuery({ queryKey: ["providers"], queryFn: api.listProviders });
   const presets = useQuery({ queryKey: ["presets"], queryFn: presetsApi.list });
 
-  const [model, setModel] = useState(() => localStorage.getItem("loom-last-model") || "");
+  const [model, setModel] = useState(() => localStorage.getItem("app-last-model") || "");
   const [customModel, setCustomModel] = useState<string | null>(null);
-  const [chosenProvider, setChosenProvider] = useState(() => localStorage.getItem("loom-last-provider") || "");
+  const [chosenProvider, setChosenProvider] = useState(() => localStorage.getItem("app-last-provider") || "");
   const [presetId, setPresetId] = useState("");
   const cards = useQuery({ queryKey: ["characters"], queryFn: api.listCharacters });
   const [userCardId, setUserCardId] = useState("");
@@ -36,14 +36,14 @@ export default function Home() {
   const [styleCardId, setStyleCardId] = useState("");
   const preset = useQuery({ queryKey: ["preset", presetId], queryFn: () => presetsApi.detail(presetId), enabled: Boolean(presetId) });
   const [seed, setSeed] = useState("42");
-  const [input, setInput] = useState(() => readTextDraft("loom-new-chat-draft"));
-  const [direction, setDirection] = useState(() => readTextDraft("loom-new-chat-direction"));
+  const [input, setInput] = useState(() => readTextDraft("app-new-chat-draft"));
+  const [direction, setDirection] = useState(() => readTextDraft("app-new-chat-direction"));
   const [directionOpen, setDirectionOpen] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { setDraftError(writeTextDraft("loom-new-chat-draft", input)); }, [input]);
-  useEffect(() => { writeTextDraft("loom-new-chat-direction", direction); }, [direction]);
+  useEffect(() => { setDraftError(writeTextDraft("app-new-chat-draft", input)); }, [input]);
+  useEffect(() => { writeTextDraft("app-new-chat-direction", direction); }, [direction]);
   useLayoutEffect(() => {
     if (textarea.current) {
       textarea.current.style.height = "auto";
@@ -74,11 +74,11 @@ export default function Home() {
         seed: seed.trim() === "" ? null : Number(seed),
       }),
     onSuccess: (session, payload) => {
-      localStorage.setItem("loom-last-provider", session.provider_id ?? "");
-      localStorage.setItem("loom-last-model", session.model);
+      localStorage.setItem("app-last-provider", session.provider_id ?? "");
+      localStorage.setItem("app-last-model", session.model);
       if (payload.text) {
-        clearDraft("loom-new-chat-draft");
-        clearDraft("loom-new-chat-direction");
+        clearDraft("app-new-chat-draft");
+        clearDraft("app-new-chat-direction");
       }
       queryClient.setQueryData(["session", session.id], session);
       queryClient.setQueryData(["messages", session.id], { items: [] });
@@ -192,10 +192,10 @@ export default function Home() {
           <SessionMaterialSelect label="文风及示例" items={styles.data?.items ?? []} slot={slots?.writing_style} value={styleCardId}
             disabled={create.isPending || styles.isLoading || Boolean(presetId && !preset.data)} onChange={setStyleCardId} />
           {(worlds.error || styles.error) && <p className="error-banner">资料库加载失败：{worlds.error?.message || styles.error?.message}<button className="text-button" onClick={() => { void worlds.refetch(); void styles.refetch(); }}>重试</button></p>}
-          <p className="text-xs text-loom-dim">世界观和文风各选一份，在<Link to="/materials/world" className="text-button">资料库</Link>管理正文和示例。</p>
+          <p className="text-xs text-ui-dim">世界观和文风各选一份，在<Link to="/materials/world" className="text-button">资料库</Link>管理正文和示例。</p>
           {!validCards && <p className="error-banner">所选资料或填充位置已不可用，请重新选择资料或预设。</p>}
           {Boolean(userCardId || characterIds.length || worldCardId || styleCardId) && <button className="text-button" disabled={create.isPending} onClick={() => { setUserCardId(""); setCharacterIds([]); setWorldCardId(""); setStyleCardId(""); }}>清空资料选择</button>}
-          {presetId && <p className="text-sm leading-6 text-loom-dim">创建时会将所有宏展开为具体值，并永久固定到本对话。角色、日期和随机结果之后都不再变化；更换配置需新建对话。</p>}
+          {presetId && <p className="text-sm leading-6 text-ui-dim">创建时会将所有宏展开为具体值，并永久固定到本对话。角色、日期和随机结果之后都不再变化；更换配置需新建对话。</p>}
           <label className="field">冻结时的随机种子<input type="number" step="1" value={seed} disabled={create.isPending || !presetId} onChange={(event) => setSeed(event.target.value)} /><small>随机宏只在创建时求值一次。留空会生成并保存一个随机种子。</small></label>
           {!validSeed && <p className="error-banner">请填写整数，或留空。</p>}
           {create.error && <p className="error-banner">{create.error.message}</p>}

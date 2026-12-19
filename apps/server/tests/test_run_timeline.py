@@ -3,15 +3,15 @@ import json
 
 import pytest
 
-from loom_server.db import session as dbsession, store
-from loom_server.providers.base import Event
-from loom_server.services import chat, runs
+from app.db import session as dbsession, store
+from app.providers.base import Event
+from app.services import chat, runs
 from chat_fakes import Model, client, setup, frames, document
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "timeline.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "timeline.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()

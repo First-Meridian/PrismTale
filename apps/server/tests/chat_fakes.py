@@ -2,9 +2,9 @@ import json
 
 from httpx import ASGITransport, AsyncClient
 
-from loom_server.db import session as dbsession, store
-from loom_server.main import create_app
-from loom_server.providers.base import Event, ToolCall
+from app.db import session as dbsession, store
+from app.main import create_app
+from app.providers.base import Event, ToolCall
 
 
 def client():

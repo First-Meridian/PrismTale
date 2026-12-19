@@ -4,20 +4,20 @@ import json
 import httpx
 import pytest
 from cryptography.fernet import Fernet
-from loom_engine import Fragment, Layer, Pipeline
+from prompt_engine import Fragment, Layer, Pipeline
 
 from chat_fakes import Model, client, frames, setup
-from loom_server.db import session as dbsession, store
-from loom_server.providers.catalog import list_models
-from loom_server.providers.openai import OpenAIProvider
-from loom_server.security import crypto
-from loom_server.services import chat
+from app.db import session as dbsession, store
+from app.providers.catalog import list_models
+from app.providers.openai import OpenAIProvider
+from app.security import crypto
+from app.services import chat
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "audit-improvements.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "audit-improvements.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
     asyncio.run(dbsession.migrate())
     yield
@@ -224,7 +224,7 @@ def test_preset_create_import_st_without_lineage_collision_and_delete():
             imp_b = (await http.post("/api/presets/import?name=ST预设乙", json=st_payload_b)).json()
             assert imp_a["lineage_id"] != imp_b["lineage_id"]
 
-            # 3. Import native Loom pipeline JSON:
+            # 3. Import native pipeline JSON:
             native_spec = (await http.get(f"/api/presets/{blank_data['id']}")).json()["spec"]
             imp_native = await http.post("/api/presets/import?name=原生导入副本", json=native_spec)
             assert imp_native.status_code == 201
@@ -428,7 +428,7 @@ def test_session_pinning_fulltext_search_and_json_import_roundtrip():
 
 def test_retrying_failed_guided_rewrite_preserves_regenerate_kind_and_single_turn_variants():
     async def scenario():
-        from loom_server.providers.base import ProviderError
+        from app.providers.base import ProviderError
 
         attempt = 0
 

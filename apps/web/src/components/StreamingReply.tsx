@@ -22,14 +22,14 @@ export function StreamingReply({ turn, run, busy, userMessageId, postprocess, ch
     : turn.phase === "writing_reply" ? "正在保存回复"
     : preview ? "正在生成 · 尚未提交" : "正在回复";
   return <article data-user-turn-id={userMessageId ?? run?.user_message_id ?? undefined} className="message message-assistant" aria-label={children ? "新回复版本" : preview ? "回复预览" : "正在回复"}>
-    <div className="message-label">{busy && <LoaderCircle size={14} className="animate-spin" />}{run?.kind === "summary" ? "生成摘要" : "myChat"}
-      <span className="text-loom-dim font-normal" role="status">{status}</span>
+    <div className="message-label">{busy && <LoaderCircle size={14} className="animate-spin" />}{run?.kind === "summary" ? "生成摘要" : "PrismTale"}
+      <span className="text-ui-dim font-normal" role="status">{status}</span>
     </div>
     <div className={`message-body ${children && !text ? "message-version-pending" : ""}`}>{text ? <Markdown text={text} streaming postprocess={postprocess} />
       : children ? <p role="status">{stopped ? "本次未生成正式回复，可切换查看旧版本。" : turn.committedReplyId ? "正在加载已保存的新版本…" : "等待模型生成新版本…"}</p>
       : <div className="thinking-dots" role="status" aria-label="正在等待模型回复"><i /><i /><i /></div>}</div>
     {text && <MessageStats text={text} />}
-    {!busy && preview && <div className="message-actions"><span className="text-xs text-loom-dim">这部分内容未保存为正式回复。</span><CopyButton text={text} /></div>}
+    {!busy && preview && <div className="message-actions"><span className="text-xs text-ui-dim">这部分内容未保存为正式回复。</span><CopyButton text={text} /></div>}
     {children}
   </article>;
 }

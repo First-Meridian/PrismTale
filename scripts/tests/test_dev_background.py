@@ -83,10 +83,10 @@ class BackgroundLifecycle(unittest.TestCase):
     def test_reload_recovery_and_owner_exit(self):
         (ROOT / "out").mkdir(exist_ok=True)
         runtime = Path(tempfile.mkdtemp(prefix="dev-background-test-", dir=ROOT / "out"))
-        env = {**os.environ, "LOOM_DEV_RUNTIME": str(runtime),
-               "LOOM_DEV_RELOAD_ROOT": str(runtime),
-               "LOOM_DB": str(runtime / "test.db"), "LOOM_SECRET": Fernet.generate_key().decode()}
-        env.pop("LOOM_SECRET_FILE", None)
+        env = {**os.environ, "APP_DEV_RUNTIME": str(runtime),
+               "APP_DEV_RELOAD_ROOT": str(runtime),
+               "APP_DB": str(runtime / "test.db"), "APP_SECRET": Fernet.generate_key().decode()}
+        env.pop("APP_SECRET_FILE", None)
         server_port, web_port = free_port(), free_port()
         owner = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(180)"],

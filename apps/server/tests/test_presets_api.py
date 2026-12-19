@@ -13,16 +13,16 @@ from _preset_fixtures import (
     sample_full_pipeline,
     sample_gate_probe_st,
 )
-from loom_server.db import session as dbsession
-from loom_server.db import store
-from loom_server.main import create_app
-from loom_server.security import crypto
+from app.db import session as dbsession
+from app.db import store
+from app.main import create_app
+from app.security import crypto
 
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "loom.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "app.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
 
     async def setup():
@@ -79,7 +79,7 @@ def test_builtin_presets_are_seeded(env):
 
 
 def test_preview_sources_use_ids_for_duplicate_names_and_merged_messages(env):
-    from loom_engine import Fragment, Injection, Layer, Pipeline
+    from prompt_engine import Fragment, Injection, Layer, Pipeline
 
     pipeline = Pipeline(id="sources", name="sources", system_mode="merge", layers=[
         Layer(id="pre", name="Before", injection=Injection(mode="anchor", anchor="pre_history"), fragments=[
@@ -103,7 +103,7 @@ def test_preview_sources_use_ids_for_duplicate_names_and_merged_messages(env):
 
 
 def test_preview_distinguishes_disabled_and_empty_blocks(env):
-    from loom_engine import Fragment, Layer, Pipeline
+    from prompt_engine import Fragment, Layer, Pipeline
 
     pipeline = Pipeline(id="states", name="states", layers=[Layer(id="layer", name="layer", fragments=[
         Fragment(id="off", name="off", content="{{setvar::value::wrong}}", enabled=False),

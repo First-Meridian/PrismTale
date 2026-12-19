@@ -103,8 +103,8 @@ export default function Presets() {
           </button>
         </div>
       </div>
-      <p className="mt-2 text-sm text-loom-dim">
-        管理提示词结构、内容层、后处理正则与生成参数。支持直接导入 SillyTavern 预设或 myChat 预设 JSON 文件。
+      <p className="mt-2 text-sm text-ui-dim">
+        管理提示词结构、内容层、后处理正则与生成参数。支持直接导入 SillyTavern 预设或原生预设 JSON 文件。
       </p>
       <input
         ref={fileInput}
@@ -125,7 +125,7 @@ export default function Presets() {
           {importNotice.text}
         </p>
       )}
-      {presets.isLoading ? <p className="mt-6 text-sm text-loom-dim">加载中…</p> : null}
+      {presets.isLoading ? <p className="mt-6 text-sm text-ui-dim">加载中…</p> : null}
       {presets.error ? <p className="error-banner">{String(presets.error)}</p> : null}
       {duplicate.error ? <p className="error-banner">{String(duplicate.error)}</p> : null}
 
@@ -150,7 +150,7 @@ export default function Presets() {
                 <Link to={`/presets/${preset.id}`} className="font-medium hover:underline break-words">
                   {preset.name}
                 </Link>
-                <div className="mt-1 text-xs text-loom-dim">
+                <div className="mt-1 text-xs text-ui-dim">
                   v{preset.version} · {preset.layers} 块 · {preset.fragments} 层
                 </div>
               </div>
@@ -190,7 +190,7 @@ export default function Presets() {
         ))}
       </ul>
       {!presets.isLoading && !presets.error && items.length === 0 && (
-        <div className="page-state text-loom-dim">没有找到匹配的预设</div>
+        <div className="page-state text-ui-dim">没有找到匹配的预设</div>
       )}
 
       {creatingName !== null && (
@@ -213,7 +213,7 @@ export default function Presets() {
                 onChange={(event) => setCreatingName(event.target.value)}
               />
             </label>
-            <p className="text-xs text-loom-dim leading-6">
+            <p className="text-xs text-ui-dim leading-6">
               将自动创建包含核心设定、资料库插槽（用户身份 / 角色 / 世界观 / 文风）、对话上下文与本轮回复指导的标准预设骨架。
             </p>
             {create.error && <p className="error-banner">{create.error.message}</p>}
@@ -231,7 +231,7 @@ export default function Presets() {
 
       {deletingPreset && (
         <Dialog title="删除预设" onClose={() => { if (!remove.isPending) setDeletingPreset(null); }}>
-          <p className="text-sm text-loom-dim leading-7">
+          <p className="text-sm text-ui-dim leading-7">
             确认删除预设「{deletingPreset.name}」及其所有历史版本？已创建会话中保存的冻结预设快照不会受影响。
           </p>
           {remove.error && <p className="error-banner">{remove.error.message}</p>}

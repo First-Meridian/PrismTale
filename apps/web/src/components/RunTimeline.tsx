@@ -23,8 +23,8 @@ function EventDetail({ sessionId, runId, event, input, committed = false }: { se
   return <div className="trace-detail">
     <span className="trace-detail-label">{input ? "调用参数" : "返回结果"}</span>
     <pre>{text}</pre>
-    {Array.isArray(data.deleted_message_ids) && data.deleted_message_ids.length > 0 && <p className="text-loom-dim">本次历史上下文中的 {data.deleted_message_ids.length} 条消息已删除，此处仅展示仍保留的消息。</p>}
-    {Boolean(data.args_truncated || data.output_truncated) && <p className="text-loom-dim">长内容仅显示前 4,000 字。</p>}
+    {Array.isArray(data.deleted_message_ids) && data.deleted_message_ids.length > 0 && <p className="text-ui-dim">本次历史上下文中的 {data.deleted_message_ids.length} 条消息已删除，此处仅展示仍保留的消息。</p>}
+    {Boolean(data.args_truncated || data.output_truncated) && <p className="text-ui-dim">长内容仅显示前 4,000 字。</p>}
     {hasDocument && !full && <button className="text-button" onClick={() => setFull(true)}>{input ? "查看完整提交正文" : "查看本轮实际发送的上下文"}</button>}
     {detail.isFetching && <span role="status">正在读取详情…</span>}
     {detail.error && <p className="error-banner">{detail.error.message}<button className="text-button" onClick={() => void detail.refetch()}>重试</button></p>}
@@ -61,7 +61,7 @@ export function RunTimeline({ sessionId, run, onDocument }: { sessionId: string;
       <div className="run-meta"><time>{new Date(run.created_at * 1000).toLocaleString()}</time><span>{runStatusLabel(current.status)}</span>
         {usage && <span>tokens {String(usage.prompt_tokens ?? "?")} 输入 / {String(usage.completion_tokens ?? "?")} 输出</span>}
         <button className="text-button" onClick={onDocument}>查看当前上下文</button></div>
-      {trace.isLoading && <p className="text-loom-dim" role="status">正在加载过程记录…</p>}
+      {trace.isLoading && <p className="text-ui-dim" role="status">正在加载过程记录…</p>}
       {trace.error && <p className="error-banner">{trace.error.message}<button className="text-button" onClick={() => void trace.refetch()}>重试</button></p>}
       <ol className="trace-steps">{steps.map((step) => <li key={step.key} className={`trace-step trace-${step.status}`}>
         <span className="trace-step-icon"><StepIcon step={step} /></span>
@@ -69,13 +69,13 @@ export function RunTimeline({ sessionId, run, onDocument }: { sessionId: string;
           {step.elapsedMs !== undefined ? <time>{durationLabel(step.elapsedMs)}</time> : step.status === "running" && step.startedAt ? <time>{durationLabel(now - step.startedAt)}</time> : null}</div>
           {step.detail && <p className="trace-description">{step.detail}</p>}
           {(step.input || step.output) && <details className="trace-payload"><summary>查看详情</summary>
-            {step.startedAt && <p className="text-loom-dim">{new Date(step.startedAt).toLocaleTimeString()}</p>}
+            {step.startedAt && <p className="text-ui-dim">{new Date(step.startedAt).toLocaleTimeString()}</p>}
             {step.input && <EventDetail sessionId={sessionId} runId={run.id} event={step.input} input committed={step.output?.data.ok === true} />}
             {step.output && <EventDetail sessionId={sessionId} runId={run.id} event={step.output} />}
           </details>}
         </div>
       </li>)}</ol>
-      {!steps.length && !trace.isLoading && <p className="text-loom-dim"><Circle size={12} className="inline mr-2" />{active ? "等待后端过程事件…" : "这轮没有保存详细过程记录。"}</p>}
+      {!steps.length && !trace.isLoading && <p className="text-ui-dim"><Circle size={12} className="inline mr-2" />{active ? "等待后端过程事件…" : "这轮没有保存详细过程记录。"}</p>}
       {current.error && !steps.some((step) => step.kind === "error") && <p className="error-banner">{current.error}</p>}
     </div>}
   </section>;
@@ -100,8 +100,8 @@ export const TurnActivity = memo(function TurnActivity({ sessionId, userMessageI
     {waitingForRun && pending}
     {shown.map((run) => <RunTimeline key={run.id} sessionId={sessionId} run={run} onDocument={onDocument} />)}
     <button className="copy-button" onClick={() => setHistoryOpen(!historyOpen)}>{historyOpen ? "收起历次执行" : shown.length ? "查看本轮历次执行" : "查看本轮过程"}</button>
-    {historyOpen && history.isFetching && <span className="text-xs text-loom-dim">加载中…</span>}
+    {historyOpen && history.isFetching && <span className="text-xs text-ui-dim">加载中…</span>}
     {historyOpen && history.error && <p className="error-banner">{history.error.message}</p>}
-    {historyOpen && history.data && !all.length && <p className="text-xs text-loom-dim">没有保存的执行记录。</p>}
+    {historyOpen && history.data && !all.length && <p className="text-xs text-ui-dim">没有保存的执行记录。</p>}
   </div>;
 });

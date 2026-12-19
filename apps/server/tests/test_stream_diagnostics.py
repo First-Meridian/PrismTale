@@ -6,15 +6,15 @@ import json
 import httpx
 import pytest
 
-from loom_server.db import session as dbsession, store
-from loom_server.providers.openai import OpenAIProvider
-from loom_server.services import chat
+from app.db import session as dbsession, store
+from app.providers.openai import OpenAIProvider
+from app.services import chat
 from chat_fakes import client, frames, setup
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "diagnostics.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "diagnostics.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()

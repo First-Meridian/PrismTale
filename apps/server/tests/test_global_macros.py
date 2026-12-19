@@ -7,19 +7,19 @@ from typing import Any, Dict, List
 import pytest
 from cryptography.fernet import Fernet
 
-from loom_engine import Pipeline, assemble
-from loom_server.db import session as dbsession
-from loom_server.db import store
-from loom_server.security import crypto
-from loom_server.services import chat as chat_service
-from loom_server.services import presets as preset_service
-from loom_server.services.settings import load_global_macros, merge_global_macros, save_global_macros
+from prompt_engine import Pipeline, assemble
+from app.db import session as dbsession
+from app.db import store
+from app.security import crypto
+from app.services import chat as chat_service
+from app.services import presets as preset_service
+from app.services.settings import load_global_macros, merge_global_macros, save_global_macros
 
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "loom.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "app.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
     asyncio.run(dbsession.migrate())
     yield tmp_path
@@ -29,7 +29,7 @@ def env(tmp_path, monkeypatch):
 def call(method: str, path: str, **kwargs):
     from httpx import ASGITransport, AsyncClient
 
-    from loom_server.main import create_app
+    from app.main import create_app
 
     async def scenario():
         transport = ASGITransport(app=create_app())
@@ -40,7 +40,7 @@ def call(method: str, path: str, **kwargs):
 
 
 def _pipeline_with_macro(name: str) -> Pipeline:
-    from loom_engine import Fragment, Injection, Layer
+    from prompt_engine import Fragment, Injection, Layer
 
     return Pipeline(
         id="p",
@@ -143,7 +143,7 @@ def test_preview_uses_global_macros(env):
 
 def test_legacy_chat_blocks_residual_macros(env):
     """An unresolved template must not reach the provider or insert a question."""
-    from loom_server.providers.base import Capabilities, Event
+    from app.providers.base import Capabilities, Event
 
     class Fake:
         capabilities = Capabilities(stream=True)
@@ -165,7 +165,7 @@ def test_legacy_chat_blocks_residual_macros(env):
                 preset_snapshot=_pipeline_with_macro("x").to_json(),
             )
         chat_service.set_provider_factory(lambda row, key: Fake())
-        from loom_server.providers.base import ProviderError
+        from app.providers.base import ProviderError
         with pytest.raises(ProviderError, match="未定义宏"):
             await chat_service.prepare_turn(session["id"], "hi")
         async with dbsession.connected() as conn:
@@ -186,7 +186,7 @@ def test_identity_defaults(env):
 
 
 def test_identity_reaches_the_preview(env):
-    from loom_engine import Fragment, Injection, Layer
+    from prompt_engine import Fragment, Injection, Layer
 
     pipeline = Pipeline(
         id="p",
@@ -255,8 +255,8 @@ def test_identity_accepts_the_legacy_char_names_shape(env):
     """Old saved settings stored a plain list; loading must still work."""
     import asyncio as _asyncio
 
-    from loom_server.db import session as _dbsession
-    from loom_server.db import store as _store
+    from app.db import session as _dbsession
+    from app.db import store as _store
 
     async def seed():
         async with _dbsession.connected() as conn:

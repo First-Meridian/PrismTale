@@ -1,5 +1,5 @@
 """Legacy tool registry utilities; chat submission is covered in test_tool_chat."""
-from loom_server.services.tools import ToolBinding, ToolRegistry
+from app.services.tools import ToolBinding, ToolRegistry
 
 def _binding(handler: str, mode: str, name: str = "tool") -> ToolBinding:
     return ToolBinding(
@@ -47,7 +47,7 @@ def test_fs_list_lists_directories(tmp_path):
 
 
 def test_parse_tool_blocks():
-    from loom_server.services.tools import parse_tool_blocks
+    from app.services.tools import parse_tool_blocks
 
     text = '前缀\n```tool\n{"name":"read_buffer","args":{"buffer_content":"x"}}\n```\n后缀'
     parsed = parse_tool_blocks(text)

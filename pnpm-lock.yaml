@@ -168,6 +168,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@app/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -177,9 +180,6 @@ importers:
       '@dnd-kit/utilities':
         specifier: ^3.2.2
         version: 3.2.2(react@18.3.1)
-      '@mychat/contract':
-        specifier: workspace:*
-        version: link:../../packages/contract
       '@tanstack/react-query':
         specifier: ^5.59.0
         version: 5.107.1(@types/react@18.3.31)(react@18.3.1)

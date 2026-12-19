@@ -38,12 +38,12 @@ export function FrozenPreset({ sessionId, model, onClose }: { sessionId: string;
     materials?.writing_style && { label: "文风及示例", field: "writing_style", ...materials.writing_style }].filter(Boolean) as (MaterialSnapshot & { label: string; field: string })[];
   const anchors: Record<string, string> = { start: "开头", pre_history: "历史之前", post_history: "历史之后", end: "结尾" };
   return <Dialog title="本对话的冻结预设" wide onClose={onClose}>
-    {snapshot.isLoading && <p className="text-sm text-loom-dim" role="status">正在读取冻结内容…</p>}
+    {snapshot.isLoading && <p className="text-sm text-ui-dim" role="status">正在读取冻结内容…</p>}
     {snapshot.error && <p className="error-banner" role="alert">{snapshot.error.message}<button className="text-button" onClick={() => void snapshot.refetch()}>重试</button></p>}
     {snapshot.data?.error && <p className="error-banner">{snapshot.data.error}</p>}
     {info && pipeline && <div className="frozen-preset">
-      <div className="snapshot-heading"><div><h3>{info.name} <span className="text-loom-dim">v{info.version}{sync ? ` · 非冻结层已同步至 v${sync.version}` : ""}</span></h3><p><LockKeyhole size={13} />已冻结 · 只读</p></div><CopyButton text={JSON.stringify(snapshot.data, null, 2)} label="复制快照" /></div>
-      <p className="text-sm leading-6 text-loom-dim">冻结层的宏已转换为具体值，修改预设库、全局宏或角色资料不会改变已冻结内容；未勾选“随会话冻结”的层可通过对话顶部配置栏手动同步更新。</p>
+      <div className="snapshot-heading"><div><h3>{info.name} <span className="text-ui-dim">v{info.version}{sync ? ` · 非冻结层已同步至 v${sync.version}` : ""}</span></h3><p><LockKeyhole size={13} />已冻结 · 只读</p></div><CopyButton text={JSON.stringify(snapshot.data, null, 2)} label="复制快照" /></div>
+      <p className="text-sm leading-6 text-ui-dim">冻结层的宏已转换为具体值，修改预设库、全局宏或角色资料不会改变已冻结内容；未勾选“随会话冻结”的层可通过对话顶部配置栏手动同步更新。</p>
       <dl className="snapshot-meta"><div><dt>冻结时间</dt><dd>{new Date(info.frozen_at).toLocaleString()}</dd></div><div><dt>创建时模型</dt><dd>{info.model}</dd></div><div><dt>随机种子</dt><dd>{info.seed}</dd></div><div><dt>会话模式</dt><dd>{snapshot.data?.mode === "plain" ? "纯对话（未使用此预设）" : snapshot.data?.mode === "preset_no_prefill" ? "预设 · 无预填充" : "完整预设"}</dd></div>{sync && <div><dt>非冻结层同步</dt><dd>v{sync.version} · {new Date(sync.synced_at).toLocaleString()}</dd></div>}</dl>
       {info.origin === "migrated" && <p className="snapshot-notice">这是旧对话按冻结时的有效配置生成的快照，无法还原创建对话时的全部全局设置。</p>}
       {info.model !== model && <p className="snapshot-notice">当前请求使用 {model}；预设中的模型名称仍保留冻结时的值。</p>}

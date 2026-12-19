@@ -5,15 +5,15 @@ import asyncio
 import pytest
 from cryptography.fernet import Fernet
 
-from loom_server.db import session as dbsession
-from loom_server.db import store
-from loom_server.security import crypto
+from app.db import session as dbsession
+from app.db import store
+from app.security import crypto
 
 
 def _use(tmp_path, monkeypatch, key: str) -> None:
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "loom.db"))
-    monkeypatch.setenv("LOOM_SECRET", key)
-    monkeypatch.delenv("LOOM_SECRET_FILE", raising=False)
+    monkeypatch.setenv("APP_DB", str(tmp_path / "app.db"))
+    monkeypatch.setenv("APP_SECRET", key)
+    monkeypatch.delenv("APP_SECRET_FILE", raising=False)
     crypto.reset_cache()
 
 
@@ -54,7 +54,7 @@ def test_swapped_secret_refuses_with_provider_count(tmp_path, monkeypatch):
     asyncio.run(bootstrap())
 
     # same database, different key
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
 
     async def verify() -> None:
@@ -81,8 +81,8 @@ def test_garbage_secret_is_rejected_with_a_hint(tmp_path, monkeypatch):
 
 
 def test_missing_localappdata_is_explained(monkeypatch, tmp_path):
-    monkeypatch.delenv("LOOM_SECRET", raising=False)
-    monkeypatch.delenv("LOOM_SECRET_FILE", raising=False)
+    monkeypatch.delenv("APP_SECRET", raising=False)
+    monkeypatch.delenv("APP_SECRET_FILE", raising=False)
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
     crypto.reset_cache()
 

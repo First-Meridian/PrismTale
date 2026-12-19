@@ -12,7 +12,7 @@ const data = new Map();
 const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: (key) => data.delete(key) };
 globalThis.localStorage = storage;
 globalThis.sessionStorage = { getItem: () => null, removeItem() {} };
-const key = "loom-document-edit-s-a1";
+const key = "app-document-edit-s-a1";
 let mutation;
 let failure;
 let savedDocument;

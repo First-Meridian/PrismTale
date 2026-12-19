@@ -1,5 +1,5 @@
 [tool.uv.workspace]
-members = ["apps/server", "packages/loom-engine"]
+members = ["apps/server", "packages/engine"]
 
 [dependency-groups]
 dev = ["pytest>=8.0", "httpx>=0.27"]

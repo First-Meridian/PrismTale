@@ -5,16 +5,16 @@ import struct
 import zlib
 
 import pytest
-from loom_engine import Fragment, Injection, Layer, Pipeline, export_st
+from prompt_engine import Fragment, Injection, Layer, Pipeline, export_st
 
-from loom_server.db import session as dbsession, store
-from loom_server.services import chat
+from app.db import session as dbsession, store
+from app.services import chat
 from chat_fakes import Model, client, frames, setup
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "cards.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "cards.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()
@@ -196,6 +196,6 @@ def test_field_catalog_and_server_rejects_arbitrary_binding_on_save_and_preview(
             assert (await http.post("/api/presets/preview", json={"spec": spec})).status_code == 422
             exported = export_st(template())
             role = next(prompt for prompt in exported["prompts"] if prompt["identifier"] == "roles")
-            role["extensions"]["mychat"]["fill_field"] = "made_up"
+            role["extensions"]["pipeline"]["fill_field"] = "made_up"
             assert (await http.post("/api/presets/import/st", json=exported)).status_code == 422
     asyncio.run(scenario())

@@ -27,12 +27,12 @@ export function MessageNavigation({ messages, currentId, atLatest, onJump, onLat
       <button type="button" className="icon-button message-navigation-latest" aria-label="回到最新消息" title="回到最新消息" disabled={atLatest} onClick={onLatest}><ChevronsDown size={15} /></button>
     </nav>
     {open && <Dialog title="用户消息目录" onClose={() => setOpen(false)}>
-      <p className="text-sm text-loom-dim">按用户发送的消息定位。</p>
+      <p className="text-sm text-ui-dim">按用户发送的消息定位。</p>
       <label className="message-navigation-search"><Search size={16} /><input autoFocus aria-label="搜索用户消息" placeholder="搜索消息内容或序号…" value={query}
         onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing && visible[0]) { event.preventDefault(); choose(visible[0].id); }
         }} /></label>
-      <p className="text-xs text-loom-dim">{needle ? `找到 ${visible.length} 条` : `共 ${entries.length} 条用户消息`}</p>
+      <p className="text-xs text-ui-dim">{needle ? `找到 ${visible.length} 条` : `共 ${entries.length} 条用户消息`}</p>
       <ol className="message-directory">{visible.map((entry) => <li key={entry.id}>
         <button type="button" aria-current={entry.id === currentId ? "location" : undefined} onClick={() => choose(entry.id)}>
           <span className="message-directory-heading"><strong>第 {entry.number} 条</strong>{entry.edited && <small>已编辑</small>}{entry.excluded && <small>旧记录 · 未纳入上下文</small>}</span>

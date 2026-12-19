@@ -22,7 +22,7 @@ CONTRACT = ROOT / "packages" / "contract" / "openapi.json"
 
 def build() -> str:
     sys.path.insert(0, str(ROOT / "apps" / "server"))
-    from loom_server.main import create_app  # noqa: PLC0415 - path set above
+    from app.main import create_app  # noqa: PLC0415 - path set above
 
     schema = create_app().openapi()
     return json.dumps(schema, ensure_ascii=False, indent=2, sort_keys=True) + "\n"

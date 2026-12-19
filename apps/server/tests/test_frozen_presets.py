@@ -5,19 +5,19 @@ import sqlite3
 import pytest
 from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
-from loom_engine import Fragment, Injection, Layer, Pipeline, assemble
-from loom_server.db import session as dbsession, store
-from loom_server.main import create_app
-from loom_server.providers.base import Event
-from loom_server.security import crypto
-from loom_server.services import chat, frozen_presets, presets, runs
+from prompt_engine import Fragment, Injection, Layer, Pipeline, assemble
+from app.db import session as dbsession, store
+from app.main import create_app
+from app.providers.base import Event
+from app.security import crypto
+from app.services import chat, frozen_presets, presets, runs
 from chat_fakes import context_of, tool
 
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "freeze.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "freeze.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
     asyncio.run(dbsession.migrate())
     yield
@@ -72,7 +72,7 @@ def test_frozen_prompt_survives_global_preset_model_changes_and_regeneration(env
 
             def forbidden(*args, **kwargs):
                 raise AssertionError("Frozen chat must not invoke the macro engine")
-            monkeypatch.setattr("loom_engine.assembly.MacroEngine", forbidden)
+            monkeypatch.setattr("prompt_engine.assembly.MacroEngine", forbidden)
             async def forbidden_load(*args):
                 raise AssertionError("Frozen chat must not read global settings")
             monkeypatch.setattr(frozen_presets, "load_global_macros", forbidden_load)

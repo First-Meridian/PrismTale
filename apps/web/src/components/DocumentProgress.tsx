@@ -21,10 +21,10 @@ export function DocumentProgress({ turn, run, busy }: { turn: TurnState; run?: R
 
   return <div className="tool-card space-y-2 text-xs" role="status" aria-live="polite" aria-label="对话执行进度">
     <div className="flex items-center gap-2"><FileText size={15} /><span>执行进度</span></div>
-    <div className="flex items-center gap-2 text-loom-dim">
-      {written ? <Check size={14} className="text-loom-accent" /> : busy ? <LoaderCircle size={14} className="animate-spin" /> : null}
+    <div className="flex items-center gap-2 text-ui-dim">
+      {written ? <Check size={14} className="text-ui-accent" /> : busy ? <LoaderCircle size={14} className="animate-spin" /> : null}
       <span>{written ? reused ? "已使用原有的用户消息" : "用户消息已保存" : regenerating ? "使用本轮已有的用户消息" : busy ? "等待后端确认保存" : "用户消息尚未确认保存"}</span>
     </div>
-    <p className={error ? "text-red-400" : "text-loom-dim"}>{status}</p>
+    <p className={error ? "text-red-400" : "text-ui-dim"}>{status}</p>
   </div>;
 }

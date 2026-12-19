@@ -4,13 +4,13 @@ import json
 
 import httpx
 import pytest
-from loom_engine import Fragment, Layer, Pipeline
+from prompt_engine import Fragment, Layer, Pipeline
 
-from loom_server.db import session as dbsession, store
-from loom_server.providers.base import ProviderError
-from loom_server.providers.openai import OpenAIProvider
-from loom_server.services import chat, tool_chat
-from loom_server.services.context import budget
+from app.db import session as dbsession, store
+from app.providers.base import ProviderError
+from app.providers.openai import OpenAIProvider
+from app.services import chat, tool_chat
+from app.services.context import budget
 from chat_fakes import client, context_of, frames, setup
 
 ORDER_ERROR = "Please ensure that function call turn comes immediately after a user turn or after a function response turn."
@@ -28,7 +28,7 @@ def strict_turn_error(messages):
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "tool-turn-order.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "tool-turn-order.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()

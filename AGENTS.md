@@ -12,5 +12,5 @@
   processes started by that test and use separate ports and a temporary database.
 - Background service logs and PID state are in `out/dev-background/`. The lifecycle
   regression check is `.venv\Scripts\python.exe scripts/tests/test_dev_background.py -v`.
-- Set `LOOM_DEV_HOST=127.0.0.1` before starting to restrict the services to this
+- Set `APP_DEV_HOST=127.0.0.1` before starting to restrict the services to this
   machine. The app has no login authentication; only expose it on trusted networks.

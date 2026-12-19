@@ -9,7 +9,7 @@ export function DocumentMessageEditor({ sessionId, messageId, content, disabled,
   sessionId: string; messageId: string; content: string; disabled: boolean; postprocess?: PostprocessConfig; onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const draftKey = `loom-document-edit-${sessionId}-${messageId}`;
+  const draftKey = `app-document-edit-${sessionId}-${messageId}`;
   const [draft, setDraft] = useState<DocumentMessagePatch>(() => {
     const saved = readDraft<DocumentMessagePatch>(draftKey);
     return saved && typeof saved.content === "string" && typeof saved.expected_content === "string"
@@ -74,9 +74,9 @@ export function DocumentMessageEditor({ sessionId, messageId, content, disabled,
         }
       }} /></label>
     <MessageStats text={draft.content} />
-    <p className="text-xs text-loom-dim">保存后同步更新聊天窗口与后续发送上下文；助手消息中的 &lt;pose&gt; 与 &lt;choices&gt; 会保留在界面，但发送给模型时自动剥离。</p>
-    <p className="text-xs text-loom-dim">草稿自动保存在当前浏览器，暂存关闭后可再次打开继续编辑（Ctrl + Enter 保存）。</p>
-    {disabled && <p className="text-xs text-loom-dim">本轮执行结束后可以保存修改。</p>}
+    <p className="text-xs text-ui-dim">保存后同步更新聊天窗口与后续发送上下文；助手消息中的 &lt;pose&gt; 与 &lt;choices&gt; 会保留在界面，但发送给模型时自动剥离。</p>
+    <p className="text-xs text-ui-dim">草稿自动保存在当前浏览器，暂存关闭后可再次打开继续编辑（Ctrl + Enter 保存）。</p>
+    {disabled && <p className="text-xs text-ui-dim">本轮执行结束后可以保存修改。</p>}
     {stale && <p className="error-banner">上下文已有更新。草稿已保留，请复制需要的内容后放弃此草稿，再重新编辑。</p>}
     {save.error && <p className="error-banner" role="alert">{save.error.message}</p>}
     {draftError && <p className="error-banner">{draftError}</p>}

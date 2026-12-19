@@ -1,5 +1,5 @@
 {
-  "name": "mychat",
+  "name": "app-workspace",
   "private": true,
   "packageManager": "pnpm@12.10.1",
   "scripts": {

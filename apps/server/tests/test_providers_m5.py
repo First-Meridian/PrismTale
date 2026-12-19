@@ -6,15 +6,15 @@ import json
 import httpx
 import pytest
 
-from loom_engine.shape import to_gemini
-from loom_server.providers.anthropic import AnthropicProvider
-from loom_server.providers.factory import (
+from prompt_engine.shape import to_gemini
+from app.providers.anthropic import AnthropicProvider
+from app.providers.factory import (
     UnsupportedKind,
     build_provider,
     capabilities_for,
     describe,
 )
-from loom_server.providers.gemini import GeminiProvider
+from app.providers.gemini import GeminiProvider
 
 
 async def _collect(provider, messages, **kwargs):
@@ -45,7 +45,7 @@ def test_to_gemini_squeezes_consecutive_same_role():
 
 def test_anthropic_merges_adjacent_same_role():
     """Claude requires alternating roles; a preset with three user blocks must not 400."""
-    from loom_server.providers.anthropic import split_system
+    from app.providers.anthropic import split_system
 
     system, body = split_system(
         [
@@ -173,12 +173,12 @@ def test_factory_maps_kinds_and_capabilities():
 def env(tmp_path, monkeypatch):
     from cryptography.fernet import Fernet
 
-    from loom_server.db import session as dbsession
-    from loom_server.security import crypto
-    from loom_server.services import chat as chat_service
+    from app.db import session as dbsession
+    from app.security import crypto
+    from app.services import chat as chat_service
 
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "loom.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "app.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
     asyncio.run(dbsession.migrate())
     yield tmp_path
@@ -188,10 +188,10 @@ def env(tmp_path, monkeypatch):
 def test_anthropic_runs_the_same_preset_through_chat(env):
     """Multi-layer preset assembled by the engine -> Anthropic shape -> streamed back as a message."""
     from _preset_fixtures import sample_full_pipeline
-    from loom_server.db import session as dbsession
-    from loom_server.db import store
-    from loom_server.security import crypto
-    from loom_server.services import chat as chat_service
+    from app.db import session as dbsession
+    from app.db import store
+    from app.security import crypto
+    from app.services import chat as chat_service
 
     seen = {}
 

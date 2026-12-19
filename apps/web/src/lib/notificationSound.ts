@@ -52,7 +52,7 @@ export type VoiceSpec = {
   filterFreq?: number;
 };
 
-export const SOUND_SETTINGS_STORAGE_KEY = "loom-notification-sound-settings";
+export const SOUND_SETTINGS_STORAGE_KEY = "app-notification-sound-settings";
 export const MIN_VOLUME = 0;
 export const MAX_VOLUME = 100;
 export const DEFAULT_VOLUME = 70;

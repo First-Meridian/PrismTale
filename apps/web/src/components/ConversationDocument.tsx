@@ -69,7 +69,7 @@ export function ConversationDocument({ sessionId, busy, messages, onClose, onCho
         <MessageStats text={record.content} />
         {record.role === "assistant" && <ReplyNormalizationNote meta={entries.get(record.id)?.meta} />}
       </article>)}
-      {view === "conversation" && !doc.isLoading && !doc.error && !records.length && <p className="text-loom-dim">暂无有效上下文。</p>}
+      {view === "conversation" && !doc.isLoading && !doc.error && !records.length && <p className="text-ui-dim">暂无有效上下文。</p>}
     </div>
   </aside>;
 }

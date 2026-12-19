@@ -1,13 +1,13 @@
 import asyncio
 import json
 import pytest
-from loom_server.db import session as dbsession, store
-from loom_server.services import chat, runs
+from app.db import session as dbsession, store
+from app.services import chat, runs
 from chat_fakes import Model, client, document, frames, setup, tool
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "documents.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "documents.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()
@@ -186,7 +186,7 @@ def test_cancel_before_commit_keeps_only_question():
 
 @pytest.mark.parametrize("keep_deltas", [False, True])
 def test_restart_after_commit_preserves_terminal_event_and_delta_cursors(monkeypatch, keep_deltas):
-    monkeypatch.setenv("LOOM_AS_REPLY_CHUNK", "5")
+    monkeypatch.setenv("APP_AS_REPLY_CHUNK", "5")
     async def scenario():
         model = Model()
         chat.set_provider_factory(lambda *_: model)

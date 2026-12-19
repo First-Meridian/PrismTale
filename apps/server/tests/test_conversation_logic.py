@@ -6,19 +6,19 @@ from cryptography.fernet import Fernet
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 
-from loom_server.db import session as dbsession, store
-from loom_server.main import create_app
-from loom_server.providers.base import Event, ProviderError, ToolCallDelta
+from app.db import session as dbsession, store
+from app.main import create_app
+from app.providers.base import Event, ProviderError, ToolCallDelta
 from chat_fakes import context_of, tool, frames
-from loom_server.security import crypto
-from loom_server.services import chat, runs
-from loom_server.services.context import ContextSettings, select_history
+from app.security import crypto
+from app.services import chat, runs
+from app.services.context import ContextSettings, select_history
 
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "logic.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "logic.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
     asyncio.run(dbsession.migrate())
     yield

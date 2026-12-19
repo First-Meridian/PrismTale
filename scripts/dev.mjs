@@ -11,7 +11,7 @@ const onlyIndex = process.argv.indexOf("--only");
 const only = onlyIndex === -1 ? null : process.argv[onlyIndex + 1];
 
 const py = path.join(root, ".venv", isWin ? "Scripts/python.exe" : "bin/python");
-const host = process.env.LOOM_DEV_HOST || "0.0.0.0";
+const host = process.env.APP_DEV_HOST || "0.0.0.0";
 
 function spawnServer() {
   if (!existsSync(py)) {
@@ -20,7 +20,7 @@ function spawnServer() {
   }
   return spawn(
     py,
-    ["-m", "uvicorn", "loom_server.main:app", "--reload", "--host", host, "--port", "8000"],
+    ["-m", "uvicorn", "app.main:app", "--reload", "--host", host, "--port", "8000"],
     { cwd: path.join(root, "apps/server"), stdio: "inherit" },
   );
 }

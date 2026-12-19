@@ -1,8 +1,8 @@
-# myChat
+# PrismTale
 
-Web 端的类 CherryStudio 客户端，核心差异：**把提示词/预设编排做成用户可见、可拆、可组合的一等公民**，而不是一个 system 输入框。
+Web 端的可视化提示词编排与互动对话客户端，核心差异：**把提示词/预设编排做成用户可见、可拆、可组合的一等公民**，而不是一个黑盒 system 输入框。
 
-产品显示名称为 `myChat`，工作区包使用 `mychat` / `@mychat/*` 命名。为兼容已有安装，Python 导入名 `loom_server`、`loom_engine`、预设格式 `loom.pipeline/1`、`LOOM_*` 环境变量以及原有数据库、密钥和浏览器存储位置保持可用。
+工作区采用通用模块化命名：后端 `apps/server/app`（`app-server`）、纯 Python 引擎 `packages/engine/prompt_engine`（`prompt-engine`）、前端 `apps/web`（`@app/web`）与契约 `packages/contract`（`@app/contract`）；预设格式为 `pipeline/1`，环境变量前缀为 `APP_*`。
 
 ## 资料库与预设填充
 
@@ -48,7 +48,7 @@ Web 端的类 CherryStudio 客户端，核心差异：**把提示词/预设编�
 
 ```bash
 # 后端
-cd apps/server && uv sync && uv run uvicorn loom_server.main:app --reload
+cd apps/server && uv sync && uv run uvicorn app.main:app --reload
 
 # 前端
 cd apps/web && pnpm i && pnpm dev
@@ -84,5 +84,5 @@ Windows 上 Uvicorn 自带重载会广播 `Ctrl+C`，后台模式改用独立文
 只用于前端代理和直接诊断，正常使用前端页面即可。
 
 Windows 防火墙需要放行 TCP 5173；若还需从其他设备直接访问 API，再放行 TCP 8000。
-可将监听范围收回本机：`$env:LOOM_DEV_HOST='127.0.0.1'; pnpm dev:background`。
+可将监听范围收回本机：`$env:APP_DEV_HOST='127.0.0.1'; pnpm dev:background`。
 该应用当前没有登录鉴权，开放到局域网时只应在可信网络中使用。

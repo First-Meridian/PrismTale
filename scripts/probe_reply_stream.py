@@ -11,11 +11,11 @@ import time
 
 import httpx
 
-from loom_server.db.session import db_path
-from loom_server.security import crypto
-from loom_server.services.reply_preview import ReplyPreview
-from loom_server.services.tool_chat import BINDINGS
-from loom_server.services.tools import tool_schemas
+from app.db.session import db_path
+from app.security import crypto
+from app.services.reply_preview import ReplyPreview
+from app.services.tool_chat import BINDINGS
+from app.services.tools import tool_schemas
 
 
 async def probe(protocol):

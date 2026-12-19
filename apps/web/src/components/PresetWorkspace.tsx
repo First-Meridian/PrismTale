@@ -37,7 +37,7 @@ function StructureFragment({ fragment, layer, selected, query, onSelect, onToggl
     <input type="checkbox" aria-label={`启用层 ${fragment.name}`} checked={fragment.enabled} onChange={() => onToggle(fragment.id, fragment.enabled)} />
     <button ref={row} className="structure-fragment-select" aria-current={selected ? "true" : undefined}
       aria-label={`编辑层 ${layer.name} / ${fragment.name}`} onClick={() => onSelect(fragment.id)} title={fragment.name}>
-      <span className={!fragment.enabled || (!layer.enabled && !fragment.locked) ? "text-loom-dim line-through" : ""}>{fragment.name || "未命名层"}</span>
+      <span className={!fragment.enabled || (!layer.enabled && !fragment.locked) ? "text-ui-dim line-through" : ""}>{fragment.name || "未命名层"}</span>
       {!isFragmentFrozen(fragment, layer.fill_field) && <small title="非冻结层 · 修改可同步至已有对话">可同步</small>}
       <small>{fragment.role}</small>{fragment.locked && <LockKeyhole size={11} />}
     </button>
@@ -186,7 +186,7 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
                 ...(fill_field === "turn_direction" || fill_field === "reply_revision" ? { role: "user" } : {}),
               });
             }} /></label>
-          {Boolean(selectedField) && <p className="text-xs text-loom-dim">{contextSlot
+          {Boolean(selectedField) && <p className="text-xs text-ui-dim">{contextSlot
             ? "动态上下文层：每轮填入有效历史和本轮用户消息，展开为相邻的工具调用记录与结果。正文保持留空。"
             : replyInstruction
               ? "可直接编辑回复提交引导，也可调整位置或停用；后端按本层正文发送，不会额外追加默认引导。提交工具和必要的协议衔接仍然生效。"
@@ -197,7 +197,7 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
                   : selected.fragment.content.trim()
                     ? "已有手写正文，创建会话时不能用资料库覆盖。"
                     : "留空即可在创建会话时选择对应资料填充。"}</p>}
-          {!contextSlot && <label className="flex items-center gap-2 text-xs text-loom-dim">
+          {!contextSlot && <label className="flex items-center gap-2 text-xs text-ui-dim">
             <input
               type="checkbox"
               aria-label="随会话冻结"
@@ -235,7 +235,7 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
     <section className="preset-preview" aria-label="只读装配预览" aria-busy={pending || stale}>
       <div className="workspace-panel-title"><h2>装配预览</h2><span><LockKeyhole size={11} />只读</span></div>
       <div className="preview-mode-tabs" aria-label="预览范围"><button aria-pressed={previewMode === "block"} className={previewMode === "block" ? "active" : ""} onClick={() => setPreviewMode("block")}>当前层</button><button aria-pressed={previewMode === "full"} className={previewMode === "full" ? "active" : ""} onClick={() => setPreviewMode("full")}>完整请求</button></div>
-      {onPreviewGuidanceChange && <label className="flex items-center gap-2 px-3 pt-2 text-xs text-loom-dim">
+      {onPreviewGuidanceChange && <label className="flex items-center gap-2 px-3 pt-2 text-xs text-ui-dim">
         <input type="checkbox" checked={previewGuidance} onChange={(event) => onPreviewGuidanceChange(event.target.checked)} />
         <span>预览指导与改稿层效果（填入示例指导与原稿）</span>
       </label>}
@@ -253,13 +253,13 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
           <div className="preview-sources">{message.source_ids?.map((sourceId,sourceIndex) => {
             const source = sources.get(sourceId);
             return source ? <button key={`${sourceId}-${sourceIndex}`} disabled={stale} className={sourceId === id ? "source-link selected" : "source-link"} title={`定位原文：${source.layer.name} / ${source.fragment.name}`} onClick={() => select(sourceId,true)}><CornerUpLeft size={12} />{source.layer.name} / {source.fragment.name}</button>
-              : <span key={sourceIndex} className="text-loom-dim">{sourceId === "<tool_protocol>" ? "工具协议衔接" : "会话历史"}</span>;
+              : <span key={sourceIndex} className="text-ui-dim">{sourceId === "<tool_protocol>" ? "工具协议衔接" : "会话历史"}</span>;
           })}</div><pre>{previewText(message)}</pre>{message.tool_call_id && <small>tool_call_id: {message.tool_call_id}</small>}</article>)}{preview && !preview.messages.length && <p className="workspace-empty">没有可发送的内容。请启用层或补充正文。</p>}</>}
       </div><p className="workspace-footnote">草稿模拟结果；日期和模型以创建对话时为准。</p>
     </section>
     {editingBlock && <Dialog title="编辑块" onClose={() => setEditingBlock(null)}><form onSubmit={(event) => { event.preventDefault(); if (editingBlock.name.trim()) { onPatchLayer(editingBlock.id, { name: editingBlock.name.trim() }); setEditingBlock(null); } }}>
       <label className="field">块名称<input autoFocus maxLength={200} value={editingBlock.name} onChange={(event) => setEditingBlock({ ...editingBlock, name: event.target.value })} /></label>
-      <p className="text-sm text-loom-dim mt-3">块只收纳层。字段、正文和插入位置在各层中设置。</p>
+      <p className="text-sm text-ui-dim mt-3">块只收纳层。字段、正文和插入位置在各层中设置。</p>
       <div className="dialog-actions"><button type="button" className="btn" onClick={() => setEditingBlock(null)}>取消</button><button className="btn primary" disabled={!editingBlock.name.trim()}>保存</button></div>
     </form></Dialog>}
     {removing && <Dialog title={removing.kind === "block" ? "删除块" : "删除层"} onClose={() => setRemoving(null)}>

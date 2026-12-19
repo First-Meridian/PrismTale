@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from loom_server.services.reply_preview import ReplyPreview
+from app.services.reply_preview import ReplyPreview
 
 
 @pytest.mark.parametrize("simulated", [False, True])

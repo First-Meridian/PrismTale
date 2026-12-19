@@ -66,8 +66,8 @@ export default function Chat() {
   const provider = providers.data?.items.find((item) => item.id === session.data?.provider_id);
   const modelOptions = [...new Set([session.data?.model ?? "", ...(provider?.models ?? [])])].filter(Boolean);
   const turn = useStreamStore((state) => state.turns[sessionId] ?? EMPTY_TURN);
-  const [input, setInput] = useState(() => readTextDraft(`loom-draft-${sessionId}`));
-  const [direction, setDirection] = useState(() => readDirectionStorage(`loom-direction-${sessionId}`));
+  const [input, setInput] = useState(() => readTextDraft(`app-draft-${sessionId}`));
+  const [direction, setDirection] = useState(() => readDirectionStorage(`app-direction-${sessionId}`));
   const [directionOpen, setDirectionOpen] = useState(false);
   const [selectedChoice, setSelectedChoice] = useState<{ text: string; description: string } | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
@@ -242,7 +242,7 @@ export default function Chat() {
       queryClient.setQueryData(["document", sessionId], JSON.stringify({ messages: [] }));
       try {
         useStreamStore.getState()?.patch?.(sessionId, { ...EMPTY_TURN });
-        if (typeof localStorage !== "undefined") localStorage.removeItem(`loom-pending-run-${sessionId}`);
+        if (typeof localStorage !== "undefined") localStorage.removeItem(`app-pending-run-${sessionId}`);
       } catch {
         /* Ignore storage cleanup errors. */
       }
@@ -277,8 +277,8 @@ export default function Chat() {
   }, onError: () => useStreamStore.getState().patch(sessionId, { phase: "running" }), onSuccess: () => {
     void queryClient.invalidateQueries({ queryKey: ["runs", sessionId] });
   } });
-  useEffect(() => { setDraftError(writeTextDraft(`loom-draft-${sessionId}`, input)); }, [sessionId, input]);
-  useEffect(() => { writeDirectionStorage(`loom-direction-${sessionId}`, direction); }, [sessionId, direction]);
+  useEffect(() => { setDraftError(writeTextDraft(`app-draft-${sessionId}`, input)); }, [sessionId, input]);
+  useEffect(() => { writeDirectionStorage(`app-direction-${sessionId}`, direction); }, [sessionId, direction]);
   useLayoutEffect(() => {
     if (textarea.current) { textarea.current.style.height = "auto"; textarea.current.style.height = `${Math.min(textarea.current.scrollHeight, 220)}px`; }
   }, [input]);
@@ -355,7 +355,7 @@ export default function Chat() {
   };
 
   if (session.isLoading) return <div className="page-state"><LoaderCircle className="animate-spin" />正在打开对话…</div>;
-  if (session.error) return <div className="page-state"><p>无法打开这条会话</p><p className="text-sm text-loom-dim">{session.error.message}</p><Link className="btn" to="/">返回首页</Link></div>;
+  if (session.error) return <div className="page-state"><p>无法打开这条会话</p><p className="text-sm text-ui-dim">{session.error.message}</p><Link className="btn" to="/">返回首页</Link></div>;
   return <section className="chat-layout">
     <header className="chat-header">
       <div className="chat-title"><h1>{session.data?.title || "新对话"}</h1><button className="icon-button" title="重命名会话" aria-label="重命名会话" onClick={() => { setTitle(session.data?.title || ""); rename.reset(); setRenaming(true); }}><Pencil size={15} /></button></div>
@@ -434,7 +434,7 @@ export default function Chat() {
     <MessageNavigation messages={items} currentId={navigation.currentId} atLatest={atBottom} onJump={navigation.jump} onLatest={jumpLatest} />
     <div className="chat-scroll" ref={viewport} tabIndex={0} aria-label="聊天消息" onScroll={() => { const el = viewport.current; if (el) { const near = el.scrollHeight - el.scrollTop - el.clientHeight < 100 && !navigation.isPinned(); follow.current = near; setAtBottom(near); } }}>
       <div className="message-column">
-        {messages.isLoading && <p className="text-center text-loom-dim">加载消息…</p>}
+        {messages.isLoading && <p className="text-center text-ui-dim">加载消息…</p>}
         {messages.error && <div className="error-banner">消息加载失败。<button className="text-button" onClick={() => void messages.refetch()}>重新加载</button></div>}
         {!messages.isLoading && !messages.error && items.length === 0 && !busy && <div className="chat-empty"><h2>有什么可以帮你？</h2><p>发送消息，与 {session.data?.model.split("/").pop()} 开始对话。</p></div>}
         {indexed.visible.map((message) => {
@@ -448,7 +448,7 @@ export default function Chat() {
           }
           return <Fragment key={message.id}><article data-user-message-id={message.role === "user" ? message.id : undefined}
             className={`message message-user ${message.excluded ? "message-excluded" : ""} ${navigation.highlightedId === message.id ? "message-located" : ""}`}>
-            <div className="message-label">{message.role === "user" ? "你" : message.role === "assistant" ? "myChat" : "工具"}{typeof message.meta.direction === "string" && message.meta.direction.trim() && <span className="badge">含本轮指导</span>}{Boolean(message.meta.cancelled) && <span className="badge">已停止</span>}{Boolean(message.context_revision) && <span className="badge">已编辑</span>}{message.excluded && <span className="badge">旧记录 · 未纳入上下文</span>}</div>
+            <div className="message-label">{message.role === "user" ? "你" : message.role === "assistant" ? "PrismTale" : "工具"}{typeof message.meta.direction === "string" && message.meta.direction.trim() && <span className="badge">含本轮指导</span>}{Boolean(message.meta.cancelled) && <span className="badge">已停止</span>}{Boolean(message.context_revision) && <span className="badge">已编辑</span>}{message.excluded && <span className="badge">旧记录 · 未纳入上下文</span>}</div>
             <div className="message-body"><p className="whitespace-pre-wrap break-words">{message.content}</p></div>
             {typeof message.meta.direction === "string" && message.meta.direction.trim() && <details className="message-guidance-note message-user-guidance" aria-label="本轮指导说明">
               <summary><span className="badge">本轮指导</span><span className="message-guidance-preview">{message.meta.direction.trim()}</span><small>仅本轮生效</small></summary>
@@ -526,7 +526,7 @@ export default function Chat() {
             snippets={guidanceSnippets}
             ariaLabel="常用指导词选择"
             onSelect={(content) => setDirection((current) => appendGuidanceSnippet(current, content))}
-          /> : <p className="text-[11px] text-loom-dim mb-1.5">暂无常用指导词，输入后可点右上角「存为常用」，或前往资料库集中维护。</p>}
+          /> : <p className="text-[11px] text-ui-dim mb-1.5">暂无常用指导词，输入后可点右上角「存为常用」，或前往资料库集中维护。</p>}
           <textarea
             rows={2}
             aria-label="本轮回复指导"
@@ -559,7 +559,7 @@ export default function Chat() {
                 <span>出场角色</span>
               </button>
             )}
-            <span className="text-xs text-loom-dim">{busy ? "生成时也可以准备下一条消息" : "Enter 发送 · Shift + Enter 换行"}</span>
+            <span className="text-xs text-ui-dim">{busy ? "生成时也可以准备下一条消息" : "Enter 发送 · Shift + Enter 换行"}</span>
           </div>
           {busy ? <button className="send-button stop-button" aria-label="停止生成" title="停止生成" disabled={stop.isPending || currentRun?.status === "stopping"} onClick={() => stop.mutate()}><Square size={17} fill="currentColor" /></button> : <button className="send-button" aria-label="发送消息" title="发送消息" disabled={!input.trim() || !canSend || estimate.data?.exceeds_limit} onClick={() => send()}><ArrowUp size={21} /></button>}
         </div>
@@ -579,8 +579,8 @@ export default function Chat() {
     </div>{documentOpen && <ConversationDocument key={sessionId} sessionId={sessionId} busy={busy || copySession.isPending || deletion.isPending} messages={items} onChoice={chooseReply} choicesDisabled={!canSend} onClose={() => setDocumentOpen(false)} />}</div>
     {selectedChoice && <Dialog title="选择回复方式" onClose={() => setSelectedChoice(null)}>
       <p className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-7">{selectedChoice.text}</p>
-      <p className="mt-3 text-sm text-loom-dim">复制到输入框仅保留【标签】之后的正文，可编辑后再发送。{input && "当前输入内容会被替换。"}</p>
-      {!selectedChoice.description && <p className="mt-2 text-sm text-loom-dim">此选项没有可复制的正文。</p>}
+      <p className="mt-3 text-sm text-ui-dim">复制到输入框仅保留【标签】之后的正文，可编辑后再发送。{input && "当前输入内容会被替换。"}</p>
+      {!selectedChoice.description && <p className="mt-2 text-sm text-ui-dim">此选项没有可复制的正文。</p>}
       <div className="dialog-actions flex-wrap">
         <button type="button" className="btn" onClick={() => setSelectedChoice(null)}>取消</button>
         <button type="button" className="btn" disabled={!selectedChoice.description} onClick={copyChoiceToInput}>复制到输入框</button>
@@ -595,14 +595,14 @@ export default function Chat() {
     {presetOpen && session.data && <FrozenPreset sessionId={sessionId} model={session.data.model} onClose={() => setPresetOpen(false)} />}
     {syncOpen && session.data && <Dialog title="同步预设非冻结层" wide onClose={() => setSyncOpen(false)}>
       <div className="space-y-4 text-sm">
-        <p className="text-loom-dim leading-6">仅检查并更新预设中未勾选“随会话冻结”的层；已冻结的角色、世界观设定与开局随机结果保持不变。</p>
-        {presetSync.isLoading || presetSync.isFetching ? <p className="text-loom-dim">正在检查预设更新…</p> : null}
+        <p className="text-ui-dim leading-6">仅检查并更新预设中未勾选“随会话冻结”的层；已冻结的角色、世界观设定与开局随机结果保持不变。</p>
+        {presetSync.isLoading || presetSync.isFetching ? <p className="text-ui-dim">正在检查预设更新…</p> : null}
         {presetSync.error && <p className="error-banner">{presetSync.error.message}</p>}
         {presetSync.data?.error && <p className="error-banner">预设编译检查失败：{presetSync.data.error}</p>}
         {!presetSync.isFetching && presetSync.data && !presetSync.data.error && (() => {
           const syncChanges = presetSync.data.changes ?? [];
           return syncChanges.length > 0 ? <>
-            <p className="text-xs text-loom-dim">
+            <p className="text-xs text-ui-dim">
               会话创建版本：v{presetSync.data.current_version ?? "?"}{presetSync.data.synced_version ? `（上次已同步至 v${presetSync.data.synced_version}）` : ""} · 预设库最新版本：v{presetSync.data.latest_version ?? "?"} · 共 {syncChanges.length} 处非冻结层变化
             </p>
             <div className="preset-sync-changes">
@@ -621,7 +621,7 @@ export default function Chat() {
                 </details>
               ))}
             </div>
-          </> : <p className="text-loom-dim">当前对话的非冻结层已与最新预设（v{presetSync.data.latest_version ?? session.data.frozen_preset?.version ?? "?"}）一致，无需更新。</p>;
+          </> : <p className="text-ui-dim">当前对话的非冻结层已与最新预设（v{presetSync.data.latest_version ?? session.data.frozen_preset?.version ?? "?"}）一致，无需更新。</p>;
         })()}
         {applySync.error && <p className="error-banner">{applySync.error.message}</p>}
       </div>
@@ -636,10 +636,10 @@ export default function Chat() {
       pending={deletion.isPending} disabled={busy || savingContext || copySession.isPending || patchMessage.isPending || setting.isPending || clearHistory.isPending} error={deletion.error?.message}
       onConfirm={() => deletion.mutate(deleting.id, { onSuccess: () => setDeleting(null) })} onClose={() => setDeleting(null)} />}
     {clearOpen && <Dialog title="清空对话历史" onClose={() => { if (!clearHistory.isPending) setClearOpen(false); }}>
-      <p className="text-sm leading-7 text-loom-dim">
+      <p className="text-sm leading-7 text-ui-dim">
         确认清空「{session.data?.title || "当前对话"}」中的全部 {items.length} 条消息记录（含多版本回复、历史摘要与请求日志）？此操作不可撤销，如需留档可先通过顶部「导出 → JSON 文件」备份。
       </p>
-      <p className="mt-2 text-xs leading-6 text-loom-dim">
+      <p className="mt-2 text-xs leading-6 text-ui-dim">
         本对话的标题、供应商与模型、采样参数、冻结预设及已绑定的资料卡均会完整保留，清空后可直接重新开始对话。
       </p>
       {clearHistory.error && <p className="error-banner">{clearHistory.error.message}</p>}
@@ -675,7 +675,7 @@ export default function Chat() {
         />
       </Dialog>;
     })()}
-    {connectionOpen && <Dialog title="切换供应商与模型" onClose={() => setConnectionOpen(false)}><div className="space-y-4"><p className="text-sm text-loom-dim">只影响后续请求，历史回复会保留各自的模型来源。</p><label className="field">供应商<Select label="会话供应商" value={nextProvider} options={(providers.data?.items ?? []).filter((item) => item.enabled !== false).map((item) => ({ value: item.id, label: item.name }))} onChange={(value) => { setNextProvider(value); const found = providers.data?.items.find((item) => item.id === value); setNextModel(found?.default_model || found?.models?.[0] || ""); }} /></label><label className="field">模型<Select label="供应商模型" value={nextModel} allowCustom options={(providers.data?.items.find((item) => item.id === nextProvider)?.models ?? []).map((model) => ({ value: model, label: model }))} onChange={setNextModel} /></label>{setting.error && <p className="error-banner">{setting.error.message}</p>}</div><div className="dialog-actions"><button className="btn" onClick={() => setConnectionOpen(false)}>取消</button><button className="btn primary" disabled={busy || setting.isPending || !nextProvider || !nextModel.trim()} onClick={() => setting.mutate({ provider_id: nextProvider, model: nextModel.trim() })}>应用到后续请求</button></div></Dialog>}
+    {connectionOpen && <Dialog title="切换供应商与模型" onClose={() => setConnectionOpen(false)}><div className="space-y-4"><p className="text-sm text-ui-dim">只影响后续请求，历史回复会保留各自的模型来源。</p><label className="field">供应商<Select label="会话供应商" value={nextProvider} options={(providers.data?.items ?? []).filter((item) => item.enabled !== false).map((item) => ({ value: item.id, label: item.name }))} onChange={(value) => { setNextProvider(value); const found = providers.data?.items.find((item) => item.id === value); setNextModel(found?.default_model || found?.models?.[0] || ""); }} /></label><label className="field">模型<Select label="供应商模型" value={nextModel} allowCustom options={(providers.data?.items.find((item) => item.id === nextProvider)?.models ?? []).map((model) => ({ value: model, label: model }))} onChange={setNextModel} /></label>{setting.error && <p className="error-banner">{setting.error.message}</p>}</div><div className="dialog-actions"><button className="btn" onClick={() => setConnectionOpen(false)}>取消</button><button className="btn primary" disabled={busy || setting.isPending || !nextProvider || !nextModel.trim()} onClick={() => setting.mutate({ provider_id: nextProvider, model: nextModel.trim() })}>应用到后续请求</button></div></Dialog>}
     {samplingOpen && (() => {
       const tVal = samplingDraft.temperature.trim() === "" ? null : Number(samplingDraft.temperature);
       const pVal = samplingDraft.top_p.trim() === "" ? null : Number(samplingDraft.top_p);
@@ -694,7 +694,7 @@ export default function Chat() {
               setting.mutate({ sampling: { temperature: tVal, top_p: pVal, max_tokens: mVal } });
             }}
           >
-            <p className="text-xs text-loom-dim leading-6">
+            <p className="text-xs text-ui-dim leading-6">
               仅覆盖当前对话后续请求的生成参数；留空的项将自动沿用冻结预设配置或供应商默认值。
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -775,7 +775,7 @@ export default function Chat() {
       return (
         <Dialog title="管理本对话出场角色" wide onClose={() => { if (!updateCharacters.isPending) setCharactersOpen(false); }}>
           <div className="space-y-4 text-sm">
-            <p className="text-xs leading-6 text-loom-dim">
+            <p className="text-xs leading-6 text-ui-dim">
               开启「在场」的角色会在后续每次发送消息与重新生成时注入人物卡；不在当前剧情场景中的角色可随时关闭，不占用上下文 Token，开关状态会自动延续到后续轮次。
             </p>
             {session.data?.mode === "plain" && (
@@ -834,7 +834,7 @@ export default function Chat() {
                           {char.active ? "在场" : "退场"}
                         </span>
                         {(char.tags ?? []).length > 0 && (
-                          <span className="text-xs text-loom-dim truncate">{(char.tags ?? []).join(" · ")}</span>
+                          <span className="text-xs text-ui-dim truncate">{(char.tags ?? []).join(" · ")}</span>
                         )}
                       </button>
                       <button
@@ -851,7 +851,7 @@ export default function Chat() {
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-loom-dim py-2">本对话尚未加入任何参与角色，可从下方资料库一键添加并上场。</p>
+                <p className="text-xs text-ui-dim py-2">本对话尚未加入任何参与角色，可从下方资料库一键添加并上场。</p>
               )}
             </section>
             <section className="character-roster-section">
@@ -869,20 +869,20 @@ export default function Chat() {
                 />
               )}
               {characterLibrary.isLoading ? (
-                <p className="text-xs text-loom-dim py-2">正在加载角色库…</p>
+                <p className="text-xs text-ui-dim py-2">正在加载角色库…</p>
               ) : libraryItems.length > 0 ? (
                 <ul className="character-roster-list">
                   {libraryItems.map((card) => (
                     <li key={card.id} className="character-roster-row">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-loom-ink">{card.name}</span>
+                          <span className="font-medium text-ui-ink">{card.name}</span>
                           {(card.tags ?? []).map((tag) => (
                             <span key={tag} className="badge">{tag}</span>
                           ))}
                         </div>
                         {card.content && (
-                          <p className="text-xs text-loom-dim truncate mt-0.5">{card.content.replace(/\s+/g, " ").slice(0, 90)}</p>
+                          <p className="text-xs text-ui-dim truncate mt-0.5">{card.content.replace(/\s+/g, " ").slice(0, 90)}</p>
                         )}
                       </div>
                       <button
@@ -898,7 +898,7 @@ export default function Chat() {
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-loom-dim py-2">
+                <p className="text-xs text-ui-dim py-2">
                   {(characterLibrary.data?.items?.length ?? 0) === 0
                     ? "资料库中还没有角色卡，可点击右上角前往资料库新建或导入 PNG / JSON 角色卡。"
                     : needle
@@ -928,7 +928,7 @@ export default function Chat() {
         <label className="field">指导词名称<input autoFocus maxLength={200} placeholder="例如：放慢节奏增强氛围" value={savingSnippet.name} onChange={(event) => setSavingSnippet({ ...savingSnippet, name: event.target.value })} /></label>
         <label className="field">指导词内容<textarea rows={5} maxLength={20000} value={savingSnippet.content} onChange={(event) => setSavingSnippet({ ...savingSnippet, content: event.target.value })} /></label>
         <label className="field">标签（可选，逗号分隔）<input placeholder="例如：本轮指导, 节奏, 改稿" value={savingSnippet.tags} onChange={(event) => setSavingSnippet({ ...savingSnippet, tags: event.target.value })} /></label>
-        <p className="text-xs text-loom-dim">保存至「资料库 → 常用指导词」，后续在所有对话的本轮指导与修改重写面板中均可直接选用。</p>
+        <p className="text-xs text-ui-dim">保存至「资料库 → 常用指导词」，后续在所有对话的本轮指导与修改重写面板中均可直接选用。</p>
         {saveSnippet.error && <p className="error-banner">{saveSnippet.error.message}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" disabled={saveSnippet.isPending} onClick={() => setSavingSnippet(null)}>取消</button>

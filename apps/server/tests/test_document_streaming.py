@@ -4,16 +4,16 @@ import json
 import httpx
 import pytest
 
-from loom_server.db import documents, session as dbsession, store
-from loom_server.providers.base import Event, ProviderError, ToolCall, ToolCallDelta
-from loom_server.providers.openai import OpenAIProvider
-from loom_server.services import chat, runs
+from app.db import documents, session as dbsession, store
+from app.providers.base import Event, ProviderError, ToolCall, ToolCallDelta
+from app.providers.openai import OpenAIProvider
+from app.services import chat, runs
 from chat_fakes import Model, client, document, frames, setup, tool
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "streaming.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "streaming.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()

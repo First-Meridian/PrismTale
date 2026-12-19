@@ -7,10 +7,10 @@ import httpx
 import pytest
 from cryptography.fernet import Fernet
 
-from loom_server.db import session as dbsession
-from loom_server.db import store
-from loom_server.providers.catalog import ModelListError, list_models
-from loom_server.security import crypto
+from app.db import session as dbsession
+from app.db import store
+from app.providers.catalog import ModelListError, list_models
+from app.security import crypto
 
 
 def _client(handler) -> httpx.AsyncClient:
@@ -72,8 +72,8 @@ def test_catalog_redacts_key_on_failure():
 # --------------------------------------------------------------------------- #
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "loom.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "app.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
     asyncio.run(dbsession.migrate())
     yield tmp_path
@@ -86,7 +86,7 @@ def client(env):
     def make():
         from httpx import ASGITransport, AsyncClient
 
-        from loom_server.main import create_app
+        from app.main import create_app
 
         return AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://test")
 
@@ -96,7 +96,7 @@ def client(env):
 def call(method: str, path: str, **kwargs):
     from httpx import ASGITransport, AsyncClient
 
-    from loom_server.main import create_app
+    from app.main import create_app
 
     async def scenario():
         transport = ASGITransport(app=create_app())
@@ -147,7 +147,7 @@ def test_probe_models_reuses_saved_key(env):
         seen["key"] = api_key
         return [{"name": "m1", "display_name": "m1"}]
 
-    import loom_server.api.providers as api_providers
+    import app.api.providers as api_providers
 
     original = api_providers.list_models
     api_providers.list_models = fake_list
@@ -180,7 +180,7 @@ def test_refresh_models_previews_then_adds_only_selected_models(env, monkeypatch
             {"name": "unselected", "display_name": "Unselected"},
         ]
 
-    import loom_server.api.providers as api_providers
+    import app.api.providers as api_providers
 
     monkeypatch.setattr(api_providers, "list_models", fake_list)
     response = call("GET", path + "?refresh=true")
@@ -317,7 +317,7 @@ def test_refresh_empty_or_failed_preserves_selection(env, monkeypatch, result):
             raise result
         return result
 
-    import loom_server.api.providers as api_providers
+    import app.api.providers as api_providers
 
     monkeypatch.setattr(api_providers, "list_models", fake_list)
     response = call("GET", "/api/providers/%s/models?refresh=true" % created["id"])

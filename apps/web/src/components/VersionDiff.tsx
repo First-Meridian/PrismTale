@@ -51,10 +51,10 @@ export function VersionDiff({ presetId }: { presetId: string }) {
     enabled: Boolean(rightId),
   });
 
-  if (versions.isLoading) return <p className="text-xs text-loom-dim">正在加载版本…</p>;
+  if (versions.isLoading) return <p className="text-xs text-ui-dim">正在加载版本…</p>;
   if (versions.error || left.error || right.error) return <p className="error-banner">{versions.error?.message || left.error?.message || right.error?.message}</p>;
   if (items.length < 2) {
-    return <p className="text-xs text-loom-dim">这个预设只有一个版本，还没有可对比的对象。</p>;
+    return <p className="text-xs text-ui-dim">这个预设只有一个版本，还没有可对比的对象。</p>;
   }
 
   const rows = diffMessages(left.data, right.data);
@@ -63,17 +63,17 @@ export function VersionDiff({ presetId }: { presetId: string }) {
   return (
     <div className="space-y-2 text-xs">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-1 text-loom-dim">
+        <label className="flex items-center gap-1 text-ui-dim">
           A
           <Select label="对比版本 A" className="select-compact" value={leftId} onChange={setLeftId}
             options={items.map((item) => ({ value: item.id, label: `v${item.version}` }))} />
         </label>
-        <label className="flex items-center gap-1 text-loom-dim">
+        <label className="flex items-center gap-1 text-ui-dim">
           B
           <Select label="对比版本 B" className="select-compact" value={rightId} onChange={setRightId}
             options={items.map((item) => ({ value: item.id, label: `v${item.version}` }))} />
         </label>
-        <span className="font-mono text-loom-dim">
+        <span className="font-mono text-ui-dim">
           chars {left.data?.chars ?? "-"} → {right.data?.chars ?? "-"} · 消息{" "}
           {rows.filter((row) => row.left !== "（缺失）").length} →{" "}
           {rows.filter((row) => row.right !== "（缺失）").length} · 差异 {changed} 条
@@ -84,8 +84,8 @@ export function VersionDiff({ presetId }: { presetId: string }) {
         {rows
           .filter((row) => !row.same)
           .map((row) => (
-            <li key={row.index} className="rounded border border-loom-line/60 p-1">
-              <div className="font-mono text-[10px] text-loom-dim">#{row.index}</div>
+            <li key={row.index} className="rounded border border-ui-line/60 p-1">
+              <div className="font-mono text-[10px] text-ui-dim">#{row.index}</div>
               <div className="whitespace-pre-wrap break-words text-red-300/80">
                 − {row.left.slice(0, 160)}
               </div>
@@ -94,7 +94,7 @@ export function VersionDiff({ presetId }: { presetId: string }) {
               </div>
             </li>
           ))}
-        {left.isFetching || right.isFetching || !left.data || !right.data ? <li className="text-loom-dim">正在装配对比结果…</li> : changed === 0 ? <li className="text-loom-dim">两版装配结果逐条一致。</li> : null}
+        {left.isFetching || right.isFetching || !left.data || !right.data ? <li className="text-ui-dim">正在装配对比结果…</li> : changed === 0 ? <li className="text-ui-dim">两版装配结果逐条一致。</li> : null}
       </ul>
     </div>
   );

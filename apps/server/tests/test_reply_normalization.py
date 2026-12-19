@@ -3,10 +3,10 @@ import json
 
 import pytest
 
-from loom_server.db import documents, session as dbsession, store
-from loom_server.providers.base import Event, ToolCallDelta
-from loom_server.services import chat, runs
-from loom_server.services.reply_normalization import normalize_reply_newlines
+from app.db import documents, session as dbsession, store
+from app.providers.base import Event, ToolCallDelta
+from app.services import chat, runs
+from app.services.reply_normalization import normalize_reply_newlines
 from chat_fakes import Model, client, document, frames, setup
 
 
@@ -65,7 +65,7 @@ def test_json_source_and_decoded_linebreak_forms_are_distinguished(encoded, esca
 
 @pytest.fixture
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "newlines.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "newlines.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()

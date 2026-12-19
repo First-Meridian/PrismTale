@@ -33,7 +33,7 @@ const MarkdownBody = memo(function MarkdownBody({ text, streaming = false }: { t
       pre: ({ node: _node, ...props }) => <CodeBlock {...props} />,
       table: ({ node: _node, ...props }) => <div className="table-scroll"><table {...props} /></div>,
       a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
-      img: ({ alt }) => <span className="text-loom-dim">[图片：{alt || "未加载"}]</span>,
+      img: ({ alt }) => <span className="text-ui-dim">[图片：{alt || "未加载"}]</span>,
     }}>{text}</ReactMarkdown></div>;
 });
 

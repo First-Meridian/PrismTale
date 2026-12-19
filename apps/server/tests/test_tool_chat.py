@@ -2,17 +2,17 @@ import asyncio
 import json
 
 import pytest
-from loom_engine import Fragment, Injection, Layer, Pipeline
+from prompt_engine import Fragment, Injection, Layer, Pipeline
 
-from loom_server.db import documents, session as dbsession, store
-from loom_server.providers.base import Event, ToolCall
-from loom_server.services import chat, runs, tool_chat
+from app.db import documents, session as dbsession, store
+from app.providers.base import Event, ToolCall
+from app.services import chat, runs, tool_chat
 from chat_fakes import Model, client, context_of, document, frames, setup, tool
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "tool-context.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "tool-context.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()

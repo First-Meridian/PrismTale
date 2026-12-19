@@ -31,7 +31,7 @@ export function useMessageDeletion(sessionId: string) {
       });
       for (const key of ["runs", "user-runs"]) queryClient.setQueriesData<{ items: Run[] }>({ queryKey: [key, sessionId] },
         (current) => current && ({ ...current, items: current.items.filter((run) => !removedRuns.has(run.id)) }));
-      for (const id of removed) clearDraft(`loom-document-edit-${sessionId}-${id}`);
+      for (const id of removed) clearDraft(`app-document-edit-${sessionId}-${id}`);
       const stream = useStreamStore.getState();
       const turn = stream.turns[sessionId];
       if (turn && !turn.running && (removedRuns.has(turn.requestId ?? "")

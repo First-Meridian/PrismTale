@@ -3,16 +3,16 @@ import json
 import sqlite3
 
 import pytest
-from loom_engine import Fragment, Layer, Pipeline
+from prompt_engine import Fragment, Layer, Pipeline
 
-from loom_server.db import documents, session as dbsession, store
-from loom_server.services import chat, session_copies
+from app.db import documents, session as dbsession, store
+from app.services import chat, session_copies
 from chat_fakes import Model, client, frames, setup
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "copies.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "copies.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()

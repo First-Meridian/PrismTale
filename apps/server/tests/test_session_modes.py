@@ -7,12 +7,12 @@ from typing import Any, Dict, List
 import pytest
 from cryptography.fernet import Fernet
 
-from loom_engine import Fragment, Injection, Layer, Pipeline
-from loom_server.db import session as dbsession
-from loom_server.db import store
-from loom_server.providers.base import Capabilities, Event
-from loom_server.security import crypto
-from loom_server.services import chat as chat_service
+from prompt_engine import Fragment, Injection, Layer, Pipeline
+from app.db import session as dbsession
+from app.db import store
+from app.providers.base import Capabilities, Event
+from app.security import crypto
+from app.services import chat as chat_service
 from chat_fakes import tool
 
 
@@ -61,8 +61,8 @@ class Capture:
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "loom.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "app.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
     asyncio.run(dbsession.migrate())
     yield tmp_path
@@ -124,7 +124,7 @@ def test_no_prefill_mode_drops_the_tail(env):
 def test_session_patch_switches_model_and_mode(env):
     from httpx import ASGITransport, AsyncClient
 
-    from loom_server.main import create_app
+    from app.main import create_app
 
     async def scenario():
         async with dbsession.connected() as conn:

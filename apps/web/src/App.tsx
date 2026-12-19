@@ -31,8 +31,8 @@ const NAV = [
 ];
 
 export default function App() {
-  const [theme, setTheme] = useState(() => localStorage.getItem("loom-theme") === "light" ? "light" : "dark");
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("loom-sidebar") === "closed");
+  const [theme, setTheme] = useState(() => localStorage.getItem("app-theme") === "light" ? "light" : "dark");
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("app-sidebar") === "closed");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -133,8 +133,8 @@ export default function App() {
       )
     : all;
 
-  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("loom-theme", theme); }, [theme]);
-  useEffect(() => { localStorage.setItem("loom-sidebar", collapsed ? "closed" : "open"); }, [collapsed]);
+  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("app-theme", theme); }, [theme]);
+  useEffect(() => { localStorage.setItem("app-sidebar", collapsed ? "closed" : "open"); }, [collapsed]);
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -196,7 +196,7 @@ export default function App() {
   return <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""} ${mobileOpen ? "sidebar-mobile-open" : ""}`}>
     {mobileOpen && <button className="sidebar-scrim" aria-label="关闭导航" onClick={() => setMobileOpen(false)} />}
     <aside className="app-sidebar" aria-label="主导航">
-      <div className="brand-row"><Link className="brand" to="/"><Layers size={18} strokeWidth={1.6} /><span>myChat</span></Link><button className="icon-button sidebar-hide" title="收起侧栏" aria-label="收起侧栏" onClick={() => { setCollapsed(true); setMobileOpen(false); }}><PanelLeftClose size={16} /></button></div>
+      <div className="brand-row"><Link className="brand" to="/"><Layers size={18} strokeWidth={1.6} /><span>PrismTale</span></Link><button className="icon-button sidebar-hide" title="收起侧栏" aria-label="收起侧栏" onClick={() => { setCollapsed(true); setMobileOpen(false); }}><PanelLeftClose size={16} /></button></div>
       <div className="flex items-center gap-1.5 mb-2.5">
         <Link to="/" className="new-chat flex-1 !mb-0" onClick={() => setMobileOpen(false)}><Plus size={16} /><span>新建对话</span></Link>
         <button type="button" className="icon-button sidebar-import-btn" title="从导出的 JSON 文件导入恢复对话" aria-label="导入对话" disabled={importingSession} onClick={() => importInput.current?.click()}><Upload size={15} /></button>
@@ -221,7 +221,7 @@ export default function App() {
             {selecting && <input type="checkbox" aria-label={`选择 ${session.title}`} checked={selected.has(session.id)} onChange={() => toggle(session.id)} />}
             <NavLink to={targetHref} title={`${session.title || "未命名会话"} · ${session.model}`}>
               <span>{session.title || "未命名会话"}</span>
-              {searchHit?.snippet && <small className="text-[10px] text-loom-dim mt-0.5">{searchHit.snippet}</small>}
+              {searchHit?.snippet && <small className="text-[10px] text-ui-dim mt-0.5">{searchHit.snippet}</small>}
             </NavLink>
             {!selecting && <>
               {rowStatus === "generating" && (
@@ -249,12 +249,12 @@ export default function App() {
         {!sessions.isLoading && !sessions.error && items.length === 0 && <div className="sidebar-empty"><MessageSquare size={24} /><p>{query ? (searchHits.isFetching ? "正在检索消息正文…" : "没有找到匹配的会话或消息") : "从一个问题开始"}</p><small>{query ? "支持搜索会话标题、模型名称与对话正文" : "你的对话会保存在这里"}</small></div>}
       </div>
       {selected.size > 0 && <button className="btn danger mb-3" disabled={remove.isPending} onClick={() => { remove.reset(); setDeleting([...selected]); }}><Trash2 size={16} />删除选中（{selected.size}）</button>}
-      <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Moon size={17} /> : <Sun size={17} />}<span>{theme === "dark" ? "深色外观" : "浅色外观"}</span><span className="text-xs text-loom-dim">切换</span></button>
+      <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Moon size={17} /> : <Sun size={17} />}<span>{theme === "dark" ? "深色外观" : "浅色外观"}</span><span className="text-xs text-ui-dim">切换</span></button>
     </aside>
     <div className="workspace">
-      <div className="workspace-bar"><button className="icon-button" aria-label="展开侧栏" title="展开侧栏" onClick={() => { setCollapsed(false); setMobileOpen(true); }}><PanelLeftOpen size={19} /></button><Link to="/" className="font-semibold">myChat</Link><Link to="/" className="icon-button ml-auto" title="新建对话" aria-label="新建对话"><Plus size={19} /></Link></div>
+      <div className="workspace-bar"><button className="icon-button" aria-label="展开侧栏" title="展开侧栏" onClick={() => { setCollapsed(false); setMobileOpen(true); }}><PanelLeftOpen size={19} /></button><Link to="/" className="font-semibold">PrismTale</Link><Link to="/" className="icon-button ml-auto" title="新建对话" aria-label="新建对话"><Plus size={19} /></Link></div>
       <main id="main-content" className={`app-main ${compactRoute ? "main-workspace" : "main-page"}`}>
-        <Suspense fallback={<div className="page-state text-loom-dim">正在打开页面…</div>}><Routes>
+        <Suspense fallback={<div className="page-state text-ui-dim">正在打开页面…</div>}><Routes>
           <Route path="/" element={<Home />} />
           <Route path="/chat/:sessionId" element={<Chat key={currentId} />} />
           <Route path="/presets" element={<Presets />} />
@@ -270,6 +270,6 @@ export default function App() {
       </main>
     </div>
     {importError && <Dialog title="导入对话提示" onClose={() => setImportError(null)}><p className="error-banner whitespace-pre-wrap">{importError}</p><div className="dialog-actions"><button type="button" className="btn primary" onClick={() => setImportError(null)}>知道了</button></div></Dialog>}
-    {deleting.length > 0 && <Dialog title="删除会话" onClose={() => { if (!remove.isPending) setDeleting([]); }}><p className="text-sm leading-7 text-loom-dim">确认删除 {deleting.length === 1 ? `「${all.find((item) => item.id === deleting[0])?.title || "未命名会话"}」` : `这 ${deleting.length} 个会话`}？消息和请求记录将一并删除，无法恢复。</p>{remove.error && <p className="error-banner">{String(remove.error)}</p>}<div className="dialog-actions"><button className="btn" disabled={remove.isPending} onClick={() => setDeleting([])}>取消</button><button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting)}><Trash2 size={16} />{remove.isPending ? "删除中…" : "确认删除"}</button></div></Dialog>}
+    {deleting.length > 0 && <Dialog title="删除会话" onClose={() => { if (!remove.isPending) setDeleting([]); }}><p className="text-sm leading-7 text-ui-dim">确认删除 {deleting.length === 1 ? `「${all.find((item) => item.id === deleting[0])?.title || "未命名会话"}」` : `这 ${deleting.length} 个会话`}？消息和请求记录将一并删除，无法恢复。</p>{remove.error && <p className="error-banner">{String(remove.error)}</p>}<div className="dialog-actions"><button className="btn" disabled={remove.isPending} onClick={() => setDeleting([])}>取消</button><button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting)}><Trash2 size={16} />{remove.isPending ? "删除中…" : "确认删除"}</button></div></Dialog>}
   </div>;
 }

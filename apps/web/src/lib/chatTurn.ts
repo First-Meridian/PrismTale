@@ -19,13 +19,13 @@ type PendingRequest = { id: string; body: unknown; kind: string };
 const pendingRequests = new Map<string, PendingRequest>();
 function pendingRequest(sessionId: string): PendingRequest | null {
   if (pendingRequests.has(sessionId)) return pendingRequests.get(sessionId)!;
-  try { return JSON.parse(localStorage.getItem(`loom-pending-run-${sessionId}`) || "null") as PendingRequest | null; }
+  try { return JSON.parse(localStorage.getItem(`app-pending-run-${sessionId}`) || "null") as PendingRequest | null; }
   catch { return null; }
 }
 export const hasPendingRun = (sessionId: string) => Boolean(pendingRequest(sessionId));
 export function forgetPendingTurn(sessionId: string) {
   pendingRequests.delete(sessionId);
-  try { localStorage.removeItem(`loom-pending-run-${sessionId}`); } catch { /* Storage may be disabled. */ }
+  try { localStorage.removeItem(`app-pending-run-${sessionId}`); } catch { /* Storage may be disabled. */ }
 }
 
 // Home and an existing conversation use the same stream lifecycle.
@@ -37,7 +37,7 @@ export async function runChatTurn(
   const stream = useStreamStore.getState();
   if (stream.turns[sessionId]?.running) return;
   const previous = stream.turns[sessionId];
-  const pendingKey = `loom-pending-run-${sessionId}`;
+  const pendingKey = `app-pending-run-${sessionId}`;
   const pending = resendPending ? pendingRequest(sessionId) : null;
   const requestId = resumeId ?? pending?.id ?? randomUuid();
   const cleanDirection = direction?.trim();

@@ -1,4 +1,4 @@
-/** Typed client. Shapes come from `@mychat/contract` (generated from FastAPI), never hand-written. */
+/** Typed client. Shapes come from `@app/contract` (generated from FastAPI), never hand-written. */
 import type {
   LogDetail as LogDetailShape,
   LogRow as LogRowShape,
@@ -9,7 +9,7 @@ import type {
   Provider as ProviderShape,
   Session as SessionShape,
   Schema,
-} from "@mychat/contract";
+} from "@app/contract";
 import { randomUuid } from "./ids.ts";
 
 export type Provider = ProviderShape;

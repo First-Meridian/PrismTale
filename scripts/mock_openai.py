@@ -4,7 +4,7 @@
     python scripts/mock_openai.py --port 8100
 
     # then point the harness at it (no real key, no spend):
-    $env:LOOM_PROVIDER_KEY = "sk-mock-0000000000000000"
+    $env:APP_PROVIDER_KEY = "sk-mock-0000000000000000"
     python scripts/acceptance_m1.py --provider-base-url http://127.0.0.1:8100/v1
 
 Behaviour:

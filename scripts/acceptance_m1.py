@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""M1 acceptance harness -- seven checks against a live myChat server.
+"""M1 acceptance harness -- seven checks against a live backend server.
 
-    $env:LOOM_PROVIDER_KEY = "..."      # the only way in; no CLI argument, no file
-    $env:LOOM_MODEL = "gpt-4o-mini"
+    $env:APP_PROVIDER_KEY = "..."      # the only way in; no CLI argument, no file
+    $env:APP_MODEL = "gpt-4o-mini"
     python scripts/acceptance_m1.py
 
     # offline run against scripts/mock_openai.py (no spend, no real key)
@@ -40,9 +40,9 @@ from typing import Any, Callable, Iterable, Iterator, List, Optional, Tuple
 
 import httpx
 
-SECRET_ENV = "LOOM_PROVIDER_KEY"
-BASE_ENV = "LOOM_BASE_URL"
-MODEL_ENV = "LOOM_MODEL"
+SECRET_ENV = "APP_PROVIDER_KEY"
+BASE_ENV = "APP_BASE_URL"
+MODEL_ENV = "APP_MODEL"
 DEFAULT_BASE = "http://127.0.0.1:8000"
 DEFAULT_MODEL = "gpt-4o-mini"
 
@@ -600,7 +600,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     _install_redacting_excepthook()
 
     parser = argparse.ArgumentParser(
-        prog="acceptance_m1.py", description="myChat M1 acceptance (7 checks)"
+        prog="acceptance_m1.py", description="M1 acceptance (7 checks)"
     )
     parser.add_argument("--base-url", default=os.environ.get(BASE_ENV, DEFAULT_BASE))
     parser.add_argument("--model", default=os.environ.get(MODEL_ENV, DEFAULT_MODEL))

@@ -58,7 +58,7 @@ test("message deletion removes caches, restores the chosen version and clears st
   assert.deepEqual(JSON.parse(cache.get("document")), { messages: [{ id: "u1", content: "Question" }] });
   assert.deepEqual(cache.get("runs"), { items: [{ id: "old-run" }] });
   assert.deepEqual(cache.get("user-runs"), { items: [] });
-  assert.deepEqual(cleared, ["loom-document-edit-s-new"]);
+  assert.deepEqual(cleared, ["app-document-edit-s-new"]);
   assert.deepEqual(forgotten, ["s"]);
   assert.deepEqual(turn, EMPTY_TURN);
   for (const key of ["messages", "document", "runs", "user-runs", "context", "session", "logs", "run-trace", "run-event"]) {

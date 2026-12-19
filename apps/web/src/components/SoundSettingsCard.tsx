@@ -111,8 +111,8 @@ export function SoundSettingsCard() {
   };
 
   return (
-    <div className="settings-card border-b border-loom-line">
-      <div className="flex items-center justify-between text-xs text-loom-dim">
+    <div className="settings-card border-b border-ui-line">
+      <div className="flex items-center justify-between text-xs text-ui-dim">
         <span className="font-semibold uppercase tracking-wide flex items-center gap-2">
           <Bell size={14} aria-hidden="true" />
           消息提示音
@@ -120,7 +120,7 @@ export function SoundSettingsCard() {
         <span className="font-mono">{settings.enabled ? "已开启" : "已关闭"}</span>
       </div>
 
-      <p className="mt-3 mb-4 text-xs leading-6 text-loom-dim">
+      <p className="mt-3 mb-4 text-xs leading-6 text-ui-dim">
         当消息最终生成成功或发生失败时播放本地提示音，手动停止生成不会触发。提示音配置仅保存在当前浏览器，修改后立即生效。
       </p>
 
@@ -139,11 +139,11 @@ export function SoundSettingsCard() {
         </label>
         <div className="flex items-center gap-3">
           {!settings.enabled && (
-            <span className="text-xs text-loom-dim">自动提醒已关闭，仍可调整并试听</span>
+            <span className="text-xs text-ui-dim">自动提醒已关闭，仍可调整并试听</span>
           )}
           <button
             type="button"
-            className="text-button text-xs text-loom-dim inline-flex items-center gap-1"
+            className="text-button text-xs text-ui-dim inline-flex items-center gap-1"
             disabled={isDefault}
             onClick={() => {
               stopActiveNotificationSound();
@@ -248,7 +248,7 @@ export function SoundSettingsCard() {
           <input
             id={volumeId}
             type="range"
-            className="loom-slider"
+            className="ui-slider"
             min={MIN_VOLUME}
             max={MAX_VOLUME}
             step={1}
@@ -278,7 +278,7 @@ export function SoundSettingsCard() {
           <input
             id={durationId}
             type="range"
-            className="loom-slider"
+            className="ui-slider"
             min={MIN_DURATION}
             max={MAX_DURATION}
             step={DURATION_STEP}
@@ -326,7 +326,7 @@ export function SoundSettingsCard() {
 
       {notice && (
         <p
-          className={`mt-3 text-xs ${notice.kind === "warn" ? "text-yellow-300" : "text-loom-dim"}`}
+          className={`mt-3 text-xs ${notice.kind === "warn" ? "text-yellow-300" : "text-ui-dim"}`}
           role="status"
         >
           {notice.text}

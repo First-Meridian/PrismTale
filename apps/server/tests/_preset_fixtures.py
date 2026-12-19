@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 
-from loom_engine import Fragment, Injection, Layer, Pipeline, build_pipeline
+from prompt_engine import Fragment, Injection, Layer, Pipeline, build_pipeline
 
 
 def sample_default_pipeline() -> Pipeline:

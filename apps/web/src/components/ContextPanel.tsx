@@ -46,7 +46,7 @@ export function ContextPanel({ session, messages, estimate, busy, onClose }: {
 
   return (
     <Dialog title="上下文管理" wide onClose={onClose}>
-      <p className="text-sm text-loom-dim mb-4">
+      <p className="text-sm text-ui-dim mb-4">
         有效历史与本轮输入会组装为上下文工具消息。修改正文会同步到聊天窗口；切换回复版本、删除消息或修改上下文后，旧摘要会自动失效。
       </p>
       {estimate && (
@@ -100,7 +100,7 @@ export function ContextPanel({ session, messages, estimate, busy, onClose }: {
           />
         </label>
       </div>
-      <p className="text-xs text-loom-dim mb-4">
+      <p className="text-xs text-ui-dim mb-4">
         输入量为混合中英文估算，并非精确 tokenizer 计数。若估算输入加预留输出超限，将在发送前阻止请求；可调整最近轮数或删除不需要的消息。
       </p>
       {!valid && <p className="error-banner">请使用正整数；上下文上限至少为 128，且必须大于预留输出。</p>}
@@ -139,7 +139,7 @@ export function ContextPanel({ session, messages, estimate, busy, onClose }: {
         >
           {summary.isPending ? "正在启动摘要…" : "生成较早历史摘要"}
         </button>
-        <span className="text-xs text-loom-dim">
+        <span className="text-xs text-ui-dim">
           使用当前模型，保留最近 {settings.max_turns || 6} 轮{changed ? "（点击将自动保存当前设置并开始生成）" : ""}。
         </span>
       </div>

@@ -68,7 +68,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
     <span>{index + 1} / {total}</span><button type="button" className="icon-button" aria-label="下一版回复" disabled={index === total - 1} onClick={() => { if (index < total - 1) setShownId(variants[index + 1]?.id ?? pendingId!); }}><ChevronRight size={15} /></button></div>;
   if (pendingId && shownId === pendingId && regeneration) return <StreamingReply
     turn={{ ...regeneration.turn, committedReplyId: regeneration.committedReplyId }} run={regeneration.run} busy={regeneration.busy} userMessageId={regeneration.userMessageId} postprocess={postprocess}>
-    <div className="message-actions flex-wrap">{controls}<span className="text-xs text-loom-dim">新版本 · {regeneration.committedReplyId ? "已保存" : "尚未保存"}</span></div>
+    <div className="message-actions flex-wrap">{controls}<span className="text-xs text-ui-dim">新版本 · {regeneration.committedReplyId ? "已保存" : "尚未保存"}</span></div>
   </StreamingReply>;
   const message = variants[index];
   const status = String(message.meta.status ?? (message.meta.cancelled ? "cancelled" : "done"));
@@ -83,7 +83,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
     onRegenerate(message.id, { instruction: trimmed, includeDraft: effectiveIncludeDraft });
   };
   return <article data-user-turn-id={message.reply_to_id ?? undefined} className={`message message-assistant ${message.excluded ? "message-excluded" : ""}`}>
-    <div className="message-label">{String(message.meta.provider_name || "助手")}<span className="text-loom-dim font-normal">{String(message.meta.model || "历史模型")}</span>
+    <div className="message-label">{String(message.meta.provider_name || "助手")}<span className="text-ui-dim font-normal">{String(message.meta.model || "历史模型")}</span>
       {status !== "done" && <span className="badge">{status === "cancelled" ? "已停止" : status === "interrupted" ? "已中断" : "失败"}</span>}
       {guidance && <span className="badge">{guidance.badge}</span>}
       {message.excluded && <span className="badge">旧记录 · 未纳入上下文</span>}
@@ -105,7 +105,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
     {Boolean(message.meta.error) && <p className="error-banner">{String(message.meta.error)}</p>}
     <div className="message-actions flex-wrap">
       {controls}
-      {message.selected ? <span className="text-xs text-loom-dim">当前版本</span> : <button className="copy-button" disabled={busy || !message.content || ["error", "blocked", "interrupted", "cancelled"].includes(status)} onClick={() => onSelect(message.id)}>设为后续上下文版本</button>}
+      {message.selected ? <span className="text-xs text-ui-dim">当前版本</span> : <button className="copy-button" disabled={busy || !message.content || ["error", "blocked", "interrupted", "cancelled"].includes(status)} onClick={() => onSelect(message.id)}>设为后续上下文版本</button>}
       <CopyButton text={message.content} />
       {onEdit && <button type="button" className="copy-button" disabled={busy || !message.content} onClick={() => {
         if (!busy && message.content) onEdit(message);
@@ -161,7 +161,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
         }}
       />
       <div className="message-revise-footer">
-        <label className="flex items-center gap-2 text-xs text-loom-dim">
+        <label className="flex items-center gap-2 text-xs text-ui-dim">
           <input
             type="checkbox"
             checked={effectiveIncludeDraft}

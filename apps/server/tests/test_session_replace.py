@@ -3,18 +3,18 @@ import json
 
 import pytest
 from cryptography.fernet import Fernet
-from loom_engine import Fragment, Layer, Pipeline
+from prompt_engine import Fragment, Layer, Pipeline
 
-from loom_server.db import documents, session as dbsession, store
-from loom_server.security import crypto
-from loom_server.services import chat
+from app.db import documents, session as dbsession, store
+from app.security import crypto
+from app.services import chat
 from chat_fakes import Model, client, frames, setup
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "session-replace.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "session-replace.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
     asyncio.run(dbsession.migrate())
     yield

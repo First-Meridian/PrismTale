@@ -88,52 +88,52 @@ export default function Providers() {
   return (
     <section className="providers-page mx-auto max-w-4xl">
       <div className="flex items-center justify-between gap-3"><h1 className="page-title">供应商</h1><button className="btn" onClick={() => setAdding(!adding)}>{adding ? <X size={16} /> : <Plus size={16} />}{adding ? "收起表单" : "添加供应商"}</button></div>
-      <p className="mt-2 text-sm text-loom-dim">
+      <p className="mt-2 text-sm text-ui-dim">
         连接模型服务。API 密钥加密保存在本机。
       </p>
-      {providers.isLoading && <p className="page-state text-loom-dim">正在加载供应商…</p>}
+      {providers.isLoading && <p className="page-state text-ui-dim">正在加载供应商…</p>}
       {providers.error && <p className="error-banner">{providers.error.message}</p>}
       {remove.error && <p className="error-banner">{remove.error.message}</p>}
       {toggleEnabled.error && <p className="error-banner">{toggleEnabled.error.message}</p>}
-      {create.isSuccess && <p className="mt-4 text-sm text-loom-dim">供应商已添加，可以开始新对话。</p>}
-      {modelNotice && <p className="mt-4 text-sm text-loom-dim" role="status">{modelNotice}</p>}
+      {create.isSuccess && <p className="mt-4 text-sm text-ui-dim">供应商已添加，可以开始新对话。</p>}
+      {modelNotice && <p className="mt-4 text-sm text-ui-dim" role="status">{modelNotice}</p>}
       {(adding || (providers.data && providers.data.items.length === 0)) && <form
-        className="provider-form mt-6 grid gap-4 rounded-xl border border-loom-line bg-loom-panel p-6 sm:grid-cols-2"
+        className="provider-form mt-6 grid gap-4 rounded-xl border border-ui-line bg-ui-panel p-6 sm:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (name.trim() && !create.isPending && !probe.isPending) create.mutate();
         }}
       >
-        <label className="flex flex-col gap-1 text-xs text-loom-dim">
+        <label className="flex flex-col gap-1 text-xs text-ui-dim">
           名称
           <input
-            className="rounded border border-loom-line bg-loom-bg px-2 py-1 text-sm text-loom-ink"
+            className="rounded border border-ui-line bg-ui-bg px-2 py-1 text-sm text-ui-ink"
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-loom-dim">
+        <label className="flex flex-col gap-1 text-xs text-ui-dim">
           接口类型
           <Select label="接口类型" value={kind} options={KINDS}
             onChange={(value) => { setKind(value); resetModels(); }} />
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-loom-dim">
+        <label className="flex flex-col gap-1 text-xs text-ui-dim">
           API 地址（留空使用默认地址）
           <input
-            className="rounded border border-loom-line bg-loom-bg px-2 py-1 text-sm text-loom-ink"
+            className="rounded border border-ui-line bg-ui-bg px-2 py-1 text-sm text-ui-ink"
             placeholder="http://127.0.0.1:8100/v1"
             value={baseUrl}
             onChange={(event) => { setBaseUrl(event.target.value); resetModels(); }}
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-loom-dim">
+        <label className="flex flex-col gap-1 text-xs text-ui-dim">
           API 密钥（本地无鉴权服务可留空）
           <input
             type="password"
-            className="rounded border border-loom-line bg-loom-bg px-2 py-1 text-sm text-loom-ink"
+            className="rounded border border-ui-line bg-ui-bg px-2 py-1 text-sm text-ui-ink"
             placeholder="如 Ollama / LM Studio 可留空"
             value={apiKey}
             onChange={(event) => { setApiKey(event.target.value); resetModels(); }}
@@ -144,17 +144,17 @@ export default function Providers() {
         {fetched ? (
           <div className="sm:col-span-2">
             <input className="search-field mb-3" placeholder="筛选模型…" aria-label="筛选模型" value={modelSearch} onChange={(event) => setModelSearch(event.target.value)} />
-            <div className="mb-1 flex items-center justify-between text-xs text-loom-dim">
+            <div className="mb-1 flex items-center justify-between text-xs text-ui-dim">
               <span>共 {fetched.length} 个模型，勾选后添加（默认模型用单选）</span>
               <button
                 type="button"
-                className="rounded border border-loom-line px-2 py-0.5"
+                className="rounded border border-ui-line px-2 py-0.5"
                 onClick={() => setSelected(fetched.map((item) => item.name))}
               >
                 全选
               </button>
             </div>
-            <ul className="max-h-56 divide-y divide-loom-line overflow-auto rounded border border-loom-line">
+            <ul className="max-h-56 divide-y divide-ui-line overflow-auto rounded border border-ui-line">
               {fetched.filter((item) => item.name.toLowerCase().includes(modelSearch.toLowerCase())).map((item) => (
                 <li key={item.name} className="flex items-center gap-2 px-2 py-1 text-xs">
                   <input
@@ -163,11 +163,11 @@ export default function Providers() {
                     checked={selected.includes(item.name)}
                     onChange={() => toggle(item.name)}
                   />
-                  <span className="font-mono text-loom-ink">{item.name}</span>
+                  <span className="font-mono text-ui-ink">{item.name}</span>
                   {item.display_name && item.display_name !== item.name ? (
-                    <span className="text-loom-dim">{item.display_name}</span>
+                    <span className="text-ui-dim">{item.display_name}</span>
                   ) : null}
-                  <label className="ml-auto flex items-center gap-1 text-loom-dim">
+                  <label className="ml-auto flex items-center gap-1 text-ui-dim">
                     <input
                       type="radio"
                       name="default-model"
@@ -219,11 +219,11 @@ export default function Providers() {
           <li key={provider.id} className="provider-card">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <div className="flex items-center gap-3 font-medium text-sm"><Plug size={17} className="text-loom-dim" />{provider.name}{provider.enabled === false && <span className="badge">已停用</span>}</div>
-                <div className="mt-3 break-all font-mono text-xs text-loom-dim">
+                <div className="flex items-center gap-3 font-medium text-sm"><Plug size={17} className="text-ui-dim" />{provider.name}{provider.enabled === false && <span className="badge">已停用</span>}</div>
+                <div className="mt-3 break-all font-mono text-xs text-ui-dim">
                   {provider.kind} · {provider.base_url ?? "默认端点"}
                 </div>
-                <div className="mt-1 text-xs text-loom-dim">
+                <div className="mt-1 text-xs text-ui-dim">
                   默认模型：<span className="font-mono">{provider.default_model ?? "未设置"}</span>
                   {" · "}
                   已存 {models.length} 个模型
@@ -244,7 +244,7 @@ export default function Providers() {
                 <button
                   type="button"
                   onClick={() => { setModelNotice(""); setModelProvider(provider); }}
-                  className="rounded border border-loom-line px-3 py-1 text-xs text-loom-dim disabled:opacity-40"
+                  className="rounded border border-ui-line px-3 py-1 text-xs text-ui-dim disabled:opacity-40"
                 >
                   刷新模型
                 </button>
@@ -262,7 +262,7 @@ export default function Providers() {
             </div>
 
             {models.length > 0 ? (
-              <details className="mt-4"><summary className="text-xs text-loom-dim">查看 {models.length} 个可用模型</summary><div className="mt-3 flex flex-wrap gap-2">
+              <details className="mt-4"><summary className="text-xs text-ui-dim">查看 {models.length} 个可用模型</summary><div className="mt-3 flex flex-wrap gap-2">
                 {models.map((model) => (
                   <span
                     key={model}
@@ -277,7 +277,7 @@ export default function Providers() {
           );
         })}
         {providers.data && providers.data.items.length === 0 ? (
-          <li className="bg-loom-panel p-4 text-sm text-loom-dim">还没有 provider。</li>
+          <li className="bg-ui-panel p-4 text-sm text-ui-dim">还没有 provider。</li>
         ) : null}
       </ul>
       {modelProvider && <ProviderModelsDialog key={modelProvider.id} provider={providers.data?.items.find((item) => item.id === modelProvider.id) ?? modelProvider}
@@ -290,7 +290,7 @@ export default function Providers() {
           void invalidate();
         }} />}
       {editing && <ProviderEditor provider={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void invalidate(); }} />}
-      {deleting && <Dialog title={`移除 ${deleting.name}`} onClose={() => { if (!remove.isPending) setDeleting(null); }}><p className="text-sm text-loom-dim">移除此连接及保存的密钥，关联会话、消息、回复版本与请求记录全部保留。之后可在聊天页选择其他供应商继续。</p>{remove.error && <p className="error-banner">{remove.error.message}</p>}<div className="dialog-actions"><button className="btn" disabled={remove.isPending} onClick={() => setDeleting(null)}>取消</button><button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting.id)}>{remove.isPending ? "移除中…" : "移除连接，保留历史"}</button></div></Dialog>}
+      {deleting && <Dialog title={`移除 ${deleting.name}`} onClose={() => { if (!remove.isPending) setDeleting(null); }}><p className="text-sm text-ui-dim">移除此连接及保存的密钥，关联会话、消息、回复版本与请求记录全部保留。之后可在聊天页选择其他供应商继续。</p>{remove.error && <p className="error-banner">{remove.error.message}</p>}<div className="dialog-actions"><button className="btn" disabled={remove.isPending} onClick={() => setDeleting(null)}>取消</button><button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting.id)}>{remove.isPending ? "移除中…" : "移除连接，保留历史"}</button></div></Dialog>}
       {migrating && <ProviderMigration provider={migrating} targets={(providers.data?.items ?? []).filter((item) => item.id !== migrating.id && item.enabled !== false)} onClose={() => setMigrating(null)} onSaved={() => { setMigrating(null); void queryClient.invalidateQueries({ queryKey: ["sessions"] }); }} />}
     </section>
   );
@@ -301,7 +301,7 @@ function ProviderMigration({ provider, targets, onClose, onSaved }: { provider: 
   const current = targets.find((item) => item.id === target);
   const [model, setModel] = useState(current?.default_model || current?.models?.[0] || "");
   const move = useMutation({ mutationFn: () => api.migrateProvider(provider.id, target, model), onSuccess: onSaved });
-  return <Dialog title={`迁移 ${provider.name} 的会话`} onClose={onClose}><div className="space-y-4"><p className="text-sm text-loom-dim">将所有关联会话的后续请求切换到目标供应商。历史回复来源、预设和消息不变。</p><label className="field">目标供应商<Select label="迁移目标" value={target} options={targets.map((item) => ({ value: item.id, label: item.name }))} onChange={(value) => { setTarget(value); const item = targets.find((p) => p.id === value); setModel(item?.default_model || item?.models?.[0] || ""); }} /></label><label className="field">目标模型<Select label="迁移模型" value={model} allowCustom options={(current?.models ?? []).map((name) => ({ value: name, label: name }))} onChange={setModel} /></label>{move.error && <p className="error-banner">{move.error.message}</p>}</div><div className="dialog-actions"><button className="btn" onClick={onClose}>取消</button><button className="btn primary" disabled={move.isPending || !target || !model.trim()} onClick={() => move.mutate()}>迁移会话</button></div></Dialog>;
+  return <Dialog title={`迁移 ${provider.name} 的会话`} onClose={onClose}><div className="space-y-4"><p className="text-sm text-ui-dim">将所有关联会话的后续请求切换到目标供应商。历史回复来源、预设和消息不变。</p><label className="field">目标供应商<Select label="迁移目标" value={target} options={targets.map((item) => ({ value: item.id, label: item.name }))} onChange={(value) => { setTarget(value); const item = targets.find((p) => p.id === value); setModel(item?.default_model || item?.models?.[0] || ""); }} /></label><label className="field">目标模型<Select label="迁移模型" value={model} allowCustom options={(current?.models ?? []).map((name) => ({ value: name, label: name }))} onChange={setModel} /></label>{move.error && <p className="error-banner">{move.error.message}</p>}</div><div className="dialog-actions"><button className="btn" onClick={onClose}>取消</button><button className="btn primary" disabled={move.isPending || !target || !model.trim()} onClick={() => move.mutate()}>迁移会话</button></div></Dialog>;
 }
 
 function ProviderEditor({ provider, onClose, onSaved }: { provider: Provider; onClose: () => void; onSaved: () => void }) {
@@ -324,7 +324,7 @@ function ProviderEditor({ provider, onClose, onSaved }: { provider: Provider; on
       <label className="field">名称<input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} /></label>
       <label className="field">API 地址<input type="url" placeholder="留空使用默认地址" value={url} onChange={(event) => setUrl(event.target.value)} /></label>
       <label className="field">替换 API 密钥<input type="password" autoComplete="new-password" disabled={clearKey} placeholder={clearKey ? "已选择清空密钥" : "留空保留现有密钥"} value={key} onChange={(event) => setKey(event.target.value)} /></label>
-      {provider.api_key_set && <label className="flex items-center gap-2 text-xs text-loom-dim"><input type="checkbox" checked={clearKey} onChange={(event) => setClearKey(event.target.checked)} /><span>清空已保存的 API 密钥（切换为本地免密服务）</span></label>}
+      {provider.api_key_set && <label className="flex items-center gap-2 text-xs text-ui-dim"><input type="checkbox" checked={clearKey} onChange={(event) => setClearKey(event.target.checked)} /><span>清空已保存的 API 密钥（切换为本地免密服务）</span></label>}
       {needsKeyConfirmation && <p className="warning-banner">已更改 API 地址：为防止现有密钥被发往新端点，请重新输入 API 密钥或勾选“清空已保存的 API 密钥”。</p>}
       <label className="field">默认模型<Select label="默认模型" value={model} onChange={setModel} allowCustom
         options={[{ value: "", label: "未设置默认模型" }, ...(provider.models ?? []).map((item) => ({ value: item, label: item }))]} />

@@ -4,14 +4,14 @@ import sqlite3
 
 import pytest
 
-from loom_server.db import documents, session as dbsession, store
-from loom_server.services import chat, message_deletion
+from app.db import documents, session as dbsession, store
+from app.services import chat, message_deletion
 from chat_fakes import Model, client, document, frames, setup
 
 
 @pytest.fixture(autouse=True)
 def database(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "deletion.db"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "deletion.db"))
     asyncio.run(dbsession.migrate())
     yield
     chat.reset_provider_factory()

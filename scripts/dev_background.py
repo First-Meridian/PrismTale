@@ -19,12 +19,12 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNTIME = Path(os.environ.get("LOOM_DEV_RUNTIME", ROOT / "out" / "dev-background")).resolve()
+RUNTIME = Path(os.environ.get("APP_DEV_RUNTIME", ROOT / "out" / "dev-background")).resolve()
 STATE = RUNTIME / "state.json"
-PREFIX = "Local\\LoomDev-" + hashlib.sha256(os.fsencode(str(RUNTIME).lower())).hexdigest()[:20]
+PREFIX = "Local\\AppDev-" + hashlib.sha256(os.fsencode(str(RUNTIME).lower())).hexdigest()[:20]
 SYNCHRONIZE = 0x00100000
 WAIT_TIMEOUT = 258
-DEFAULT_HOST = os.environ.get("LOOM_DEV_HOST", "0.0.0.0")
+DEFAULT_HOST = os.environ.get("APP_DEV_HOST", "0.0.0.0")
 
 
 class BasicLimits(ctypes.Structure):
@@ -194,9 +194,9 @@ def service(args, api):
 
         # Uvicorn's Windows reloader broadcasts Ctrl+C, which is unreliable in
         # detached consoles. Request shutdown with a private event instead.
-        reload_root = os.environ.get("LOOM_DEV_RELOAD_ROOT")
+        reload_root = os.environ.get("APP_DEV_RELOAD_ROOT")
         reload_paths = ([Path(reload_root)] if reload_root else
-                        [ROOT / "apps/server/loom_server", ROOT / "packages/loom-engine"])
+                        [ROOT / "apps/server/app", ROOT / "packages/engine"])
         for changes in watch(
             *reload_paths,
             watch_filter=PythonFilter(), debounce=500, rust_timeout=500,
@@ -356,7 +356,7 @@ def main():
 
         stop = checked(api.OpenEventW(SYNCHRONIZE, False, args.stop_event))
         server = uvicorn.Server(uvicorn.Config(
-            "loom_server.main:app", host=args.host, port=args.server_port,
+            "app.main:app", host=args.host, port=args.server_port,
             timeout_graceful_shutdown=5,
         ))
 

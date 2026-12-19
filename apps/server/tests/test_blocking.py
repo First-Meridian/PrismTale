@@ -8,13 +8,13 @@ import httpx
 import pytest
 from cryptography.fernet import Fernet
 
-from loom_server.db import session as dbsession
-from loom_server.db import store
-from loom_server.providers.base import Event, ProviderError
-from loom_server.providers.gemini import GeminiProvider
-from loom_server.providers.openai import OpenAIProvider
-from loom_server.security import crypto
-from loom_server.services import chat as chat_service
+from app.db import session as dbsession
+from app.db import store
+from app.providers.base import Event, ProviderError
+from app.providers.gemini import GeminiProvider
+from app.providers.openai import OpenAIProvider
+from app.security import crypto
+from app.services import chat as chat_service
 
 
 def _client(handler) -> httpx.AsyncClient:
@@ -78,8 +78,8 @@ def test_gemini_sends_safety_settings_and_reports_block():
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOOM_DB", str(tmp_path / "loom.db"))
-    monkeypatch.setenv("LOOM_SECRET", Fernet.generate_key().decode())
+    monkeypatch.setenv("APP_DB", str(tmp_path / "app.db"))
+    monkeypatch.setenv("APP_SECRET", Fernet.generate_key().decode())
     crypto.reset_cache()
     asyncio.run(dbsession.migrate())
     yield tmp_path
