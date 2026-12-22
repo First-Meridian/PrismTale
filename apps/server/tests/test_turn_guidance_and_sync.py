@@ -9,7 +9,7 @@ from app.db import session as dbsession, store
 from app.providers.base import Event
 from app.security import crypto
 from app.services import chat, presets, tool_chat
-from chat_fakes import Model, client, context_of, frames, setup
+from chat_fakes import Model, client, context_of, frames, setup, tool
 
 
 @pytest.fixture(autouse=True)
@@ -547,10 +547,10 @@ def test_pose_and_choices_stripped_for_model_context_summary_and_revision_draft_
 
         class DualModeModel(SeqModel):
             async def stream(self, **request):
-                messages = request.get("messages") or []
-                if messages and messages[0].get("content", "").startswith("请把提供的对话历史压缩成中文摘要"):
+                tool_names = [t["function"]["name"] for t in (request.get("tools") or [])]
+                if "submit_summary" in tool_names:
                     self.calls.append(request)
-                    yield Event(type="text", text="压缩后的历史摘要")
+                    yield tool("submit_summary", {"summary": "压缩后的历史摘要"})
                     return
                 async for event in super().stream(**request):
                     yield event
@@ -609,7 +609,8 @@ def test_pose_and_choices_stripped_for_model_context_summary_and_revision_draft_
             sum_run = (await http.post(f"/api/sessions/{sid}/context/summarize", json={"keep_turns": 1})).json()
             sum_events = await http.get(f"/api/sessions/{sid}/runs/{sum_run['id']}/events")
             assert frames(sum_events.text)[-1][0] == "done"
-            summary_prompt = model.calls[3]["messages"][1]["content"]
+            summary_tool_msg = next(m for m in model.calls[3]["messages"] if m.get("role") == "tool")
+            summary_prompt = summary_tool_msg["content"]
             assert "USER_LITERAL_POSE" in summary_prompt
             assert "第一轮改稿后正文。" in summary_prompt
             assert "HIDDEN_POSE_REVISED" not in summary_prompt

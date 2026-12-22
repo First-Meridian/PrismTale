@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DndContext, PointerSensor, KeyboardSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, CornerUpLeft, Eye, FileText, GripVertical, ListTree, LockKeyhole, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, CornerUpLeft, Eye, FileText, GripVertical, ListTree, LockKeyhole, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { PresetField, PreviewOut, Trace } from "../lib/api";
 import { Dialog } from "./Dialog";
@@ -113,6 +113,67 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
   const [focusRequest, setFocusRequest] = useState(0);
   const [removing, setRemoving] = useState<{ kind: PresetNodeKind; id: string; name: string } | null>(null);
   const [editingBlock, setEditingBlock] = useState<{ id: string; name: string } | null>(null);
+  const [structureWidth, setStructureWidth] = useState<number>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("app-preset-layout") || "{}") as { sw?: number };
+      return typeof saved.sw === "number" && saved.sw >= 190 && saved.sw <= 440 ? saved.sw : 268;
+    } catch { return 268; }
+  });
+  const [sourceRatio, setSourceRatio] = useState<number>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("app-preset-layout") || "{}") as { sr?: number };
+      return typeof saved.sr === "number" && saved.sr >= 0.28 && saved.sr <= 0.76 ? saved.sr : 0.52;
+    } catch { return 0.52; }
+  });
+  const [structureCollapsed, setStructureCollapsed] = useState(false);
+  const [previewCollapsed, setPreviewCollapsed] = useState(false);
+  const [draggingDivider, setDraggingDivider] = useState<"structure" | "split" | null>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const panesMainRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("app-preset-layout", JSON.stringify({ sw: Math.round(structureWidth), sr: Number(sourceRatio.toFixed(3)) }));
+    } catch { /* ignore storage quota */ }
+  }, [structureWidth, sourceRatio]);
+
+  const startStructureResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startW = structureWidth;
+    setDraggingDivider("structure");
+    const onMove = (e: PointerEvent) => {
+      const next = Math.min(440, Math.max(196, startW + (e.clientX - startX)));
+      setStructureWidth(next);
+    };
+    const onUp = () => {
+      setDraggingDivider(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const startSplitResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const container = panesMainRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    setDraggingDivider("split");
+    const onMove = (e: PointerEvent) => {
+      const ratio = (e.clientX - rect.left) / rect.width;
+      setSourceRatio(Math.min(0.76, Math.max(0.28, ratio)));
+    };
+    const onUp = () => {
+      setDraggingDivider(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
   useEffect(() => {
     if (!structureOpen) return;
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") setStructureOpen(false); };
@@ -158,18 +219,65 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
   const sources = new Map(layers.flatMap((layer) => layer.fragments.map((fragment) => [fragment.id, { layer, fragment }] as const)));
   const needle = query.trim().toLowerCase();
   const visibleLayers = layers.filter((layer) => !needle || `${layer.name} ${layer.fragments.map((fragment) => `${fragment.name} ${fragment.content}`).join(" ")}`.toLowerCase().includes(needle));
-  return <div className={`preset-workspace showing-${pane} ${structureOpen ? "structure-open" : ""}`}>
+  const workspaceStyle = {
+    "--structure-w": `${structureWidth}px`,
+    "--source-flex": String(Math.round(sourceRatio * 1000)),
+    "--preview-flex": String(Math.round((1 - sourceRatio) * 1000)),
+  } as React.CSSProperties;
+
+  return <div
+    ref={workspaceRef}
+    style={workspaceStyle}
+    className={`preset-workspace showing-${pane} ${structureOpen ? "structure-open" : ""} ${structureCollapsed ? "structure-collapsed" : ""} ${previewCollapsed ? "preview-collapsed" : ""} ${draggingDivider ? "is-resizing" : ""}`}
+  >
     <div className="workspace-mobile-toolbar"><button className="btn subtle" aria-label="打开预设结构" aria-expanded={structureOpen} onClick={() => setStructureOpen(!structureOpen)}><ListTree size={15} /><span>结构</span></button><div className="workspace-view-tabs" aria-label="编辑器视图"><button aria-pressed={pane === "edit"} className={pane === "edit" ? "active" : ""} onClick={() => setPane("edit")}><FileText size={14} />编辑</button><button aria-pressed={pane === "preview"} className={pane === "preview" ? "active" : ""} onClick={() => setPane("preview")}><Eye size={14} />预览</button></div></div>
     <button className="structure-backdrop" aria-label="关闭预设结构" onClick={() => setStructureOpen(false)} />
     <aside className="preset-structure" aria-label="预设结构">
-      <div className="workspace-panel-title"><h2>预设结构</h2><button className="structure-close icon-button" aria-label="收起预设结构" onClick={() => setStructureOpen(false)}><X size={16} /></button><span>{layers.length} 块 · {layers.reduce((sum, layer) => sum + layer.fragments.length, 0)} 层</span></div>
+      <div className="workspace-panel-title">
+        <h2>预设结构</h2>
+        <button className="structure-close icon-button" aria-label="收起预设结构" onClick={() => setStructureOpen(false)}><X size={16} /></button>
+        <span>{layers.length} 块 · {layers.reduce((sum, layer) => sum + layer.fragments.length, 0)} 层</span>
+        <button type="button" className="icon-button workspace-pane-toggle !w-7 !h-7" title="收起左侧结构树" aria-label="收起左侧结构树" onClick={() => setStructureCollapsed(true)}>
+          <PanelLeftClose size={14} />
+        </button>
+      </div>
       <div className="structure-search"><Search size={14} /><input aria-label="搜索块或层" placeholder="搜索名称或正文" value={query} onChange={(event) => setQuery(event.target.value)} />{query && <button aria-label="清空结构搜索" onClick={() => setQuery("")}><X size={13} /></button>}</div>
       <div className="structure-scroll"><DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}><SortableContext items={layers.map((layer) => layer.id)} strategy={verticalListSortingStrategy}><ul>{visibleLayers.map((layer) => <StructureLayer key={layer.id} layer={layer} selectedId={id} query={needle} onSelect={select} onToggle={onToggle} onRemove={() => setRemoving({ kind: "block", id: layer.id, name: layer.name })} onReorderFragment={reorderFragment} onAdd={() => onAddLayer(layer.id)} onEdit={() => setEditingBlock({ id: layer.id, name: layer.name })} />)}</ul></SortableContext></DndContext>{!visibleLayers.length && <p className="workspace-empty">没有匹配的块或层</p>}</div>
       <p className="workspace-footnote">块收纳层 · 拖动排序 · 各层插入位置优先</p>
     </aside>
 
-    <section ref={sourcePanel} className="preset-source" aria-label="原文编辑">
-      <div className="workspace-panel-title"><h2>原文编辑</h2><span>模板</span></div>
+    {!structureCollapsed && (
+      <div
+        className={`workspace-resizer ${draggingDivider === "structure" ? "is-active" : ""}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="拖动调整左侧结构栏宽度"
+        title="拖动调整宽度 · 双击重置"
+        onPointerDown={startStructureResize}
+        onDoubleClick={() => setStructureWidth(268)}
+      />
+    )}
+
+    <div ref={panesMainRef} className="preset-panes-main">
+      <section ref={sourcePanel} className="preset-source" aria-label="原文编辑">
+        <div className="workspace-panel-title">
+          {structureCollapsed && (
+            <button type="button" className="icon-button workspace-pane-toggle !w-7 !h-7" title="展开左侧结构树" aria-label="展开左侧结构树" onClick={() => setStructureCollapsed(false)}>
+              <PanelLeftOpen size={14} />
+            </button>
+          )}
+          <h2>原文编辑</h2>
+          <span>模板</span>
+          <button
+            type="button"
+            className="icon-button workspace-pane-toggle !w-7 !h-7"
+            title={previewCollapsed ? "展开右侧装配预览" : "收起右侧预览（专注写作）"}
+            aria-label={previewCollapsed ? "展开右侧装配预览" : "收起右侧预览"}
+            onClick={() => setPreviewCollapsed((prev) => !prev)}
+          >
+            {previewCollapsed ? <PanelRightOpen size={14} /> : <PanelRightClose size={14} />}
+          </button>
+        </div>
       {selected ? <>
         <div className="fragment-properties">
           <p className="fragment-breadcrumb">块：{selected.layer.name} <ChevronRight size={12} /> 层：{selected.fragment.name}</p>
@@ -234,10 +342,28 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
           <div className="macro-actions"><button className="text-button" onClick={() => onSettings("vars")}>查看本预设宏表</button><Link className="text-button" to="/settings">全局宏</Link><Link className="text-button" to="/characters">资料库</Link></div>
         </details>
       </> : <p className="workspace-empty">请在块中添加层。角色、世界观和文风都可作为独立层。</p>}
-    </section>
+      </section>
 
-    <section className="preset-preview" aria-label="只读装配预览" aria-busy={pending || stale}>
-      <div className="workspace-panel-title"><h2>装配预览</h2><span><LockKeyhole size={11} />只读</span></div>
+      {!previewCollapsed && (
+        <div
+          className={`workspace-resizer ${draggingDivider === "split" ? "is-active" : ""}`}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖动调整编辑与预览栏比例"
+          title="拖动调整比例 · 双击重置"
+          onPointerDown={startSplitResize}
+          onDoubleClick={() => setSourceRatio(0.52)}
+        />
+      )}
+
+      <section className="preset-preview" aria-label="只读装配预览" aria-busy={pending || stale}>
+        <div className="workspace-panel-title">
+          <h2>装配预览</h2>
+          <span><LockKeyhole size={11} />只读</span>
+          <button type="button" className="icon-button workspace-pane-toggle !w-7 !h-7" title="收起右侧预览" aria-label="收起右侧预览" onClick={() => setPreviewCollapsed(true)}>
+            <PanelRightClose size={14} />
+          </button>
+        </div>
       <div className="preview-mode-tabs" aria-label="预览范围"><button aria-pressed={previewMode === "block"} className={previewMode === "block" ? "active" : ""} onClick={() => setPreviewMode("block")}>当前层</button><button aria-pressed={previewMode === "full"} className={previewMode === "full" ? "active" : ""} onClick={() => setPreviewMode("full")}>完整请求</button></div>
       {onPreviewGuidanceChange && <label className="flex items-center gap-2 px-3 pt-2 text-xs text-ui-dim">
         <input type="checkbox" checked={previewGuidance} onChange={(event) => onPreviewGuidanceChange(event.target.checked)} />
@@ -260,7 +386,8 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
               : <span key={sourceIndex} className="text-ui-dim">{sourceId === "<tool_protocol>" ? "工具协议衔接" : "会话历史"}</span>;
           })}</div><pre>{previewText(message)}</pre>{message.tool_call_id && <small>tool_call_id: {message.tool_call_id}</small>}</article>)}{preview && !preview.messages.length && <p className="workspace-empty">没有可发送的内容。请启用层或补充正文。</p>}</>}
       </div><p className="workspace-footnote">草稿模拟结果；日期和模型以创建对话时为准。</p>
-    </section>
+      </section>
+    </div>
     {editingBlock && <Dialog title="编辑块" onClose={() => setEditingBlock(null)}><form onSubmit={(event) => { event.preventDefault(); if (editingBlock.name.trim()) { onPatchLayer(editingBlock.id, { name: editingBlock.name.trim() }); setEditingBlock(null); } }}>
       <label className="field">块名称<input autoFocus maxLength={200} value={editingBlock.name} onChange={(event) => setEditingBlock({ ...editingBlock, name: event.target.value })} /></label>
       <p className="text-sm text-ui-dim mt-3">块只收纳层。字段、正文和插入位置在各层中设置。</p>

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Pencil, Plus, Plug, X } from "lucide-react";
+import { Pencil, Plus, Plug, Settings as SettingsIcon, X } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
 import { ProviderModelsDialog } from "../components/ProviderModelsDialog";
 import { Select } from "../components/Select";
@@ -122,10 +123,16 @@ export default function Providers() {
 
   return (
     <section className="providers-page mx-auto max-w-4xl">
-      <div className="flex items-center justify-between gap-3"><h1 className="page-title">供应商</h1><button className="btn" onClick={() => setAdding(!adding)}>{adding ? <X size={16} /> : <Plus size={16} />}{adding ? "收起表单" : "添加供应商"}</button></div>
-      <p className="mt-2 text-sm text-ui-dim">
-        连接模型服务。API 密钥加密保存在本机。
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="page-title">模型供应商</h1>
+          <p className="mt-1.5 text-sm text-ui-dim">连接模型服务。API 密钥加密保存在本机。</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link to="/settings" className="btn subtle"><SettingsIcon size={15} />系统设置</Link>
+          <button className="btn primary" onClick={() => setAdding(!adding)}>{adding ? <X size={16} /> : <Plus size={16} />}{adding ? "收起表单" : "添加供应商"}</button>
+        </div>
+      </div>
       {providers.isLoading && <p className="page-state text-ui-dim">正在加载供应商…</p>}
       {providers.error && <p className="error-banner">{providers.error.message}</p>}
       {remove.error && <p className="error-banner">{remove.error.message}</p>}
@@ -133,42 +140,39 @@ export default function Providers() {
       {create.isSuccess && <p className="mt-4 text-sm text-ui-dim">供应商已添加，可以开始新对话。</p>}
       {modelNotice && <p className="mt-4 text-sm text-ui-dim" role="status">{modelNotice}</p>}
       {(adding || (providers.data && providers.data.items.length === 0)) && <form
-        className="provider-form mt-6 grid gap-4 rounded-xl border border-ui-line bg-ui-panel p-6 sm:grid-cols-2"
+        className="provider-form mt-6 grid gap-4 rounded-2xl border border-ui-line bg-ui-panel p-6 shadow-sm sm:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (name.trim() && !create.isPending && !probe.isPending) create.mutate();
         }}
       >
-        <label className="flex flex-col gap-1 text-xs text-ui-dim">
+        <label className="field">
           名称
           <input
-            className="rounded border border-ui-line bg-ui-bg px-2 py-1 text-sm text-ui-ink"
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-ui-dim">
+        <label className="field">
           接口类型
           <Select label="接口类型" value={kind} options={KINDS}
             onChange={(value) => { setKind(value); resetModels(); }} />
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-ui-dim">
+        <label className="field">
           API 地址（留空使用默认地址）
           <input
-            className="rounded border border-ui-line bg-ui-bg px-2 py-1 text-sm text-ui-ink"
             placeholder="http://127.0.0.1:8100/v1"
             value={baseUrl}
             onChange={(event) => { setBaseUrl(event.target.value); resetModels(); }}
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-ui-dim">
+        <label className="field">
           API 密钥（本地无鉴权服务可留空）
           <input
             type="password"
-            className="rounded border border-ui-line bg-ui-bg px-2 py-1 text-sm text-ui-ink"
             placeholder="如 Ollama / LM Studio 可留空"
             value={apiKey}
             onChange={(event) => { setApiKey(event.target.value); resetModels(); }}
@@ -176,19 +180,18 @@ export default function Providers() {
           />
         </label>
 
-        <details className="sm:col-span-2 rounded-lg border border-ui-line bg-ui-bg/50 p-3">
-          <summary className="text-xs font-medium text-ui-dim">高级网络配置（代理与自定义请求头）</summary>
+        <details className="sm:col-span-2 ui-collapsible">
+          <summary>高级网络配置（代理与自定义请求头）</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-xs text-ui-dim">
+            <label className="field">
               专属代理地址（HTTP / SOCKS5）
               <input
-                className="rounded border border-ui-line bg-ui-bg px-2 py-1 text-sm text-ui-ink"
                 placeholder="如 http://127.0.0.1:7890（留空直连）"
                 value={proxyUrl}
                 onChange={(event) => setProxyUrl(event.target.value)}
               />
             </label>
-            <label className="flex items-center gap-2 self-end rounded border border-ui-line bg-ui-bg px-3 py-2 text-xs text-ui-dim">
+            <label className="flex items-center gap-2.5 self-end rounded-lg border border-ui-line bg-ui-panel px-3 py-2.5 text-xs text-ui-ink cursor-pointer">
               <input
                 type="checkbox"
                 checked={useSystemProxy}
@@ -196,11 +199,11 @@ export default function Providers() {
               />
               <span>允许使用系统环境变量代理</span>
             </label>
-            <label className="sm:col-span-2 flex flex-col gap-1 text-xs text-ui-dim">
+            <label className="sm:col-span-2 field">
               自定义 HTTP 请求头（JSON 对象）
               <textarea
                 rows={2}
-                className="rounded border border-ui-line bg-ui-bg px-2 py-1 font-mono text-xs text-ui-ink"
+                className="font-mono text-xs"
                 placeholder='{"HTTP-Referer": "https://example.com", "X-Title": "PrismTale"}'
                 value={headersText}
                 onChange={(event) => setHeadersText(event.target.value)}
@@ -213,19 +216,19 @@ export default function Providers() {
         {fetched ? (
           <div className="sm:col-span-2">
             <input className="search-field mb-3" placeholder="筛选模型…" aria-label="筛选模型" value={modelSearch} onChange={(event) => setModelSearch(event.target.value)} />
-            <div className="mb-1 flex items-center justify-between text-xs text-ui-dim">
+            <div className="mb-2 flex items-center justify-between text-xs text-ui-dim">
               <span>共 {fetched.length} 个模型，勾选后添加（默认模型用单选）</span>
               <button
                 type="button"
-                className="rounded border border-ui-line px-2 py-0.5"
+                className="btn btn-sm"
                 onClick={() => setSelected(fetched.map((item) => item.name))}
               >
                 全选
               </button>
             </div>
-            <ul className="max-h-56 divide-y divide-ui-line overflow-auto rounded border border-ui-line">
+            <ul className="max-h-56 divide-y divide-ui-line overflow-auto rounded-xl border border-ui-line bg-ui-inset">
               {fetched.filter((item) => item.name.toLowerCase().includes(modelSearch.toLowerCase())).map((item) => (
-                <li key={item.name} className="flex items-center gap-2 px-2 py-1 text-xs">
+                <li key={item.name} className="flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-ui-hover">
                   <input
                     type="checkbox"
                     aria-label={`选择模型 ${item.name}`}
@@ -236,7 +239,7 @@ export default function Providers() {
                   {item.display_name && item.display_name !== item.name ? (
                     <span className="text-ui-dim">{item.display_name}</span>
                   ) : null}
-                  <label className="ml-auto flex items-center gap-1 text-ui-dim">
+                  <label className="ml-auto flex items-center gap-1.5 text-ui-dim cursor-pointer">
                     <input
                       type="radio"
                       name="default-model"
@@ -301,21 +304,21 @@ export default function Providers() {
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <button className="btn subtle" disabled={toggleEnabled.isPending} onClick={() => toggleEnabled.mutate(provider)}>{provider.enabled === false ? "启用" : "停用"}</button>
-                <button className="btn subtle" onClick={() => setMigrating(provider)}>迁移会话</button>
-                <span className="badge">
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button className="btn subtle btn-sm" disabled={toggleEnabled.isPending} onClick={() => toggleEnabled.mutate(provider)}>{provider.enabled === false ? "启用" : "停用"}</button>
+                <button className="btn subtle btn-sm" onClick={() => setMigrating(provider)}>迁移会话</button>
+                <span className={`badge ${provider.api_key_set ? "badge-success" : ""}`}>
                   {provider.api_key_set ? "已配置密钥" : "无密钥 / 本地"}
                 </span>
                 <button
                   type="button"
-                  className="btn subtle"
+                  className="btn subtle btn-sm"
                   onClick={() => setEditing(provider)}
-                ><Pencil size={14} />编辑</button>
+                ><Pencil size={13} />编辑</button>
                 <button
                   type="button"
                   onClick={() => { setModelNotice(""); setModelProvider(provider); }}
-                  className="rounded border border-ui-line px-3 py-1 text-xs text-ui-dim disabled:opacity-40"
+                  className="btn btn-sm"
                 >
                   刷新模型
                 </button>
@@ -325,7 +328,7 @@ export default function Providers() {
                     remove.reset(); setDeleting(provider);
                   }}
                   disabled={remove.isPending}
-                  className="rounded border border-red-800 px-3 py-1 text-xs text-red-300 disabled:opacity-40"
+                  className="btn danger btn-sm"
                 >
                   删除
                 </button>
@@ -333,11 +336,11 @@ export default function Providers() {
             </div>
 
             {models.length > 0 ? (
-              <details className="mt-4"><summary className="text-xs text-ui-dim">查看 {models.length} 个可用模型</summary><div className="mt-3 flex flex-wrap gap-2">
+              <details className="mt-4 ui-collapsible"><summary className="text-xs text-ui-dim">查看 {models.length} 个可用模型</summary><div className="mt-3 flex flex-wrap gap-1.5">
                 {models.map((model) => (
                   <span
                     key={model}
-                    className="badge break-all"
+                    className="badge break-all font-mono"
                   >
                     {model}
                   </span>
@@ -409,8 +412,8 @@ function ProviderEditor({ provider, onClose, onSaved }: { provider: Provider; on
       <label className="field">默认模型<Select label="默认模型" value={model} onChange={setModel} allowCustom
         options={[{ value: "", label: "未设置默认模型" }, ...(provider.models ?? []).map((item) => ({ value: item, label: item }))]} />
         <small>可选择已有模型，或输入新的模型 ID。</small></label>
-      <details className="rounded-lg border border-ui-line bg-ui-bg/50 p-3" open={Boolean(proxyUrl || useSystemProxy || headersText)}>
-        <summary className="text-xs font-medium text-ui-dim">高级网络配置（代理与自定义请求头）</summary>
+      <details className="ui-collapsible" open={Boolean(proxyUrl || useSystemProxy || headersText)}>
+        <summary>高级网络配置（代理与自定义请求头）</summary>
         <div className="mt-3 space-y-3">
           <label className="field">专属代理地址（HTTP / SOCKS5）<input placeholder="如 http://127.0.0.1:7890（留空直连）" value={proxyUrl} onChange={(event) => setProxyUrl(event.target.value)} /></label>
           <label className="flex items-center gap-2 text-xs text-ui-dim"><input type="checkbox" checked={useSystemProxy} onChange={(event) => setUseSystemProxy(event.target.checked)} /><span>允许使用系统环境变量代理</span></label>

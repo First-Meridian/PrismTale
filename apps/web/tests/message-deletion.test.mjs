@@ -131,3 +131,30 @@ test("delete client uses DELETE and reports server rejection without treating it
     await assert.rejects(api.deleteMessage("s", "m"), /Still generating/);
   } finally { globalThis.fetch = original; }
 });
+
+test("message deletion keeps cached document summary when summary_invalidated is false", async () => {
+  let options;
+  const cache = new Map([
+    ["messages", { items: [{ id: "u1", role: "user", content: "Turn 1" }, { id: "u2", role: "user", content: "Turn 2" }] }],
+    ["document", JSON.stringify({ summary: "Earlier summary", messages: [{ id: "u2", content: "Turn 2" }] })],
+  ]);
+  const { useMessageDeletion } = load("../src/lib/useMessageDeletion.ts", {
+    "@tanstack/react-query": {
+      useQueryClient: () => ({
+        cancelQueries: async () => {},
+        invalidateQueries: async () => {},
+        setQueryData: ([key], update) => { cache.set(key, update(cache.get(key))); },
+        setQueriesData: () => {},
+      }),
+      useMutation: (value) => { options = value; return {}; },
+    },
+    "./api": { api: { deleteMessage: async () => ({ deleted_message_ids: ["u2"], deleted_run_ids: [], selected_message_id: null, summary_invalidated: false }) } },
+    "./chatTurn": { forgetPendingTurn() {} },
+    "./drafts": { clearDraft() {} },
+    "../stores/stream": { EMPTY_TURN, useStreamStore: { getState: () => ({ turns: {}, patch() {} }) } },
+  });
+  useMessageDeletion("s");
+  const resp = await options.mutationFn("u2");
+  await options.onSuccess(resp);
+  assert.deepEqual(JSON.parse(cache.get("document")), { summary: "Earlier summary", messages: [] });
+});

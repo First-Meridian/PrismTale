@@ -495,6 +495,114 @@
         "title": "ChatIn",
         "type": "object"
       },
+      "ChunkArchiveCommitIn": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LoreMemoryDraftEntry"
+            },
+            "maxItems": 20,
+            "title": "Entries",
+            "type": "array"
+          },
+          "mark_archived": {
+            "default": true,
+            "title": "Mark Archived",
+            "type": "boolean"
+          },
+          "update_outline": {
+            "default": true,
+            "title": "Update Outline",
+            "type": "boolean"
+          }
+        },
+        "title": "ChunkArchiveCommitIn",
+        "type": "object"
+      },
+      "ChunkArchiveCommitOut": {
+        "properties": {
+          "created_entry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Created Entry Ids",
+            "type": "array"
+          },
+          "lorebook_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lorebook Id"
+          },
+          "outline_updated": {
+            "default": false,
+            "title": "Outline Updated",
+            "type": "boolean"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionOut"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "title": "ChunkArchiveCommitOut",
+        "type": "object"
+      },
+      "ChunkArchivePreviewIn": {
+        "additionalProperties": false,
+        "properties": {
+          "split_topics": {
+            "default": false,
+            "title": "Split Topics",
+            "type": "boolean"
+          }
+        },
+        "title": "ChunkArchivePreviewIn",
+        "type": "object"
+      },
+      "ChunkArchivePreviewOut": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LoreMemoryDraftEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "memory_lorebook_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Lorebook Id"
+          },
+          "split_topics": {
+            "default": false,
+            "title": "Split Topics",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "chunk_id"
+        ],
+        "title": "ChunkArchivePreviewOut",
+        "type": "object"
+      },
       "ContextPreviewIn": {
         "properties": {
           "direction": {
@@ -552,6 +660,43 @@
       },
       "ContextSettings": {
         "properties": {
+          "auto_summarize": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Summarize"
+          },
+          "auto_summarize_token_ratio": {
+            "anyOf": [
+              {
+                "maximum": 0.95,
+                "minimum": 0.2,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Summarize Token Ratio"
+          },
+          "auto_summarize_turns": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Summarize Turns"
+          },
           "context_window": {
             "anyOf": [
               {
@@ -596,6 +741,277 @@
             "maxLength": 100000,
             "title": "Summary",
             "type": "string"
+          },
+          "summary_active_chunks": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Active Chunks"
+          },
+          "summary_auto_archive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Auto Archive"
+          },
+          "summary_auto_retry_limit": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Auto Retry Limit"
+          },
+          "summary_chunk_turns": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Chunk Turns"
+          },
+          "summary_chunks": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryChunk"
+            },
+            "maxItems": 500,
+            "title": "Summary Chunks",
+            "type": "array"
+          },
+          "summary_context_chunks": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Context Chunks"
+          },
+          "summary_history": {
+            "items": {
+              "$ref": "#/components/schemas/SummarySnapshot"
+            },
+            "maxItems": 20,
+            "title": "Summary History",
+            "type": "array"
+          },
+          "summary_inject_depth": {
+            "anyOf": [
+              {
+                "maximum": 999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Inject Depth"
+          },
+          "summary_inject_position": {
+            "anyOf": [
+              {
+                "enum": [
+                  "history_top",
+                  "before_char",
+                  "after_char",
+                  "depth"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Inject Position"
+          },
+          "summary_inject_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "system",
+                  "user",
+                  "assistant"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Inject Role"
+          },
+          "summary_inject_template": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Summary Inject Template",
+            "type": "string"
+          },
+          "summary_keep_turns": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Keep Turns"
+          },
+          "summary_locked": {
+            "default": false,
+            "title": "Summary Locked",
+            "type": "boolean"
+          },
+          "summary_max_tokens": {
+            "anyOf": [
+              {
+                "maximum": 32768.0,
+                "minimum": 128.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Max Tokens"
+          },
+          "summary_memory_lorebook_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Memory Lorebook Id"
+          },
+          "summary_memory_token_budget": {
+            "anyOf": [
+              {
+                "maximum": 50000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Memory Token Budget"
+          },
+          "summary_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rolling",
+                  "layered"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Mode"
+          },
+          "summary_model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Model"
+          },
+          "summary_prompt": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Summary Prompt",
+            "type": "string"
+          },
+          "summary_protocol": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tool",
+                  "plain"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Protocol"
+          },
+          "summary_provider_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Provider Id"
+          },
+          "summary_scan_lorebooks": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Scan Lorebooks"
+          },
+          "summary_temperature": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Temperature"
           },
           "summary_through_seq": {
             "default": 0,
@@ -1091,6 +1507,17 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
           "latency_ms": {
             "anyOf": [
               {
@@ -1223,6 +1650,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
           },
           "latency_ms": {
             "anyOf": [
@@ -2006,6 +2444,62 @@
         "title": "LoreEntryPatch",
         "type": "object"
       },
+      "LoreMemoryDraftEntry": {
+        "properties": {
+          "comment": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Comment",
+            "type": "string"
+          },
+          "constant": {
+            "default": false,
+            "title": "Constant",
+            "type": "boolean"
+          },
+          "content": {
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Keys",
+            "type": "array"
+          },
+          "order": {
+            "default": 100,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Order",
+            "type": "integer"
+          },
+          "position": {
+            "default": 1,
+            "maximum": 7.0,
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "secondary_keys": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Secondary Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "LoreMemoryDraftEntry",
+        "type": "object"
+      },
       "LorebookConfigModel": {
         "properties": {
           "case_sensitive": {
@@ -2571,6 +3065,11 @@
               }
             ],
             "title": "Selected Message Id"
+          },
+          "summary_invalidated": {
+            "default": false,
+            "title": "Summary Invalidated",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2857,6 +3356,43 @@
             ],
             "title": "Allow External Media"
           },
+          "auto_summarize": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Summarize"
+          },
+          "auto_summarize_token_ratio": {
+            "anyOf": [
+              {
+                "maximum": 0.95,
+                "minimum": 0.2,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Summarize Token Ratio"
+          },
+          "auto_summarize_turns": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Summarize Turns"
+          },
           "enable_html_render": {
             "anyOf": [
               {
@@ -2904,6 +3440,256 @@
               }
             ],
             "title": "Log Retention Turns"
+          },
+          "summary_active_chunks": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Active Chunks"
+          },
+          "summary_auto_archive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Auto Archive"
+          },
+          "summary_auto_retry_limit": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Auto Retry Limit"
+          },
+          "summary_chunk_turns": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Chunk Turns"
+          },
+          "summary_context_chunks": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Context Chunks"
+          },
+          "summary_inject_depth": {
+            "anyOf": [
+              {
+                "maximum": 999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Inject Depth"
+          },
+          "summary_inject_position": {
+            "anyOf": [
+              {
+                "enum": [
+                  "history_top",
+                  "before_char",
+                  "after_char",
+                  "depth"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Inject Position"
+          },
+          "summary_inject_role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "system",
+                  "user",
+                  "assistant"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Inject Role"
+          },
+          "summary_inject_template": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Inject Template"
+          },
+          "summary_keep_turns": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Keep Turns"
+          },
+          "summary_max_tokens": {
+            "anyOf": [
+              {
+                "maximum": 32768.0,
+                "minimum": 128.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Max Tokens"
+          },
+          "summary_memory_token_budget": {
+            "anyOf": [
+              {
+                "maximum": 50000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Memory Token Budget"
+          },
+          "summary_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rolling",
+                  "layered"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Mode"
+          },
+          "summary_model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Model"
+          },
+          "summary_prompt": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Prompt"
+          },
+          "summary_protocol": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tool",
+                  "plain"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Protocol"
+          },
+          "summary_provider_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Provider Id"
+          },
+          "summary_scan_lorebooks": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Scan Lorebooks"
+          },
+          "summary_temperature": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Temperature"
           }
         },
         "title": "PreferencesIn",
@@ -2915,6 +3701,28 @@
             "default": false,
             "title": "Allow External Media",
             "type": "boolean"
+          },
+          "auto_summarize": {
+            "default": false,
+            "title": "Auto Summarize",
+            "type": "boolean"
+          },
+          "auto_summarize_token_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.75,
+            "title": "Auto Summarize Token Ratio"
+          },
+          "auto_summarize_turns": {
+            "default": 8,
+            "title": "Auto Summarize Turns",
+            "type": "integer"
           },
           "enable_html_render": {
             "default": true,
@@ -2939,6 +3747,151 @@
             "default": 0,
             "title": "Pruned Logs",
             "type": "integer"
+          },
+          "summary_active_chunks": {
+            "default": 4,
+            "title": "Summary Active Chunks",
+            "type": "integer"
+          },
+          "summary_auto_archive": {
+            "default": false,
+            "title": "Summary Auto Archive",
+            "type": "boolean"
+          },
+          "summary_auto_retry_limit": {
+            "default": 3,
+            "title": "Summary Auto Retry Limit",
+            "type": "integer"
+          },
+          "summary_chunk_turns": {
+            "default": 8,
+            "title": "Summary Chunk Turns",
+            "type": "integer"
+          },
+          "summary_context_chunks": {
+            "default": 2,
+            "title": "Summary Context Chunks",
+            "type": "integer"
+          },
+          "summary_inject_depth": {
+            "default": 4,
+            "title": "Summary Inject Depth",
+            "type": "integer"
+          },
+          "summary_inject_position": {
+            "default": "history_top",
+            "enum": [
+              "history_top",
+              "before_char",
+              "after_char",
+              "depth"
+            ],
+            "title": "Summary Inject Position",
+            "type": "string"
+          },
+          "summary_inject_role": {
+            "default": "system",
+            "enum": [
+              "system",
+              "user",
+              "assistant"
+            ],
+            "title": "Summary Inject Role",
+            "type": "string"
+          },
+          "summary_inject_template": {
+            "default": "",
+            "title": "Summary Inject Template",
+            "type": "string"
+          },
+          "summary_keep_turns": {
+            "default": 6,
+            "title": "Summary Keep Turns",
+            "type": "integer"
+          },
+          "summary_max_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Max Tokens"
+          },
+          "summary_memory_token_budget": {
+            "default": 2000,
+            "title": "Summary Memory Token Budget",
+            "type": "integer"
+          },
+          "summary_mode": {
+            "default": "rolling",
+            "enum": [
+              "rolling",
+              "layered"
+            ],
+            "title": "Summary Mode",
+            "type": "string"
+          },
+          "summary_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Model"
+          },
+          "summary_prompt": {
+            "default": "",
+            "title": "Summary Prompt",
+            "type": "string"
+          },
+          "summary_prompt_templates": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Summary Prompt Templates",
+            "type": "object"
+          },
+          "summary_protocol": {
+            "default": "tool",
+            "enum": [
+              "tool",
+              "plain"
+            ],
+            "title": "Summary Protocol",
+            "type": "string"
+          },
+          "summary_provider_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Provider Id"
+          },
+          "summary_scan_lorebooks": {
+            "default": false,
+            "title": "Summary Scan Lorebooks",
+            "type": "boolean"
+          },
+          "summary_temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Temperature"
           }
         },
         "required": [
@@ -4765,6 +5718,33 @@
       },
       "RunOut": {
         "properties": {
+          "auto": {
+            "default": false,
+            "title": "Auto",
+            "type": "boolean"
+          },
+          "batch_done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Done"
+          },
+          "batch_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Total"
+          },
           "created_at": {
             "title": "Created At",
             "type": "integer"
@@ -4814,6 +5794,22 @@
             "default": "legacy",
             "title": "Protocol",
             "type": "string"
+          },
+          "retry_attempt": {
+            "default": 0,
+            "title": "Retry Attempt",
+            "type": "integer"
+          },
+          "retry_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Limit"
           },
           "retryable": {
             "default": false,
@@ -5771,6 +6767,11 @@
             "title": "Active Run",
             "type": "boolean"
           },
+          "active_summary_run": {
+            "default": false,
+            "title": "Active Summary Run",
+            "type": "boolean"
+          },
           "characters": {
             "items": {
               "$ref": "#/components/schemas/SessionCharacterItem"
@@ -6475,14 +7476,203 @@
         "title": "SessionVariablesPutIn",
         "type": "object"
       },
+      "SummaryChunk": {
+        "properties": {
+          "created_at": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Created At",
+            "type": "integer"
+          },
+          "dirty": {
+            "default": false,
+            "title": "Dirty",
+            "type": "boolean"
+          },
+          "from_seq": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "From Seq",
+            "type": "integer"
+          },
+          "id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "lore_entry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Lore Entry Ids",
+            "type": "array"
+          },
+          "status": {
+            "default": "active",
+            "enum": [
+              "active",
+              "archived"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          },
+          "to_seq": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "To Seq",
+            "type": "integer"
+          },
+          "turn_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Turn Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Updated At",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "SummaryChunk",
+        "type": "object"
+      },
+      "SummaryChunkPatchIn": {
+        "additionalProperties": false,
+        "properties": {
+          "dirty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dirty"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "active",
+                  "archived"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "SummaryChunkPatchIn",
+        "type": "object"
+      },
       "SummaryIn": {
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rolling",
+                  "chunk",
+                  "chunk_all",
+                  "recompute_chunk"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "chunk_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunk Id"
+          },
+          "chunk_turns": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunk Turns"
+          },
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
           "keep_turns": {
-            "default": 6,
-            "maximum": 10000.0,
-            "minimum": 1.0,
-            "title": "Keep Turns",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Turns"
           },
           "request_id": {
             "maxLength": 100,
@@ -6492,6 +7682,62 @@
           }
         },
         "title": "SummaryIn",
+        "type": "object"
+      },
+      "SummaryRestoreOut": {
+        "properties": {
+          "range_reset": {
+            "default": false,
+            "title": "Range Reset",
+            "type": "boolean"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionOut"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "title": "SummaryRestoreOut",
+        "type": "object"
+      },
+      "SummarySnapshot": {
+        "properties": {
+          "created_at": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Created At",
+            "type": "integer"
+          },
+          "id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Reason",
+            "type": "string"
+          },
+          "summary": {
+            "default": "",
+            "maxLength": 100000,
+            "title": "Summary",
+            "type": "string"
+          },
+          "summary_through_seq": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Summary Through Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "SummarySnapshot",
         "type": "object"
       },
       "TraceRow": {
@@ -10424,6 +11670,316 @@
         ]
       }
     },
+    "/api/sessions/{session_id}/context/chunks/{chunk_id}": {
+      "delete": {
+        "operationId": "delete_summary_chunk_api_sessions__session_id__context_chunks__chunk_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "delete_lore_entries",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Delete Lore Entries",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Summary Chunk",
+        "tags": [
+          "sessions"
+        ]
+      },
+      "patch": {
+        "operationId": "patch_summary_chunk_api_sessions__session_id__context_chunks__chunk_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummaryChunkPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Summary Chunk",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/sessions/{session_id}/context/chunks/{chunk_id}/archive/commit": {
+      "post": {
+        "operationId": "commit_chunk_archive_api_sessions__session_id__context_chunks__chunk_id__archive_commit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChunkArchiveCommitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChunkArchiveCommitOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Commit Chunk Archive",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/sessions/{session_id}/context/chunks/{chunk_id}/archive/preview": {
+      "post": {
+        "operationId": "preview_chunk_archive_api_sessions__session_id__context_chunks__chunk_id__archive_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ChunkArchivePreviewIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChunkArchivePreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Chunk Archive",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/sessions/{session_id}/context/chunks/{chunk_id}/recompute": {
+      "post": {
+        "operationId": "recompute_summary_chunk_api_sessions__session_id__context_chunks__chunk_id__recompute_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Force",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recompute Summary Chunk",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
     "/api/sessions/{session_id}/context/messages": {
       "get": {
         "operationId": "context_messages_api_sessions__session_id__context_messages_get",
@@ -10626,6 +12182,154 @@
         "summary": "Summarize",
         "tags": [
           "chat"
+        ]
+      }
+    },
+    "/api/sessions/{session_id}/context/summarize/stop": {
+      "post": {
+        "operationId": "stop_summary_api_sessions__session_id__context_summarize_stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Stop Summary Api Sessions  Session Id  Context Summarize Stop Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Summary",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/sessions/{session_id}/context/summary-history/{snapshot_id}": {
+      "delete": {
+        "operationId": "delete_summary_snapshot_api_sessions__session_id__context_summary_history__snapshot_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "snapshot_id",
+            "required": true,
+            "schema": {
+              "title": "Snapshot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Summary Snapshot",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/sessions/{session_id}/context/summary-history/{snapshot_id}/restore": {
+      "post": {
+        "operationId": "restore_summary_snapshot_api_sessions__session_id__context_summary_history__snapshot_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "snapshot_id",
+            "required": true,
+            "schema": {
+              "title": "Snapshot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryRestoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Summary Snapshot",
+        "tags": [
+          "sessions"
         ]
       }
     },

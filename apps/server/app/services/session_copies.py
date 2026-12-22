@@ -42,8 +42,23 @@ async def copy_session(conn, session_id: str, *, title: str | None = None, messa
         cutoff = users[parent_id]
         rows = [row for row in rows if row["id"] in (parent_id, message_id)
                 or users.get(row.get("reply_to_id"), row["seq"]) < cutoff]
-        if params.get("context"):
-            params["context"].update(summary="", summary_through_seq=0)
+        if isinstance(params.get("context"), dict):
+            ctx = params["context"]
+            through = int(ctx.get("summary_through_seq") or 0)
+            if through >= cutoff:
+                ctx.update(summary="", summary_through_seq=0)
+            raw_hist = ctx.get("summary_history")
+            if isinstance(raw_hist, list):
+                ctx["summary_history"] = [
+                    item for item in raw_hist
+                    if isinstance(item, dict) and 0 < int(item.get("summary_through_seq") or 0) < cutoff
+                ]
+            raw_chunks = ctx.get("summary_chunks")
+            if isinstance(raw_chunks, list):
+                ctx["summary_chunks"] = [
+                    item for item in raw_chunks
+                    if isinstance(item, dict) and 0 < int(item.get("to_seq") or 0) < cutoff
+                ]
 
     kind = "branch" if message_id is not None else "copy"
     source_title = source["title"] or "新会话"
@@ -85,11 +100,98 @@ async def copy_session(conn, session_id: str, *, title: str | None = None, messa
         for row in rows if row.get("reply_to_id") in message_ids
     ])
     await copy_revisions(conn, message_ids)
+    # Clone session-owned memory lorebook independently so copy/branch never share or leak future memory entries.
+    source_mem_lb_id = (
+        str(params["context"].get("summary_memory_lorebook_id") or "").strip()
+        if isinstance(params.get("context"), dict)
+        else ""
+    )
+    cloned_mem_lb_id: str | None = None
+    if source_mem_lb_id:
+        cur_lb = await conn.execute(
+            "SELECT * FROM lorebooks WHERE id = ? AND scope = 'session' AND owner_id = ?",
+            (source_mem_lb_id, session_id),
+        )
+        src_lb = await cur_lb.fetchone()
+        await cur_lb.close()
+        if src_lb is not None:
+            cur_entries = await conn.execute(
+                "SELECT * FROM lorebook_entries WHERE lorebook_id = ? ORDER BY sort_order ASC, uid ASC, id ASC",
+                (source_mem_lb_id,),
+            )
+            src_entries = [dict(r) for r in await cur_entries.fetchall()]
+            await cur_entries.close()
+            if message_id is not None:
+                kept_entry_ids = {
+                    str(eid)
+                    for ch in (params["context"].get("summary_chunks") or [])
+                    if isinstance(ch, dict)
+                    for eid in (ch.get("lore_entry_ids") or [])
+                }
+                src_entries = [e for e in src_entries if e["id"] in kept_entry_ids]
+            if src_entries or message_id is None:
+                cloned_mem_lb_id = store.new_id("lore")
+                await conn.execute(
+                    "INSERT INTO lorebooks(id, name, description, scope, owner_id, enabled, config_json, created_at, updated_at) "
+                    "VALUES (?, ?, ?, 'session', ?, ?, ?, ?, ?)",
+                    (
+                        cloned_mem_lb_id,
+                        f"记忆书 · {new_title[:160]}",
+                        src_lb["description"],
+                        new_id,
+                        src_lb["enabled"],
+                        src_lb["config_json"],
+                        stamp,
+                        stamp,
+                    ),
+                )
+                entry_id_map: dict[str, str] = {}
+                for erow in src_entries:
+                    new_eid = store.new_id("le")
+                    entry_id_map[erow["id"]] = new_eid
+                    await conn.execute(
+                        "INSERT INTO lorebook_entries(id, lorebook_id, uid, comment, content, keys_json, "
+                        "secondary_keys_json, options_json, enabled, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            new_eid,
+                            cloned_mem_lb_id,
+                            erow["uid"],
+                            erow["comment"],
+                            erow["content"],
+                            erow["keys_json"],
+                            erow["secondary_keys_json"],
+                            erow["options_json"],
+                            erow["enabled"],
+                            erow["sort_order"],
+                        ),
+                    )
+                for ch in (params["context"].get("summary_chunks") or []):
+                    if isinstance(ch, dict) and isinstance(ch.get("lore_entry_ids"), list):
+                        ch["lore_entry_ids"] = [entry_id_map[eid] for eid in ch["lore_entry_ids"] if eid in entry_id_map]
+                params["context"]["summary_memory_lorebook_id"] = cloned_mem_lb_id
+            else:
+                params["context"]["summary_memory_lorebook_id"] = None
+            await conn.execute(
+                "UPDATE sessions SET params_json = ? WHERE id = ?",
+                (json.dumps(params, ensure_ascii=False), new_id),
+            )
+
     await conn.execute(
         "INSERT OR IGNORE INTO session_lorebooks(session_id, lorebook_id, enabled, priority) "
-        "SELECT ?, lorebook_id, enabled, priority FROM session_lorebooks WHERE session_id = ?",
-        (new_id, session_id),
+        "SELECT ?, lorebook_id, enabled, priority FROM session_lorebooks WHERE session_id = ? AND lorebook_id != ?",
+        (new_id, session_id, source_mem_lb_id),
     )
+    if cloned_mem_lb_id:
+        cur_bind = await conn.execute(
+            "SELECT enabled, priority FROM session_lorebooks WHERE session_id = ? AND lorebook_id = ?",
+            (session_id, source_mem_lb_id),
+        )
+        bind_row = await cur_bind.fetchone()
+        await cur_bind.close()
+        await conn.execute(
+            "INSERT OR IGNORE INTO session_lorebooks(session_id, lorebook_id, enabled, priority) VALUES (?, ?, ?, ?)",
+            (new_id, cloned_mem_lb_id, int(bind_row["enabled"]) if bind_row else 1, int(bind_row["priority"]) if bind_row else 80),
+        )
     if message_id is None:
         await conn.execute(
             "INSERT OR IGNORE INTO session_lore_state(session_id, entry_id, sticky_until_turn, cooldown_until_turn) "

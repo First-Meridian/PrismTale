@@ -40,7 +40,13 @@ from . import (
     tool_chat,
     variables as var_service,
 )
-from .context import ContextSettings, budget, turn_history
+from .context import (
+    ContextSettings,
+    budget,
+    invalidate_summary_for_turn,
+    resolve_summary_injection,
+    turn_history,
+)
 from .reply_preview import ReplyPreview
 from .reply_normalization import NORMALIZATION_VERSION, normalize_reply_newlines
 from .settings import load_global_macros, load_preferences, save_global_macros
@@ -227,10 +233,13 @@ def _classic_history_messages(
     *,
     postprocess: Optional[dict],
     already_cleaned: bool = False,
+    summary_role: str = "system",
+    preformatted_summary: bool = False,
 ) -> list[dict]:
     items: list[dict] = []
     if summary and summary.strip():
-        items.append({"role": "system", "content": "【较早对话摘要】\n" + summary.strip()})
+        content = summary.strip() if preformatted_summary else ("【较早对话摘要】\n" + summary.strip())
+        items.append({"role": summary_role or "system", "content": content})
     for row in rows:
         raw_content = row["content"]
         if already_cleaned:
@@ -441,6 +450,18 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
         )
         initial_chat_vars = await var_service.get_chat_variables(conn, session_id)
         global_macro_vars = await load_global_macros(conn)
+        prefs_for_turn = await load_preferences(conn)
+    sum_inj = resolve_summary_injection(context, prefs_for_turn)
+    summary_for_assembly = (
+        {
+            "position": sum_inj["position"],
+            "content": sum_inj["rendered"],
+            "role": sum_inj["role"],
+            "depth": sum_inj["depth"],
+        }
+        if sum_inj["rendered"] and sum_inj["position"] != "history_top"
+        else None
+    )
 
     try:
         api_key = crypto.decrypt(provider_row["api_key_enc"]) if provider_row.get("api_key_enc") and not preview else ""
@@ -511,6 +532,8 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                     extra_scan_parts.append(val)
             if not cd and isinstance(card.get("content"), str) and card["content"].strip():
                 extra_scan_parts.append(card["content"])
+    if sum_inj["scan_lorebooks"] and sum_inj["raw"]:
+        extra_scan_parts.append(sum_inj["raw"])
     extra_scan_text = "\n\n".join(extra_scan_parts)
     lore_turn = max(1, sum(1 for r in rows if r.get("role") == "user"))
     eval_seed = seed if seed is not None else (
@@ -571,7 +594,15 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
     prefill_text = ""
     vars_state_out: dict[str, Any] = {}
     if effective_protocol == PROTOCOL_CLASSIC_CHAT:
-        history_msgs = _classic_history_messages(prompt_rows, context.summary, postprocess=None, already_cleaned=True)
+        inline_summary = sum_inj["rendered"] if sum_inj["position"] == "history_top" else ""
+        history_msgs = _classic_history_messages(
+            prompt_rows,
+            inline_summary,
+            postprocess=None,
+            already_cleaned=True,
+            summary_role=sum_inj["role"],
+            preformatted_summary=True,
+        )
         if pipeline:
             if not caps.prefill or mode == "preset_no_prefill" or continue_base_text:
                 pipeline.prefill = {}
@@ -586,6 +617,7 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 runtime_guidance=runtime_guidance if (not continue_base_text or not caps.prefill) else ({"field": "turn_direction", "guidance": clean_instruction} if clean_instruction else None),
                 protocol=PROTOCOL_CLASSIC_CHAT,
                 lore_result=lore_result,
+                summary_injection=summary_for_assembly,
             )
             if result.messages and result.messages[-1].source_ids == ["<prefill>"]:
                 prefill_text = result.messages[-1].content
@@ -622,13 +654,35 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 {**m, "source_ids": ["<history>"]}
                 for m in _apply_plain_depth_injections(history_msgs, lore_result)
             ]
+            if summary_for_assembly and summary_for_assembly["position"] == "depth":
+                idx_d = max(0, len(plain_history) - int(summary_for_assembly["depth"]))
+                plain_history.insert(
+                    idx_d,
+                    {
+                        "role": summary_for_assembly["role"],
+                        "content": summary_for_assembly["content"],
+                        "source_ids": ["<summary>"],
+                    },
+                )
+            sum_before = (
+                [{"role": summary_for_assembly["role"], "content": summary_for_assembly["content"], "source_ids": ["<summary>"]}]
+                if summary_for_assembly and summary_for_assembly["position"] == "before_char"
+                else []
+            )
+            sum_after = (
+                [{"role": summary_for_assembly["role"], "content": summary_for_assembly["content"], "source_ids": ["<summary>"]}]
+                if summary_for_assembly and summary_for_assembly["position"] == "after_char"
+                else []
+            )
             lore_before_text = "\n\n".join(str(x) for x in lore_result.before_char if str(x).strip())
             lore_after_text = "\n\n".join(str(x) for x in lore_result.after_char if str(x).strip())
             raw_plain = (
                 [{"role": "system", "content": store.SYSTEM_PROMPT}]
                 + ([{"role": "system", "content": lore_before_text}] if lore_before_text else [])
+                + sum_before
                 + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
                 + ([{"role": "system", "content": lore_after_text}] if lore_after_text else [])
+                + sum_after
                 + plain_history
                 + _classic_plain_guidance(runtime_guidance if (not continue_base_text or not caps.prefill) else ({"field": "turn_direction", "guidance": clean_instruction} if clean_instruction else None))
             )
@@ -651,7 +705,12 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
         simulated = not caps.tools or bool(pipeline and pipeline.tools.get("mode") == "simulated")
         if not caps.tools:
             warnings.append("当前供应商不支持原生工具，使用文本工具协议提交回复")
-        content = tool_chat.context_content(prompt_rows, context.summary, postprocess={"strip_tags": []})
+        tool_summary_text = (
+            (sum_inj["rendered"] if sum_inj["has_custom_template"] else sum_inj["raw"])
+            if sum_inj["position"] == "history_top"
+            else ""
+        )
+        content = tool_chat.context_content(prompt_rows, tool_summary_text, postprocess={"strip_tags": []})
         if pipeline:
             result = assemble(
                 pipeline,
@@ -661,6 +720,7 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 runtime_guidance=runtime_guidance,
                 protocol=PROTOCOL_TOOL_CONTEXT,
                 lore_result=lore_result,
+                summary_injection=summary_for_assembly,
             )
             messages = tool_chat.expand_messages(result.messages, content, simulated)
             messages = render_turn_macros(
@@ -689,18 +749,39 @@ async def prepare_turn(session_id: str, text: str, *, direction: str = "",
                 {"role": item.role, "content": item.content}
                 for item in sorted(lore_result.depth_injections, key=lambda x: (-x.depth, x.order))
             ]
+            sum_before = (
+                [{"role": summary_for_assembly["role"], "content": summary_for_assembly["content"]}]
+                if summary_for_assembly and summary_for_assembly["position"] == "before_char"
+                else []
+            )
+            sum_after = (
+                [{"role": summary_for_assembly["role"], "content": summary_for_assembly["content"]}]
+                if summary_for_assembly and summary_for_assembly["position"] == "after_char"
+                else []
+            )
             lore_before_text = "\n\n".join(str(x) for x in lore_result.before_char if str(x).strip())
             lore_after_text = "\n\n".join(str(x) for x in lore_result.after_char if str(x).strip())
             messages = (
                 [{"role": "system", "content": store.SYSTEM_PROMPT}]
                 + ([{"role": "system", "content": lore_before_text}] if lore_before_text else [])
+                + sum_before
                 + ([{"role": "system", "content": plain_char_block}] if plain_char_block else [])
                 + ([{"role": "system", "content": lore_after_text}] if lore_after_text else [])
+                + sum_after
                 + depth_msgs
                 + tool_chat.context_messages(content, simulated)
                 + tool_chat.plain_guidance(runtime_guidance)
             )
             messages.append(tool_chat.guide())
+            if summary_for_assembly and summary_for_assembly["position"] == "depth":
+                idx_d = max(0, len(messages) - int(summary_for_assembly["depth"]))
+                # Never split a native assistant tool_call from its immediately following tool message.
+                if 0 < idx_d < len(messages) and messages[idx_d].get("role") == "tool":
+                    idx_d = max(0, idx_d - 1)
+                messages.insert(
+                    idx_d,
+                    {"role": summary_for_assembly["role"], "content": summary_for_assembly["content"]},
+                )
             messages = render_turn_macros(
                 messages,
                 history=prompt_rows,
@@ -799,8 +880,7 @@ async def _persist(prep: TurnPreparation, status: str, error: Optional[str] = No
             session_row = await store.get_session(conn, prep.session_id)
             params = json.loads(session_row["params_json"] or "{}")
             user_row = await store.get_message(conn, prep.user_message_id)
-            if user_row and user_row["seq"] <= (params.get("context") or {}).get("summary_through_seq", 0):
-                params["context"].update(summary="", summary_through_seq=0)
+            if user_row and invalidate_summary_for_turn(params, int(user_row["seq"]), reason="before_invalidation"):
                 await conn.execute("UPDATE sessions SET params_json=? WHERE id=?", (json.dumps(params, ensure_ascii=False), prep.session_id))
             message = await store.insert_message(conn, session_id=prep.session_id, role="assistant", content=final_content,
                 meta={"model": prep.model, "provider_id": prep.provider_row["id"], "provider_name": prep.provider_row["name"],
@@ -1153,6 +1233,8 @@ async def impersonate_turn(session_id: str, *, instruction: str = "") -> dict[st
         user_name = str(user_card.get("name") or "用户") if isinstance(user_card, dict) else "用户"
         user_profile = str(user_card.get("content") or "") if isinstance(user_card, dict) else ""
         char_names = ", ".join(str(c.get("name") or "") for c in active_participants if c.get("name")) or "对方"
+        impersonate_prefs = await load_preferences(conn)
+    impersonate_sum = resolve_summary_injection(context, impersonate_prefs)
 
     try:
         api_key = crypto.decrypt(provider_row["api_key_enc"]) if provider_row.get("api_key_enc") else ""
@@ -1170,8 +1252,8 @@ async def impersonate_turn(session_id: str, *, instruction: str = "") -> dict[st
         system_prompt += f"\n\n【用户身份设定（{user_name}）】\n{user_profile.strip()}"
 
     messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
-    if context.summary.strip():
-        messages.append({"role": "system", "content": "【较早对话摘要】\n" + context.summary.strip()})
+    if impersonate_sum["rendered"]:
+        messages.append({"role": impersonate_sum["role"], "content": impersonate_sum["rendered"]})
     for row in rows[-16:]:
         clean_body = tool_chat.strip_assistant_ui_tags(row["content"]) if row["role"] == "assistant" else row["content"]
         if clean_body.strip():

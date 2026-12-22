@@ -3,6 +3,7 @@ import { Copy, Download, Eye, FlaskConical, Folder, Pencil, Plus, Sparkles, Tras
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
+import { Select } from "../components/Select";
 import { api, regexRulesApi, type RegexRuleIn, type RegexRuleItem } from "../lib/api";
 import { sanitizeL1Html } from "../lib/messageContent";
 
@@ -300,27 +301,31 @@ export default function RegexRules() {
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {[
-          { id: "all", label: "全部规则" },
-          { id: "global", label: "全局正则" },
-          { id: "character", label: "角色专属正则" },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            className={`btn text-xs ${ownerFilter === tab.id ? "primary" : "subtle"}`}
-            onClick={() => {
-              setOwnerFilter(tab.id);
-              if (tab.id === "all") setSearchParams({});
-              else setSearchParams({ owner_kind: tab.id });
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="segmented-tabs" role="tablist" aria-label="按作用域筛选正则规则">
+          {[
+            { id: "all", label: "全部规则" },
+            { id: "global", label: "全局正则" },
+            { id: "character", label: "角色专属正则" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={ownerFilter === tab.id}
+              className={ownerFilter === tab.id ? "is-active" : ""}
+              onClick={() => {
+                setOwnerFilter(tab.id);
+                if (tab.id === "all") setSearchParams({});
+                else setSearchParams({ owner_kind: tab.id });
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
         {paramOwnerId && (
-          <span className="badge">
+          <span className="badge badge-accent">
             已筛选角色：{charNameById.get(paramOwnerId) || paramOwnerId}
             <button type="button" className="ml-1.5 underline" onClick={() => { setOwnerFilter("all"); setSearchParams({}); }}>
               清除
@@ -464,34 +469,37 @@ export default function RegexRules() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field">
                 作用域
-                <select
-                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-xs text-ui-ink"
+                <Select
+                  label="正则作用域"
                   value={form.owner_kind}
-                  onChange={(e) => setForm({ ...form, owner_kind: e.target.value as "global" | "character" })}
-                >
-                  <option value="global">全局正则（对所有对话生效）</option>
-                  <option value="character">角色专属正则（仅对应角色在场时生效）</option>
-                </select>
+                  searchable={false}
+                  onChange={(val) => setForm({ ...form, owner_kind: val as "global" | "character" })}
+                  options={[
+                    { value: "global", label: "全局正则", description: "对所有对话生效" },
+                    { value: "character", label: "角色专属正则", description: "仅对应角色在场时生效" },
+                  ]}
+                />
               </label>
               {form.owner_kind === "character" && (
                 <label className="field">
                   绑定角色卡
-                  <select
-                    className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-xs text-ui-ink"
+                  <Select
+                    label="绑定角色卡"
                     value={form.owner_id}
-                    onChange={(e) => setForm({ ...form, owner_id: e.target.value })}
-                  >
-                    <option value="">请选择角色卡…</option>
-                    {(charsQuery.data?.items ?? []).map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
+                    searchable
+                    placeholder="请选择角色卡…"
+                    onChange={(val) => setForm({ ...form, owner_id: val })}
+                    options={[
+                      { value: "", label: "请选择角色卡…" },
+                      ...(charsQuery.data?.items ?? []).map((c) => ({ value: c.id, label: c.name })),
+                    ]}
+                  />
                 </label>
               )}
             </div>
 
             <label className="field">
-              查找正则（find_regex，支持 <code>/pattern/flags</code>）
+              <span>查找正则（find_regex，支持 <code>/pattern/flags</code>）</span>
               <input
                 className="font-mono"
                 value={form.find_regex}
@@ -501,7 +509,7 @@ export default function RegexRules() {
             </label>
 
             <label className="field">
-              替换为（replace_string，支持 <code>$1</code>、<code>$&amp;</code>、<code>{"{{match}}"}</code> 与 HTML）
+              <span>替换为（replace_string，支持 <code>$1</code>、<code>$&amp;</code>、<code>{"{{match}}"}</code> 与 HTML）</span>
               <textarea
                 rows={5}
                 className="font-mono text-xs"
@@ -513,11 +521,16 @@ export default function RegexRules() {
 
             <div className="space-y-2">
               <span className="block text-xs font-medium text-ui-dim">作用位置（placement）</span>
-              <div className="flex flex-wrap gap-3 text-xs">
+              <div className="flex flex-wrap gap-2 text-xs">
                 {PLACEMENT_OPTIONS.map((opt) => {
                   const checked = form.placement.includes(opt.value);
                   return (
-                    <label key={opt.value} className="flex items-center gap-1.5 cursor-pointer">
+                    <label
+                      key={opt.value}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 cursor-pointer transition ${
+                        checked ? "border-ui-accent/50 bg-ui-accent/10 text-ui-ink" : "border-ui-line bg-ui-inset text-ui-dim hover:border-ui-line"
+                      }`}
+                    >
                       <input
                         type="checkbox"
                         checked={checked}
@@ -538,32 +551,36 @@ export default function RegexRules() {
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="field">
                 生效通道
-                <select
-                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-xs text-ui-ink"
+                <Select
+                  label="生效通道"
                   value={form.channel}
-                  onChange={(e) => setForm({ ...form, channel: e.target.value as "both" | "display" | "prompt" })}
-                >
-                  <option value="display">仅前端展示（markdownOnly）</option>
-                  <option value="prompt">仅发送前改写（promptOnly）</option>
-                  <option value="both">发送 + 展示同时生效</option>
-                </select>
+                  searchable={false}
+                  onChange={(val) => setForm({ ...form, channel: val as "both" | "display" | "prompt" })}
+                  options={[
+                    { value: "display", label: "仅前端展示 (markdownOnly)" },
+                    { value: "prompt", label: "仅发送前改写 (promptOnly)" },
+                    { value: "both", label: "发送 + 展示同时生效" },
+                  ]}
+                />
               </label>
               <label className="field">
                 正则内宏替换（substitute_regex）
-                <select
-                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-xs text-ui-ink"
-                  value={form.substitute_regex}
-                  onChange={(e) => setForm({ ...form, substitute_regex: Number(e.target.value) })}
-                >
-                  <option value={0}>0 · 不替换</option>
-                  <option value={1}>1 · 原文替换 {"{{user}} / {{char}}"}</option>
-                  <option value={2}>2 · 正则转义后替换</option>
-                </select>
+                <Select
+                  label="正则内宏替换"
+                  value={String(form.substitute_regex)}
+                  searchable={false}
+                  onChange={(val) => setForm({ ...form, substitute_regex: Number(val) })}
+                  options={[
+                    { value: "0", label: "0 · 不替换" },
+                    { value: "1", label: "1 · 原文替换 {{user}} / {{char}}" },
+                    { value: "2", label: "2 · 正则转义后替换" },
+                  ]}
+                />
               </label>
-              <div className="flex items-end pb-2">
-                <label className="flex items-center gap-2 text-xs cursor-pointer">
-                  <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
-                  <span>启用该规则</span>
+              <div className="flex items-end pb-1">
+                <label className="flex items-center gap-2.5 rounded-lg border border-ui-line bg-ui-inset px-3 py-2 text-xs text-ui-ink cursor-pointer w-full">
+                  <input type="checkbox" role="switch" className="ui-switch" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
+                  <span>{form.enabled ? "已启用规则" : "已停用规则"}</span>
                 </label>
               </div>
             </div>
@@ -584,7 +601,7 @@ export default function RegexRules() {
             </div>
 
             <label className="field">
-              剔除子串（trim_strings，每行一条，作用于 <code>{"{{match}}"}</code>）
+              <span>剔除子串（trim_strings，每行一条，作用于 <code>{"{{match}}"}</code>）</span>
               <textarea
                 rows={2}
                 className="font-mono text-xs"
@@ -595,14 +612,14 @@ export default function RegexRules() {
             </label>
 
             {/* Inline live tester for the rule currently being edited */}
-            <details className="rounded-lg border border-ui-line bg-ui-bg/40 p-3 text-xs">
-              <summary className="cursor-pointer font-medium text-ui-dim select-none">
+            <details className="ui-collapsible text-xs">
+              <summary className="font-medium text-ui-dim">
                 实时试跑当前编辑中的规则（保存前即时验证替换与 HTML 效果）
               </summary>
               <div className="mt-3 space-y-2.5">
                 <textarea
                   rows={3}
-                  className="w-full rounded border border-ui-line bg-ui-bg p-2 font-mono text-xs text-ui-ink"
+                  className="ui-textarea font-mono text-xs"
                   value={inlineSample}
                   onChange={(e) => setInlineSample(e.target.value)}
                   placeholder="粘贴样本文本测试当前正则…"
@@ -665,31 +682,31 @@ export default function RegexRules() {
               输入测试文本
               <textarea rows={4} value={testText} onChange={(e) => setTestText(e.target.value)} placeholder="粘贴一段 AI 回复或用户输入，测试当前列表中的启用规则效果…" />
             </label>
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px_auto] items-end">
               <label className="field">
                 作用位置
-                <select
-                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-xs text-ui-ink"
-                  value={testPlacement}
-                  onChange={(e) => setTestPlacement(Number(e.target.value))}
-                >
-                  {PLACEMENT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
+                <Select
+                  label="测试作用位置"
+                  value={String(testPlacement)}
+                  searchable={false}
+                  onChange={(val) => setTestPlacement(Number(val))}
+                  options={PLACEMENT_OPTIONS.map((opt) => ({ value: String(opt.value), label: opt.label }))}
+                />
               </label>
               <label className="field">
                 通道
-                <select
-                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-xs text-ui-ink"
+                <Select
+                  label="测试通道"
                   value={testChannel}
-                  onChange={(e) => setTestChannel(e.target.value as "display" | "prompt")}
-                >
-                  <option value="display">展示通道 (display)</option>
-                  <option value="prompt">发送前通道 (prompt)</option>
-                </select>
+                  searchable={false}
+                  onChange={(val) => setTestChannel(val as "display" | "prompt")}
+                  options={[
+                    { value: "display", label: "展示通道 (display)" },
+                    { value: "prompt", label: "发送前通道 (prompt)" },
+                  ]}
+                />
               </label>
-              <label className="field w-28">
+              <label className="field">
                 楼层深度
                 <input type="number" min={0} value={testDepth} onChange={(e) => setTestDepth(Math.max(0, Number(e.target.value) || 0))} />
               </label>

@@ -1,9 +1,10 @@
 # Local development runtime
 
-- In Windows Codex, start the shared development services with `pnpm dev:background`.
-  Check `pnpm dev:status` first; repeated starts are safe. The launcher exits when
-  its owning Codex desktop process exits. Services bind `0.0.0.0`; the frontend is
-  reachable at http://127.0.0.1:5173 and at `http://<LAN-IP>:5173` for other devices.
+- In Windows Codex or Antigravity, start the shared development services with
+  `pnpm dev:background`. Check `pnpm dev:status` first; repeated starts are safe.
+  The launcher exits when its owning desktop process (Codex or Antigravity) exits.
+  Services bind `0.0.0.0`; the frontend is reachable at http://127.0.0.1:5173 and at
+  `http://<LAN-IP>:5173` for other devices.
 - Keep this shared runtime alive while editing code. Backend Python changes reload
   automatically and Vite handles frontend updates. Do not start a second `pnpm dev`
   instance on the same ports or stop the shared service as routine test cleanup.

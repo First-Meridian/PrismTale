@@ -18,6 +18,7 @@ class LogOut(BaseModel):
     id: str
     session_id: str
     turn: int
+    kind: Optional[str] = None
     status: Optional[str] = None
     prompt_tokens: Optional[int] = None
     completion_tokens: Optional[int] = None
@@ -55,6 +56,19 @@ def _loads(raw: Any) -> Optional[Dict[str, Any]]:
 def public(row: Dict[str, Any]) -> Dict[str, Any]:
     raw_req = row.get("request_json")
     pruned = raw_req == store.PRUNED_LOG_PAYLOAD
+    req = None if pruned else _loads(raw_req)
+    report = _loads(row.get("assemble_report"))
+    kind: Optional[str] = None
+    if isinstance(req, dict):
+        raw_kind = req.get("kind")
+        if isinstance(raw_kind, str) and raw_kind:
+            kind = raw_kind
+        elif req.get("protocol") == "summary":
+            kind = "summary"
+    if kind is None and isinstance(report, dict):
+        raw_kind = report.get("kind")
+        if isinstance(raw_kind, str) and raw_kind:
+            kind = raw_kind
     resp = _loads(row.get("response_json"))
     usage = (resp or {}).get("usage") if isinstance(resp, dict) else None
     cached_tokens = usage.get("cached_tokens") if isinstance(usage, dict) and isinstance(usage.get("cached_tokens"), int) else None
@@ -62,6 +76,7 @@ def public(row: Dict[str, Any]) -> Dict[str, Any]:
         "id": row["id"],
         "session_id": row["session_id"],
         "turn": row["turn"],
+        "kind": kind,
         "status": row.get("status"),
         "prompt_tokens": row.get("prompt_tokens"),
         "completion_tokens": row.get("completion_tokens"),

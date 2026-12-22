@@ -11,10 +11,13 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
@@ -102,13 +105,14 @@ def read_state():
 def services_ready(state):
     for port, path in ((state.get("server_port", 8000), "/api/health"),
                        (state.get("web_port", 5173), "/")):
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=0.5)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3.0)
         try:
-            connection.request("GET", path)
+            connection.request("GET", path, headers={"Connection": "close"})
             response = connection.getresponse()
+            body = response.read()
             if response.status != 200:
                 return False
-            if path == "/api/health" and json.loads(response.read()).get("status") != "ok":
+            if path == "/api/health" and json.loads(body).get("status") != "ok":
                 return False
         except (OSError, ValueError, http.client.HTTPException):
             return False
@@ -137,31 +141,76 @@ def save_state(state):
             time.sleep(0.05)
 
 
+def select_desktop_owner(ancestors):
+    """Return the top-most supported desktop PID (Codex or Antigravity) from child-to-root ancestors."""
+    family = None
+    owner_pid = None
+    for entry in ancestors:
+        pid = entry.get("ProcessId")
+        name = (entry.get("Name") or "").lower()
+        path = entry.get("ExecutablePath") or ""
+        in_resources = bool(re.search(r"[\\/]resources[\\/]", path, re.IGNORECASE))
+        matched = None
+        if not in_resources:
+            if name in ("chatgpt.exe", "codex.exe") and "codex" in path.lower():
+                matched = "codex"
+            elif name == "antigravity.exe":
+                matched = "antigravity"
+        if matched is not None:
+            if family is None:
+                family = matched
+            if matched == family and isinstance(pid, int) and pid > 0:
+                owner_pid = pid
+        elif family is not None:
+            break
+    if owner_pid is None:
+        raise RuntimeError(
+            "Cannot find a supported desktop process (Codex or Antigravity); use --owner-pid explicitly."
+        )
+    return owner_pid
+
+
 def desktop_owner():
-    # Inspect only our ancestors, including builds whose desktop is ChatGPT.exe.
+    # Inspect only our ancestors to find the owning desktop app (Codex / ChatGPT or Antigravity).
     script = r"""
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $processId = %d
-while ($processId -gt 0) {
+$seen = [System.Collections.Generic.HashSet[int]]::new()
+$ancestors = [System.Collections.Generic.List[object]]::new()
+while ($processId -gt 0 -and $seen.Add($processId)) {
     $entry = Get-CimInstance Win32_Process -Filter "ProcessId = $processId"
     if (-not $entry) { break }
-    if ($entry.Name -in @('ChatGPT.exe', 'Codex.exe') -and
-        $entry.ExecutablePath -notmatch '[\\/]resources[\\/]' -and
-        $entry.ExecutablePath -match 'Codex') {
-        Write-Output $entry.ProcessId
-        exit 0
-    }
-    $processId = $entry.ParentProcessId
+    $ancestors.Add(@{
+        ProcessId = [int]$entry.ProcessId
+        Name = [string]$entry.Name
+        ExecutablePath = [string]$entry.ExecutablePath
+    })
+    $processId = [int]$entry.ParentProcessId
 }
-exit 1
+@{ ancestors = $ancestors } | ConvertTo-Json -Compress -Depth 3
 """ % os.getpid()
     result = subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-        capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        creationflags=subprocess.CREATE_NO_WINDOW,
         timeout=30,
     )
-    if result.returncode or not result.stdout.strip().isdigit():
-        raise RuntimeError("Cannot find the Codex desktop process; use --owner-pid explicitly.")
-    return int(result.stdout.strip())
+    if result.returncode or not result.stdout.strip():
+        raise RuntimeError(
+            "Cannot inspect ancestor processes; use --owner-pid explicitly."
+        )
+    payload = json.loads(result.stdout)
+    ancestors = payload.get("ancestors", []) if isinstance(payload, dict) else payload
+    if isinstance(ancestors, dict):
+        ancestors = [ancestors]
+    return select_desktop_owner(ancestors)
+
+
+def reload_paths():
+    reload_root = os.environ.get("APP_DEV_RELOAD_ROOT")
+    if reload_root:
+        return [Path(reload_root)]
+    return [path for path in (ROOT / "apps/server/app", ROOT / "packages/engine") if path.exists()]
 
 
 def service_command(name, node, host, server_port, web_port, stop_event=None):
@@ -175,6 +224,95 @@ def service_command(name, node, host, server_port, web_port, stop_event=None):
         node, str(ROOT / "apps/web/node_modules/vite/bin/vite.js"),
         "--host", host, "--port", str(web_port), "--strictPort",
     ], ROOT / "apps/web"
+
+
+def stop_uvicorn(child, stop, api, timeout=10):
+    try:
+        if child.poll() is None:
+            checked(api.SetEvent(stop))
+            try:
+                child.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                print("[server] Shutdown timed out; terminating worker", flush=True)
+                child.terminate()
+                try:
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait(timeout=5)
+    finally:
+        api.CloseHandle(stop)
+
+
+def dev_server(args, api):
+    """Run the backend in the foreground with event-based reloads (no Ctrl+C broadcast)."""
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", args.server_port)) == 0:
+            raise RuntimeError(f"Port {args.server_port} is occupied; stop the old dev server first.")
+    job = own_process_tree(api)
+    stopping = threading.Event()
+
+    def handle_signal(_signum, _frame):
+        stopping.set()
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, handle_signal)
+
+    from watchfiles import PythonFilter, watch
+
+    paths = reload_paths()
+    print(f"[server] Watching for Python changes in: {[str(p) for p in paths]}", flush=True)
+    seq = 0
+    child = None
+    stop = None
+    try:
+        while not stopping.is_set():
+            seq += 1
+            stop_name = PREFIX + f"-dev-reload-{os.getpid()}-{seq}"
+            stop = checked(api.CreateEventW(None, True, False, stop_name))
+            command, cwd = service_command(
+                "server", args.node, args.host, args.server_port, args.web_port, stop_name,
+            )
+            child = subprocess.Popen(
+                command, cwd=cwd, stdin=subprocess.DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            print(f"[server] worker pid={child.pid}", flush=True)
+            reloading = False
+            waiting_for_fix = False
+            for changes in watch(
+                *paths,
+                watch_filter=PythonFilter(), debounce=500, rust_timeout=500,
+                yield_on_timeout=True, stop_event=stopping, raise_interrupt=False,
+            ):
+                if stopping.is_set():
+                    break
+                if child.poll() is not None:
+                    if not waiting_for_fix:
+                        print(
+                            f"[server] worker exited ({child.returncode}); waiting for Python changes to reload...",
+                            flush=True,
+                        )
+                        waiting_for_fix = True
+                    if changes:
+                        print("[server] Python changes detected; restarting worker", flush=True)
+                        reloading = True
+                        break
+                    continue
+                if changes:
+                    print("[server] Python changes detected; requesting reload", flush=True)
+                    reloading = True
+                    break
+            stop_uvicorn(child, stop, api, timeout=10 if reloading else 5)
+            child = None
+            stop = None
+            if not reloading:
+                break
+    finally:
+        if child is not None and stop is not None:
+            stop_uvicorn(child, stop, api, timeout=5)
+    # Keep the job open until interpreter exit, so any descendants are terminated.
+    return 0 if job else 0
 
 
 def service(args, api):
@@ -194,11 +332,8 @@ def service(args, api):
 
         # Uvicorn's Windows reloader broadcasts Ctrl+C, which is unreliable in
         # detached consoles. Request shutdown with a private event instead.
-        reload_root = os.environ.get("APP_DEV_RELOAD_ROOT")
-        reload_paths = ([Path(reload_root)] if reload_root else
-                        [ROOT / "apps/server/app", ROOT / "packages/engine"])
         for changes in watch(
-            *reload_paths,
+            *reload_paths(),
             watch_filter=PythonFilter(), debounce=500, rust_timeout=500,
             yield_on_timeout=True,
         ):
@@ -267,6 +402,8 @@ def launch_independent(command):
     # The Windows broker creates the supervisor outside that process/job tree.
     # Send the environment via stdin, never through command-line text or files.
     script = r"""
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'
 $config = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{
@@ -288,7 +425,7 @@ Write-Output $result.ProcessId
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
         input=json.dumps({"command": subprocess.list2cmdline(command), "cwd": str(ROOT),
                           "environment": [f"{key}={value}" for key, value in os.environ.items()]}),
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     if result.returncode or not result.stdout.strip().isdigit():
@@ -338,7 +475,10 @@ def start(args, api):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("start", "status", "stop", "_run", "_service", "_uvicorn"))
+    parser.add_argument(
+        "action",
+        choices=("start", "status", "stop", "_run", "_service", "_uvicorn", "_dev_server"),
+    )
     parser.add_argument("--owner-pid", type=int)
     parser.add_argument("--node")
     parser.add_argument("--host", default=DEFAULT_HOST)
@@ -376,6 +516,8 @@ def main():
         return 0
     if args.action == "_service":
         return service(args, api)
+    if args.action == "_dev_server":
+        return dev_server(args, api)
     if args.action == "_run":
         with (RUNTIME / "supervisor.log").open("a", encoding="utf-8", buffering=1) as log:
             sys.stdout = sys.stderr = log

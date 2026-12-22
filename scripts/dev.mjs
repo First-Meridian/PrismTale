@@ -18,6 +18,22 @@ function spawnServer() {
     console.error(`[server] missing ${py}\n[server] run: uv sync`);
     process.exit(1);
   }
+  if (isWin) {
+    // Uvicorn's built-in Windows reloader broadcasts CTRL_C_EVENT to the shared
+    // console, which kills sibling dev processes and host tools (e.g. Antigravity).
+    return spawn(
+      py,
+      [
+        path.join(root, "scripts/dev_background.py"),
+        "_dev_server",
+        "--host",
+        host,
+        "--server-port",
+        "8000",
+      ],
+      { cwd: root, stdio: "inherit" },
+    );
+  }
   return spawn(
     py,
     ["-m", "uvicorn", "app.main:app", "--reload", "--host", host, "--port", "8000"],

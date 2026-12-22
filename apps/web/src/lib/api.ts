@@ -28,6 +28,12 @@ export type Run = Schema["RunOut"];
 export type RunEvent = Schema["RunEventOut"];
 export type RunTrace = Schema["RunTraceOut"];
 export type ContextSettings = Schema["ContextSettings"];
+export type SummarySnapshot = Schema["SummarySnapshot"];
+export type SummaryChunk = Schema["SummaryChunk"];
+export type SummaryRestoreOut = Schema["SummaryRestoreOut"];
+export type LoreMemoryDraftEntry = Schema["LoreMemoryDraftEntry"];
+export type ChunkArchivePreviewOut = Schema["ChunkArchivePreviewOut"];
+export type ChunkArchiveCommitOut = Schema["ChunkArchiveCommitOut"];
 export type ContextPreview = Schema["ContextPreviewOut"];
 export type SessionPreset = Schema["SessionPresetOut"];
 export type DocumentMessagePatch = Schema["DocumentMessagePatch"];
@@ -341,7 +347,67 @@ export const api = {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     }).then((r) => readJson<SessionReplaceApply>(r)),
   contextPreview: (sessionId: string, text: string, direction = "") => fetch(`/api/sessions/${sessionId}/context/preview`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, ...(direction.trim() ? { direction: direction.trim() } : {}) }) }).then((r) => readJson<ContextPreview>(r)),
-  summarize: (sessionId: string, keep_turns: number) => fetch(`/api/sessions/${sessionId}/context/summarize`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ request_id: randomUuid(), keep_turns }) }).then((r) => readJson<Run>(r)),
+  summarize: (
+    sessionId: string,
+    options?: number | { keep_turns?: number; chunk_turns?: number; action?: "rolling" | "chunk" | "chunk_all" },
+  ) => {
+    const payload =
+      typeof options === "number"
+        ? { request_id: randomUuid(), keep_turns: options }
+        : { request_id: randomUuid(), ...(options ?? {}) };
+    return fetch(`/api/sessions/${sessionId}/context/summarize`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then((r) => readJson<Run>(r));
+  },
+  stopSummary: (sessionId: string) =>
+    fetch(`/api/sessions/${sessionId}/context/summarize/stop`, { method: "POST" }).then((r) =>
+      readJson<{ cancelling: boolean }>(r),
+    ),
+  recomputeSummaryChunk: (sessionId: string, chunkId: string) =>
+    fetch(`/api/sessions/${sessionId}/context/chunks/${encodeURIComponent(chunkId)}/recompute`, {
+      method: "POST",
+    }).then((r) => readJson<Run>(r)),
+  patchSummaryChunk: (
+    sessionId: string,
+    chunkId: string,
+    body: Schema["SummaryChunkPatchIn"],
+  ) =>
+    fetch(`/api/sessions/${sessionId}/context/chunks/${encodeURIComponent(chunkId)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => readJson<Session>(r)),
+  deleteSummaryChunk: (sessionId: string, chunkId: string, deleteLoreEntries = false) =>
+    fetch(
+      `/api/sessions/${sessionId}/context/chunks/${encodeURIComponent(chunkId)}${deleteLoreEntries ? "?delete_lore_entries=true" : ""}`,
+      { method: "DELETE" },
+    ).then((r) => readJson<Session>(r)),
+  previewChunkArchive: (sessionId: string, chunkId: string, splitTopics = false) =>
+    fetch(`/api/sessions/${sessionId}/context/chunks/${encodeURIComponent(chunkId)}/archive/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ split_topics: splitTopics }),
+    }).then((r) => readJson<ChunkArchivePreviewOut>(r)),
+  commitChunkArchive: (
+    sessionId: string,
+    chunkId: string,
+    body: Schema["ChunkArchiveCommitIn"],
+  ) =>
+    fetch(`/api/sessions/${sessionId}/context/chunks/${encodeURIComponent(chunkId)}/archive/commit`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => readJson<ChunkArchiveCommitOut>(r)),
+  restoreSummarySnapshot: (sessionId: string, snapshotId: string) =>
+    fetch(`/api/sessions/${sessionId}/context/summary-history/${encodeURIComponent(snapshotId)}/restore`, {
+      method: "POST",
+    }).then((r) => readJson<SummaryRestoreOut>(r)),
+  deleteSummarySnapshot: (sessionId: string, snapshotId: string) =>
+    fetch(`/api/sessions/${sessionId}/context/summary-history/${encodeURIComponent(snapshotId)}`, {
+      method: "DELETE",
+    }).then((r) => readJson<Session>(r)),
   migrateProvider: (id: string, target_provider_id: string, model: string) => fetch(`/api/providers/${id}/migrate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ target_provider_id, model }) }).then((r) => readJson<{ migrated: number }>(r)),
   getGlobalMacros: () =>
     fetch("/api/settings/macros").then((r) => readJson<{ macros: Record<string, string> }>(r)),

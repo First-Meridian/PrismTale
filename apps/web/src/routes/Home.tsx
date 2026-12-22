@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, ChevronDown, Layers, LoaderCircle, SlidersHorizontal } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Layers, LoaderCircle, MessageSquare, Pin, Play, SlidersHorizontal, Sparkles, UserRound, Users, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, lorebooksApi, presetsApi } from "../lib/api";
 import { Dialog } from "../components/Dialog";
@@ -20,6 +20,7 @@ export default function Home() {
 
   const providers = useQuery({ queryKey: ["providers"], queryFn: api.listProviders });
   const presets = useQuery({ queryKey: ["presets"], queryFn: presetsApi.list });
+  const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.listSessions });
 
   const [model, setModel] = useState(() => localStorage.getItem("app-last-model") || "");
   const [customModel, setCustomModel] = useState<string | null>(null);
@@ -80,22 +81,34 @@ export default function Home() {
     : availableGreetings.find((item) => item.value === greetingChoice) ?? (greetingChoice === "auto" ? availableGreetings[0] ?? null : null);
 
   const create = useMutation({
-    mutationFn: ({ text }: { text: string; direction?: string }) =>
-      api.createSession({
+    mutationFn: ({
+      text,
+      characterIdsOverride,
+      greetingOverride,
+    }: {
+      text: string;
+      direction?: string;
+      characterIdsOverride?: string[];
+      greetingOverride?: { cardId: string; cardName: string; index: number } | null;
+    }) => {
+      const effectiveCharacters = characterIdsOverride ?? characterIds;
+      const effectiveGreeting = greetingOverride !== undefined ? greetingOverride : resolvedGreeting;
+      return api.createSession({
         provider_id: providerId,
         model: effectiveModel.trim(),
-        title: text ? text.slice(0, 36) : resolvedGreeting ? `${resolvedGreeting.cardName} · 新对话` : "新会话",
+        title: text ? text.slice(0, 36) : effectiveGreeting ? `${effectiveGreeting.cardName} · 新对话` : "新会话",
         preset_id: presetId || null,
         user_card_id: userCardId || null,
-        character_ids: characterIds,
+        character_ids: effectiveCharacters,
         world_card_id: worldCardId || null,
         style_card_id: styleCardId || null,
         ...(lorebookIds.length > 0 ? { lorebook_ids: lorebookIds } : {}),
         seed: seed.trim() === "" ? null : Number(seed),
         ...(protocol ? { protocol } : {}),
         ...(streamMode === "default" ? {} : { stream: streamMode === "on" }),
-        ...(resolvedGreeting ? { greeting_card_id: resolvedGreeting.cardId, greeting_index: resolvedGreeting.index } : {}),
-      }),
+        ...(effectiveGreeting ? { greeting_card_id: effectiveGreeting.cardId, greeting_index: effectiveGreeting.index } : {}),
+      });
+    },
     onSuccess: (session, payload) => {
       localStorage.setItem("app-last-provider", session.provider_id ?? "");
       localStorage.setItem("app-last-model", session.model);
@@ -132,6 +145,37 @@ export default function Home() {
       create.mutate({ text: input.trim(), direction: direction.trim() || undefined });
     }
   };
+  const handlePresetChange = (id: string) => {
+    setPresetId(id);
+    setUserCardId("");
+    setCharacterIds([]);
+    setWorldCardId("");
+    setStyleCardId("");
+    setGreetingChoice("auto");
+  };
+  const canPickCharacters = !presetId || Boolean(slots?.character_profiles?.available);
+  const canPickUser = !presetId || Boolean(slots?.user_profile?.available);
+  const canPickWorld = !presetId || Boolean(slots?.world_background?.available);
+  const canPickStyle = !presetId || Boolean(slots?.writing_style?.available);
+  const toggleCharacterCard = (id: string) => {
+    if (!canPickCharacters || create.isPending) return;
+    if (id === userCardId) setUserCardId("");
+    setCharacterIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+    if (greetingChoice !== "none") setGreetingChoice("auto");
+  };
+  const quickLaunchCharacter = (card: NonNullable<typeof cards.data>["items"][number]) => {
+    if (!providerId || !effectiveModel.trim() || !validSeed || !canPickCharacters || create.isPending) return;
+    const firstGreeting = card.greetings?.[0];
+    const nextChars = characterIds.includes(card.id) ? characterIds : [card.id];
+    create.mutate({
+      text: "",
+      characterIdsOverride: nextChars,
+      greetingOverride: firstGreeting ? { cardId: card.id, cardName: card.name, index: firstGreeting.index } : null,
+    });
+  };
+  const quickCharacters = (cards.data?.items ?? []).slice(0, 6);
+  const recentSessions = (sessions.data?.items ?? []).slice(0, 3);
+  const advancedCount = Number(Boolean(protocol)) + Number(streamMode !== "default") + lorebookIds.length + Number(Boolean(worldCardId)) + Number(Boolean(styleCardId));
 
   return (
     <section className="new-conversation">
@@ -146,13 +190,57 @@ export default function Home() {
             options={models.map((item) => ({ value: item, label: item.split("/").pop() || item, description: item.includes("/") ? item : undefined }))}
             onChange={setModel} /> : <input aria-label="模型名称" placeholder="输入模型名称" value={effectiveModel} disabled={create.isPending} onChange={(event) => setCustomModel(event.target.value)} />}
         </div>
-        <button className="icon-button" title="对话选项" aria-label="对话选项" onClick={() => setOptionsOpen(true)}><SlidersHorizontal size={17} /></button>
+        <button type="button" className="btn subtle btn-sm" title="全部会话选项（协议、流式、世界书、开场白、随机种子）" aria-label="对话选项" onClick={() => setOptionsOpen(true)}>
+          <SlidersHorizontal size={15} />
+          <span className="hidden sm:inline">高级选项</span>
+          {advancedCount > 0 && <span className="badge badge-accent text-[10px] !py-0 !px-1.5">{advancedCount}</span>}
+        </button>
       </header>
       <div className="new-conversation-center">
-        <div className="new-conversation-content">
-          <h1>有什么可以帮你？</h1>
+        <div className="new-conversation-content home-studio-content">
+          <div className="home-hero-heading">
+            <span className="home-hero-badge" aria-hidden="true"><Layers size={21} strokeWidth={1.9} /></span>
+            <h1>有什么可以帮你？</h1>
+            <p className="home-hero-sub">
+              {selectedPreset
+                ? `已选预设「${selectedPreset.name}」${selectedCharacters.length ? ` · ${selectedCharacters.length} 位出场角色` : ""}`
+                : selectedCharacters.length
+                  ? `已选 ${selectedCharacters.map((c) => c.name).join("、")}${resolvedGreeting ? " · 可直接携带开场白开聊" : ""}`
+                  : "快速选择预设与角色卡，或直接输入开始自由对话"}
+            </p>
+          </div>
+
           <form className="composer home-composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
-            <textarea ref={textarea} rows={3} aria-label="第一条消息" placeholder="输入消息…" value={input} disabled={create.isPending}
+            {selectedCharacters.length > 0 && (
+              <div className="home-selected-strip" aria-label="已选出场角色">
+                <span className="text-[11px] text-ui-dim inline-flex items-center gap-1 shrink-0"><Users size={12} />出场：</span>
+                {selectedCharacters.map((card) => (
+                  <span key={card.id} className="home-selected-chip">
+                    {card.avatar_url && <img src={card.avatar_url} alt="" className="home-chip-avatar" />}
+                    <span>{card.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`移除角色 ${card.name}`}
+                      onClick={() => toggleCharacterCard(card.id)}
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+                {resolvedGreeting && (
+                  <button
+                    type="button"
+                    className="btn primary btn-sm ml-auto !py-1 !px-2.5 !text-[11.5px]"
+                    disabled={!ready}
+                    onClick={() => create.mutate({ text: "" })}
+                  >
+                    <Play size={11} fill="currentColor" />
+                    <span>带开场白开聊</span>
+                  </button>
+                )}
+              </div>
+            )}
+            <textarea ref={textarea} rows={3} aria-label="第一条消息" placeholder={resolvedGreeting ? "输入你的第一句开场，或点击上方「带开场白开聊」直接进入剧情…" : "输入消息…"} value={input} disabled={create.isPending}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); send(); } }} />
             {directionOpen && <div className="composer-direction">
@@ -185,29 +273,192 @@ export default function Home() {
               />
             </div>}
             <div className="composer-bottom">
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <button type="button" className="composer-preset" onClick={() => setOptionsOpen(true)} title="对话选项"><Layers size={15} /><span>{selectedPreset?.name || "无预设"}</span><ChevronDown size={12} /></button>
+              <div className="home-inline-pills">
+                <div className="home-pill-select" title="选择会话预设">
+                  <Layers size={13} className="text-ui-dim shrink-0" />
+                  <Select
+                    label="预设"
+                    variant="ghost"
+                    value={presetId}
+                    disabled={create.isPending}
+                    searchable
+                    options={[
+                      { value: "", label: "无预设" },
+                      ...(presets.data?.items ?? []).map((p) => ({
+                        value: p.id,
+                        label: p.name,
+                        description: `v${p.version} · ${p.protocol === "classic_chat" ? "经典多轮" : "工具上下文"}`,
+                      })),
+                    ]}
+                    onChange={handlePresetChange}
+                  />
+                </div>
+                {(cards.data?.items ?? []).length > 0 && canPickUser && (
+                  <div className="home-pill-select" title="选择你的用户人设卡">
+                    <UserRound size={13} className="text-ui-dim shrink-0" />
+                    <Select
+                      label="用户人设"
+                      variant="ghost"
+                      value={userCardId}
+                      disabled={create.isPending}
+                      searchable
+                      options={[
+                        { value: "", label: "默认用户" },
+                        ...(cards.data?.items ?? [])
+                          .filter((c) => !characterIds.includes(c.id))
+                          .map((c) => ({ value: c.id, label: c.name })),
+                      ]}
+                      onChange={setUserCardId}
+                    />
+                  </div>
+                )}
+                {(worlds.data?.items ?? []).length > 0 && canPickWorld && (
+                  <div className="home-pill-select hidden sm:inline-flex" title="选择世界观设定">
+                    <Select
+                      label="世界观"
+                      variant="ghost"
+                      value={worldCardId}
+                      disabled={create.isPending}
+                      options={[
+                        { value: "", label: "世界观：无" },
+                        ...(worlds.data?.items ?? []).map((w) => ({ value: w.id, label: `世界观：${w.name}` })),
+                      ]}
+                      onChange={setWorldCardId}
+                    />
+                  </div>
+                )}
+                {(styles.data?.items ?? []).length > 0 && canPickStyle && (
+                  <div className="home-pill-select hidden md:inline-flex" title="选择文风设定">
+                    <Select
+                      label="文风"
+                      variant="ghost"
+                      value={styleCardId}
+                      disabled={create.isPending}
+                      options={[
+                        { value: "", label: "文风：无" },
+                        ...(styles.data?.items ?? []).map((s) => ({ value: s.id, label: `文风：${s.name}` })),
+                      ]}
+                      onChange={setStyleCardId}
+                    />
+                  </div>
+                )}
                 <button type="button" className={`copy-button ${direction.trim() ? "composer-direction-active" : ""}`} aria-expanded={directionOpen} onClick={() => setDirectionOpen((open) => !open)}>
+                  <Sparkles size={13} />
+                  <span>{direction.trim() ? "已设指导" : "本轮指导"}</span>
+                </button>
+                <button type="button" className="copy-button" onClick={() => setOptionsOpen(true)} title="打开完整对话选项（协议、世界书、开场白、随机种子）">
                   <SlidersHorizontal size={13} />
-                  <span>{direction.trim() ? "已设本轮指导" : "本轮指导"}</span>
+                  <span>更多</span>
                 </button>
               </div>
               <button className="send-button" type="submit" aria-label="发送消息" title="发送消息" disabled={!ready || !input.trim()}>{create.isPending ? <LoaderCircle size={17} className="animate-spin" /> : <ArrowUp size={18} />}</button>
             </div>
           </form>
+
           {providers.error && <p className="error-banner">供应商加载失败：{providers.error.message}<button className="text-button" onClick={() => void providers.refetch()}>重试</button></p>}
           {providers.data && !providerList.length && <p className="setup-hint">连接模型后即可开始。<Link to="/providers">添加供应商</Link></p>}
           {!validSeed && <p className="error-banner">随机种子必须为整数。<button className="text-button" onClick={() => setOptionsOpen(true)}>修改选项</button></p>}
           {!validCards && <p className="error-banner">所选资料或填充位置不可用。<button className="text-button" onClick={() => setOptionsOpen(true)}>修改资料选择</button></p>}
           {create.error && <p className="error-banner" role="alert">{create.error.message}</p>}
           {draftError && <p className="error-banner">{draftError}</p>}
-          <p className="new-conversation-hint">Enter 发送 · Shift + Enter 换行</p>
+
+          {/* Quick-Start Character Cards */}
+          {quickCharacters.length > 0 && canPickCharacters && (
+            <section className="home-section" aria-label="快速开局角色">
+              <div className="home-section-head">
+                <h2>快速开局角色</h2>
+                <Link to="/characters" className="home-section-link">
+                  <span>全部角色（{cards.data?.items.length ?? 0}）</span>
+                  <ArrowRight size={13} />
+                </Link>
+              </div>
+              <div className="home-char-grid">
+                {quickCharacters.map((card) => {
+                  const isPicked = characterIds.includes(card.id);
+                  const greetingCount = card.greetings?.length ?? 0;
+                  const monogram = (card.name.trim()[0] || "?").toUpperCase();
+                  return (
+                    <div key={card.id} className={`home-char-card ${isPicked ? "is-selected" : ""}`}>
+                      <button
+                        type="button"
+                        className="home-char-card-main"
+                        aria-pressed={isPicked}
+                        disabled={create.isPending}
+                        onClick={() => toggleCharacterCard(card.id)}
+                      >
+                        <div className="home-char-avatar">
+                          {card.avatar_url ? (
+                            <img src={card.avatar_url} alt={card.name} loading="lazy" />
+                          ) : (
+                            <span>{monogram}</span>
+                          )}
+                          {isPicked && (
+                            <span className="home-char-check" aria-hidden="true"><Check size={11} /></span>
+                          )}
+                        </div>
+                        <div className="home-char-meta">
+                          <div className="home-char-name">{card.name}</div>
+                          <div className="home-char-sub">
+                            {(card.tags ?? []).length > 0
+                              ? card.tags!.slice(0, 2).join(" · ")
+                              : card.content.replace(/\s+/g, " ").slice(0, 36) || "角色设定卡"}
+                          </div>
+                        </div>
+                      </button>
+                      <div className="home-char-foot">
+                        <span className="text-[11px] text-ui-dim">
+                          {greetingCount > 0 ? `${greetingCount} 条开场白` : "点击加入出场"}
+                        </span>
+                        {greetingCount > 0 && (
+                          <button
+                            type="button"
+                            className="home-char-launch"
+                            disabled={!providerId || !effectiveModel.trim() || !validSeed || create.isPending}
+                            title={`使用「${card.name}」的开场白立即开始新对话`}
+                            onClick={() => quickLaunchCharacter(card)}
+                          >
+                            <Play size={10} fill="currentColor" />
+                            <span>开聊</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Continue Recent Sessions */}
+          {recentSessions.length > 0 && (
+            <section className="home-section" aria-label="继续最近对话">
+              <div className="home-section-head">
+                <h2>继续最近对话</h2>
+              </div>
+              <div className="home-recent-grid">
+                {recentSessions.map((item) => (
+                  <Link key={item.id} to={`/chat/${item.id}`} className="home-recent-card">
+                    <span className="home-recent-icon">
+                      {item.pinned ? <Pin size={13} /> : <MessageSquare size={13} />}
+                    </span>
+                    <span className="home-recent-copy">
+                      <span className="home-recent-title">{item.title || "未命名会话"}</span>
+                      <span className="home-recent-model">{item.model.split("/").pop() || item.model}</span>
+                    </span>
+                    <ArrowRight size={13} className="text-ui-dim shrink-0" />
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <p className="new-conversation-hint">Enter 发送 · Shift + Enter 换行 · Ctrl K 全局命令面板</p>
         </div>
       </div>
 
       {optionsOpen && <Dialog title="对话选项" onClose={() => setOptionsOpen(false)}>
         <div className="space-y-5">
-          <label className="field">预设<Select label="预设" value={presetId} onChange={(id) => { setPresetId(id); setUserCardId(""); setCharacterIds([]); setWorldCardId(""); setStyleCardId(""); setGreetingChoice("auto"); }} disabled={create.isPending} searchable
+          <label className="field">预设<Select label="预设" value={presetId} onChange={handlePresetChange} disabled={create.isPending} searchable
             options={[{ value: "", label: "纯对话 · 不使用预设" }, ...(presets.data?.items ?? []).map((preset) => ({ value: preset.id, label: preset.name, description: `v${preset.version} · ${preset.layers} 块 · ${preset.fragments} 层 · ${preset.protocol === "classic_chat" ? "经典多轮" : "工具上下文"}` }))]} /></label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="field">对话协议
@@ -273,7 +524,12 @@ export default function Home() {
                 {(lorebooksQuery.data?.items ?? []).filter((b) => b.scope === "session").map((book) => {
                   const checked = lorebookIds.includes(book.id);
                   return (
-                    <label key={book.id} className="flex items-center gap-1.5 rounded border border-ui-line bg-ui-panel px-2.5 py-1 text-xs cursor-pointer">
+                    <label
+                      key={book.id}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs cursor-pointer transition ${
+                        checked ? "border-ui-accent/50 bg-ui-accent/10 text-ui-ink" : "border-ui-line bg-ui-panel text-ui-dim hover:border-ui-line"
+                      }`}
+                    >
                       <input
                         type="checkbox"
                         checked={checked}

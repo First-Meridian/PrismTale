@@ -32,7 +32,10 @@ class Fake:
     async def stream(self, **kwargs):
         if self.capture is not None:
             self.capture.append(kwargs)
-        if kwargs.get("tools"):
+        tool_names = [t["function"]["name"] for t in (kwargs.get("tools") or [])]
+        if "submit_summary" in tool_names:
+            yield Event(type="tool_delta", tool_deltas=[ToolCallDelta(0, "sum", "submit_summary", '{"summary":' + json.dumps(self.text)[:-1])])
+        elif kwargs.get("tools"):
             yield Event(type="tool_delta", tool_deltas=[ToolCallDelta(0, "reply", "submit_reply", '{"content":' + json.dumps(self.text)[:-1])])
         else:
             yield Event(type="text", text=self.text)
@@ -40,7 +43,9 @@ class Fake:
             await self.gate.wait()
         if self.error:
             raise ProviderError("provider_error", "test failure", True)
-        if kwargs.get("tools"):
+        if "submit_summary" in tool_names:
+            yield tool("submit_summary", {"summary": self.text})
+        elif kwargs.get("tools"):
             yield tool("submit_reply", {"content": self.text})
 
 

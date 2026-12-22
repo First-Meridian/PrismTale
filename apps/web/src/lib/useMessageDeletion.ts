@@ -26,7 +26,7 @@ export function useMessageDeletion(sessionId: string) {
         if (!current) return current;
         const context = JSON.parse(current);
         context.messages = context.messages.filter((item: { id: string }) => !removed.has(item.id));
-        delete context.summary;
+        if (result.summary_invalidated !== false) delete context.summary;
         return JSON.stringify(context);
       });
       for (const key of ["runs", "user-runs"]) queryClient.setQueriesData<{ items: Run[] }>({ queryKey: [key, sessionId] },

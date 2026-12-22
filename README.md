@@ -56,12 +56,12 @@ cd apps/web && pnpm i && pnpm dev
 
 后端启动时自动执行数据库迁移。
 
-### Windows / Codex 后台运行
+### Windows 后台运行（Codex / Antigravity）
 
-在 Codex 的项目终端执行 `pnpm dev:background`，前后端以无可见控制台窗口的方式运行，
+在 Codex 或 Antigravity 的项目终端执行 `pnpm dev:background`，前后端以无可见控制台窗口的方式运行，
 本机访问地址为 `http://127.0.0.1:5173/`，局域网设备使用 `http://<本机IP>:5173/`。
 默认监听 `0.0.0.0`；重复执行不会创建多份服务。
-启动器会自动找到当前 Codex 桌面进程；退出该应用时，项目的后台进程一起停止。
+启动器会自动找到当前 Codex 或 Antigravity 桌面主进程；退出该应用时，项目的后台进程一起停止。
 服务通过 Windows 进程管理接口创建，独立于启动终端的进程树和 Job Object；
 关闭启动终端不会触发项目进程清理。启动命令会等待页面和健康接口就绪，
 `dev:status` 的 `running` 表示守护进程存活，`ready` 表示前后端实际可以访问。
@@ -73,8 +73,9 @@ cd apps/web && pnpm i && pnpm dev
 
 前端保留热更新，后端代码修改会触发短暂重载，正在执行的请求仍可能中断。
 服务进程退出后会自动重试启动；若代码存在错误，修复后才能恢复可用。
-Windows 上 Uvicorn 自带重载会广播 `Ctrl+C`，后台模式改用独立文件监听和专用停止信号，
-避免连带关闭前端或其他对话。后台模式占用固定端口，请勿同时运行普通 `pnpm dev`，
+Windows 上 Uvicorn 自带重载会向共享控制台广播 `Ctrl+C`，不仅可能连带关闭前端，
+还可能意外中断宿主进程（如 Antigravity 的 `language_server`）；因此后台模式和 Windows 下的
+`pnpm dev` 均改用独立文件监听与专用停止信号。后台模式占用固定端口，请勿同时运行普通 `pnpm dev`，
 也不要按进程名批量结束 `node.exe` 或 `python.exe`。
 
 ### 局域网访问

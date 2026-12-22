@@ -3,6 +3,7 @@ import { BookOpen, Copy, Download, FlaskConical, Pencil, Plus, Search, Settings2
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
+import { Select } from "../components/Select";
 import { api, lorebooksApi, type LorebookConfig, type LorebookDetail, type LorebookTestOut, type LoreEntry, type LoreEntryIn } from "../lib/api";
 
 function mergeBookConfig(base: LorebookConfig | undefined, patch: Partial<LorebookConfig>): LorebookConfig {
@@ -443,8 +444,8 @@ export default function Lorebooks() {
 
       <div className="grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
         {/* Left column: book list */}
-        <aside className="space-y-3 rounded-xl border border-ui-line bg-ui-panel p-3">
-          <div className="flex flex-wrap gap-1 text-xs">
+        <aside className="space-y-3 rounded-2xl border border-ui-line bg-ui-panel p-3.5 shadow-sm">
+          <div className="segmented-tabs w-full" role="tablist" aria-label="按作用域筛选世界书">
             {[
               { id: "all", label: "全部" },
               { id: "global", label: "全局" },
@@ -454,7 +455,9 @@ export default function Lorebooks() {
               <button
                 key={tab.id}
                 type="button"
-                className={`btn text-xs !px-2.5 !py-1 ${scopeFilter === tab.id ? "primary" : "subtle"}`}
+                role="tab"
+                aria-selected={scopeFilter === tab.id}
+                className={`flex-1 ${scopeFilter === tab.id ? "is-active" : ""}`}
                 onClick={() => setScopeFilter(tab.id)}
               >
                 {tab.label}
@@ -479,19 +482,21 @@ export default function Lorebooks() {
                   key={book.id}
                   type="button"
                   onClick={() => { setSelectedId(book.id); setSearchParams({ book: book.id }); }}
-                  className={`w-full rounded-lg border p-2.5 text-left transition ${
-                    active ? "border-ui-accent bg-ui-bg" : "border-ui-line/60 bg-ui-bg/40 hover:border-ui-line"
+                  className={`w-full rounded-xl border p-3 text-left transition ${
+                    active
+                      ? "border-ui-accent/50 bg-ui-accent/10 shadow-sm"
+                      : "border-transparent bg-ui-inset/70 hover:border-ui-line hover:bg-ui-hover"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <strong className="truncate text-sm text-ui-ink">{book.name}</strong>
+                    <strong className="truncate text-[13px] font-semibold text-ui-ink">{book.name}</strong>
                     <span className={`badge text-[10px] shrink-0 ${book.enabled ? "" : "opacity-50"}`}>
                       {scopeBadgeText(book.scope, book.owner_id)}
                     </span>
                   </div>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-ui-dim">
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-ui-dim">
                     <span>{book.enabled_entry_count ?? 0} / {book.entry_count ?? 0} 条启用</span>
-                    <span>{book.enabled ? "已开启" : "已停用"}</span>
+                    <span className={book.enabled ? "text-green-400" : ""}>{book.enabled ? "已开启" : "已停用"}</span>
                   </div>
                 </button>
               );
@@ -503,7 +508,7 @@ export default function Lorebooks() {
         </aside>
 
         {/* Right column: detail & entries */}
-        <div className="space-y-4 rounded-xl border border-ui-line bg-ui-panel p-4">
+        <div className="space-y-4 rounded-2xl border border-ui-line bg-ui-panel p-5 shadow-sm">
           {!selectedId ? (
             <p className="py-12 text-center text-sm text-ui-dim">选择左侧世界书以查看和编辑条目。</p>
           ) : detailQuery.isLoading ? (
@@ -512,29 +517,31 @@ export default function Lorebooks() {
             <p className="py-12 text-center text-sm text-ui-dim">世界书不存在或已被删除。</p>
           ) : (
             <>
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ui-line pb-3">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ui-line pb-4">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <h2 className="text-lg font-semibold text-ui-ink">{detail.name}</h2>
                     <span className="badge">{scopeBadgeText(detail.scope, detail.owner_id)}</span>
-                    <label className="flex items-center gap-1.5 text-xs text-ui-dim cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs text-ui-dim cursor-pointer">
                       <input
                         type="checkbox"
+                        role="switch"
+                        className="ui-switch"
                         checked={Boolean(detail.enabled)}
                         onChange={(e) => updateBook.mutate({ id: detail.id, patch: { enabled: e.target.checked } })}
                       />
-                      <span>全局启用</span>
+                      <span>{detail.enabled ? "全局已启用" : "全局已停用"}</span>
                     </label>
                   </div>
                   {detail.description && <p className="text-xs text-ui-dim">{detail.description}</p>}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" className="btn subtle text-xs" onClick={openEditMeta}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button type="button" className="btn subtle btn-sm" onClick={openEditMeta}>
                     <Settings2 size={14} />编辑信息
                   </button>
                   <button
                     type="button"
-                    className="btn subtle text-xs"
+                    className="btn subtle btn-sm"
                     onClick={() => {
                       setSimResult(null);
                       if (detail.scope === "character" && detail.owner_id) {
@@ -545,18 +552,18 @@ export default function Lorebooks() {
                   >
                     <FlaskConical size={14} />触发模拟器
                   </button>
-                  <a className="btn subtle text-xs" href={`/api/lorebooks/${detail.id}/export`} download>
+                  <a className="btn subtle btn-sm" href={`/api/lorebooks/${detail.id}/export`} download>
                     <Download size={14} />导出 ST JSON
                   </a>
-                  <button type="button" className="btn danger text-xs" onClick={() => setDeletingBook(detail)}>
+                  <button type="button" className="btn danger btn-sm" onClick={() => setDeletingBook(detail)}>
                     <Trash2 size={14} />删除
                   </button>
                 </div>
               </div>
 
               {/* Book-level config — keyed by detail.id so switching books resets input defaults cleanly */}
-              <details key={detail.id} className="rounded-lg border border-ui-line bg-ui-bg/50 px-3 py-2 text-xs">
-                <summary className="cursor-pointer font-medium text-ui-dim select-none">
+              <details key={detail.id} className="ui-collapsible text-xs">
+                <summary className="font-medium text-ui-dim">
                   扫描与预算配置（扫描深度 {detail.config?.scan_depth ?? 4} · 预算 {detail.config?.token_budget ?? 2048} tok · {detail.config?.recursive_scanning ? `递归 ${detail.config?.max_recursion_steps ?? 3} 层` : "关闭递归"}）
                 </summary>
                 <div className="mt-3 grid gap-3 sm:grid-cols-4">
@@ -786,29 +793,32 @@ export default function Lorebooks() {
             </label>
             <label className="field">
               作用域
-              <select
-                className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-sm text-ui-ink"
+              <Select
+                label="世界书作用域"
                 value={newBookScope}
-                onChange={(e) => setNewBookScope(e.target.value as "global" | "session" | "character")}
-              >
-                <option value="global">全局（默认对所有对话生效，可在单会话中覆盖关闭）</option>
-                <option value="session">会话私用（仅在手动绑定到指定对话时生效）</option>
-                <option value="character">角色专属（仅当绑定角色在当前会话在场时自动生效）</option>
-              </select>
+                searchable={false}
+                onChange={(val) => setNewBookScope(val as "global" | "session" | "character")}
+                options={[
+                  { value: "global", label: "全局", description: "默认对所有对话生效，可在单会话中覆盖关闭" },
+                  { value: "session", label: "会话私用", description: "仅在手动绑定到指定对话时生效" },
+                  { value: "character", label: "角色专属", description: "仅当绑定角色在当前会话在场时自动生效" },
+                ]}
+              />
             </label>
             {newBookScope === "character" && (
               <label className="field">
                 所属角色卡
-                <select
-                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-sm text-ui-ink"
+                <Select
+                  label="所属角色卡"
                   value={newBookOwnerId}
-                  onChange={(e) => setNewBookOwnerId(e.target.value)}
-                >
-                  <option value="">请选择角色卡…</option>
-                  {(charsQuery.data?.items ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
+                  searchable
+                  placeholder="请选择角色卡…"
+                  onChange={setNewBookOwnerId}
+                  options={[
+                    { value: "", label: "请选择角色卡…" },
+                    ...(charsQuery.data?.items ?? []).map((c) => ({ value: c.id, label: c.name })),
+                  ]}
+                />
               </label>
             )}
             <label className="field">
@@ -855,29 +865,32 @@ export default function Lorebooks() {
             </label>
             <label className="field">
               作用域
-              <select
-                className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-sm text-ui-ink"
+              <Select
+                label="编辑作用域"
                 value={metaScope}
-                onChange={(e) => setMetaScope(e.target.value as "global" | "session" | "character")}
-              >
-                <option value="global">全局</option>
-                <option value="session">会话私用</option>
-                <option value="character">角色专属</option>
-              </select>
+                searchable={false}
+                onChange={(val) => setMetaScope(val as "global" | "session" | "character")}
+                options={[
+                  { value: "global", label: "全局" },
+                  { value: "session", label: "会话私用" },
+                  { value: "character", label: "角色专属" },
+                ]}
+              />
             </label>
             {metaScope === "character" && (
               <label className="field">
                 所属角色卡
-                <select
-                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-sm text-ui-ink"
+                <Select
+                  label="所属角色卡"
                   value={metaOwnerId}
-                  onChange={(e) => setMetaOwnerId(e.target.value)}
-                >
-                  <option value="">请选择角色卡…</option>
-                  {(charsQuery.data?.items ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
+                  searchable
+                  placeholder="请选择角色卡…"
+                  onChange={setMetaOwnerId}
+                  options={[
+                    { value: "", label: "请选择角色卡…" },
+                    ...(charsQuery.data?.items ?? []).map((c) => ({ value: c.id, label: c.name })),
+                  ]}
+                />
               </label>
             )}
             <label className="field">
@@ -928,20 +941,18 @@ export default function Lorebooks() {
               </label>
               <label className="field">
                 插入位置（position）
-                <select
-                  className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-sm text-ui-ink"
-                  value={entryForm.position}
-                  onChange={(e) => setEntryForm({ ...entryForm, position: Number(e.target.value) })}
-                >
-                  {POSITION_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
+                <Select
+                  label="插入位置"
+                  value={String(entryForm.position)}
+                  searchable={false}
+                  onChange={(val) => setEntryForm({ ...entryForm, position: Number(val) })}
+                  options={POSITION_OPTIONS.map((opt) => ({ value: String(opt.value), label: opt.label }))}
+                />
               </label>
             </div>
 
             {entryForm.position === 4 && (
-              <div className="grid gap-3 sm:grid-cols-2 rounded-lg border border-ui-line bg-ui-bg/50 p-3">
+              <div className="grid gap-3 sm:grid-cols-2 rounded-xl border border-ui-line bg-ui-inset p-3.5">
                 <label className="field">
                   注入深度（@D Depth，0 = 末尾）
                   <input
@@ -954,22 +965,20 @@ export default function Lorebooks() {
                 </label>
                 <label className="field">
                   注入角色（role）
-                  <select
-                    className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2 text-sm text-ui-ink"
-                    value={entryForm.role}
-                    onChange={(e) => setEntryForm({ ...entryForm, role: Number(e.target.value) })}
-                  >
-                    {ROLE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
+                  <Select
+                    label="注入角色"
+                    value={String(entryForm.role)}
+                    searchable={false}
+                    onChange={(val) => setEntryForm({ ...entryForm, role: Number(val) })}
+                    options={ROLE_OPTIONS.map((opt) => ({ value: String(opt.value), label: opt.label }))}
+                  />
                 </label>
               </div>
             )}
 
             {entryForm.position === 7 && (
               <label className="field">
-                Outlet 名称（在预设中用 <code>{"{{outlet::名称}}"}</code> 引用）
+                <span>Outlet 名称（在预设中用 <code>{"{{outlet::名称}}"}</code> 引用）</span>
                 <input
                   value={entryForm.outlet_name}
                   onChange={(e) => setEntryForm({ ...entryForm, outlet_name: e.target.value })}
@@ -980,7 +989,7 @@ export default function Lorebooks() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field">
-                主关键词（逗号或换行分隔，支持 <code>/regex/i</code> 与 <code>{"{{char}}/{{user}}"}</code>）
+                <span>主关键词（逗号或换行分隔，支持 <code>/regex/i</code> 与 <code>{"{{char}}/{{user}}"}</code>）</span>
                 <input
                   value={entryForm.keysText}
                   onChange={(e) => setEntryForm({ ...entryForm, keysText: e.target.value })}
@@ -988,7 +997,7 @@ export default function Lorebooks() {
                 />
               </label>
               <label className="field">
-                辅助关键词（secondary keys，可选）
+                <span>辅助关键词（secondary keys，可选）</span>
                 <input
                   value={entryForm.secondaryKeysText}
                   onChange={(e) => setEntryForm({ ...entryForm, secondaryKeysText: e.target.value })}
@@ -998,7 +1007,7 @@ export default function Lorebooks() {
             </div>
 
             <label className="field">
-              设定正文（content，支持 <code>{"{{char}}"}</code> / <code>{"{{user}}"}</code> 动态替换）
+              <span>设定正文（content，支持 <code>{"{{char}}"}</code> / <code>{"{{user}}"}</code> 动态替换）</span>
               <textarea
                 rows={7}
                 value={entryForm.content}
@@ -1030,8 +1039,8 @@ export default function Lorebooks() {
               </label>
             </div>
 
-            <details className="rounded-lg border border-ui-line bg-ui-bg/40 p-3 text-xs">
-              <summary className="cursor-pointer font-medium text-ui-dim select-none">高级参数（顺序、概率、粘性/冷却、互斥组、辅词逻辑）</summary>
+            <details className="ui-collapsible text-xs">
+              <summary className="font-medium text-ui-dim">高级参数（顺序、概率、粘性/冷却、互斥组、辅词逻辑）</summary>
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 <label className="field">
                   插入顺序（order）
@@ -1043,15 +1052,13 @@ export default function Lorebooks() {
                 </label>
                 <label className="field">
                   辅助词逻辑
-                  <select
-                    className="rounded-lg border border-ui-line bg-ui-bg px-2 py-2 text-xs text-ui-ink"
-                    value={entryForm.selective_logic}
-                    onChange={(e) => setEntryForm({ ...entryForm, selective_logic: Number(e.target.value) })}
-                  >
-                    {LOGIC_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
+                  <Select
+                    label="辅助词逻辑"
+                    value={String(entryForm.selective_logic)}
+                    searchable={false}
+                    onChange={(val) => setEntryForm({ ...entryForm, selective_logic: Number(val) })}
+                    options={LOGIC_OPTIONS.map((opt) => ({ value: String(opt.value), label: opt.label }))}
+                  />
                 </label>
                 <label className="field">
                   粘性保持轮数（sticky）
@@ -1096,7 +1103,7 @@ export default function Lorebooks() {
         <Dialog title={`触发模拟器 · ${detail.name}`} wide onClose={() => setSimOpen(false)}>
           <div className="space-y-4">
             <label className="field">
-              测试对话文本（支持多轮前缀，如 <code>user: ...</code> / <code>assistant: ...</code>）
+              <span>测试对话文本（支持多轮前缀，如 <code>user: ...</code> / <code>assistant: ...</code>）</span>
               <textarea
                 rows={4}
                 value={simText}

@@ -452,6 +452,7 @@ def assemble(
     card_fields: Optional[Dict[str, str]] = None,
     global_vars: Optional[Dict[str, str]] = None,
     lore_result: Optional[LoreEvaluationResult] = None,
+    summary_injection: Optional[Dict[str, Any]] = None,
 ) -> AssemblyResult:
     """Assemble a Pipeline: start -> pre_history -> ordered -> history ->
     post_history -> end -> depth -> merge -> prefill.
@@ -484,10 +485,14 @@ def assemble(
     buckets: Dict[str, List[Any]] = {phase: [] for phase in PHASES}
     buckets["depth"] = []
     has_active_context_slot = False
+    char_frag_ids: set[str] = set()
     for layer in pipeline.layers:
         for frag in layer.fragments:
+            field_name = frag.fill_field or layer.fill_field
+            if field_name == "character_profiles":
+                char_frag_ids.add(frag.id)
             if (
-                (frag.fill_field or layer.fill_field) == "conversation_context"
+                field_name == "conversation_context"
                 and frag.enabled
                 and (layer.enabled or frag.locked)
             ):
@@ -633,6 +638,37 @@ def assemble(
         )
         blocks.insert(insert_at, Message(ROLE_SYSTEM, lore_after_text, ["世界书（角色后）"], "", COLLAPSE_NEVER, ["<lore_after>"]))
 
+    if isinstance(summary_injection, dict) and str(summary_injection.get("content") or "").strip():
+        sum_pos = str(summary_injection.get("position") or "")
+        sum_role = str(summary_injection.get("role") or ROLE_SYSTEM)
+        sum_content = str(summary_injection.get("content") or "")
+        if sum_pos == "before_char":
+            first_char_idx = next(
+                (i for i, m in enumerate(blocks) if any(sid in char_frag_ids for sid in m.source_ids)),
+                None,
+            )
+            fallback_idx = next(
+                (i for i, m in enumerate(blocks) if m.runtime_field == "conversation_context" or "<history>" in m.source_ids),
+                len(blocks),
+            )
+            blocks.insert(
+                first_char_idx if first_char_idx is not None else fallback_idx,
+                Message(sum_role, sum_content, ["较早对话摘要"], "", COLLAPSE_NEVER, ["<summary>"]),
+            )
+        elif sum_pos == "after_char":
+            last_char_idx = next(
+                (i for i in range(len(blocks) - 1, -1, -1) if any(sid in char_frag_ids for sid in blocks[i].source_ids)),
+                None,
+            )
+            fallback_idx = next(
+                (i for i, m in enumerate(blocks) if m.runtime_field == "conversation_context" or "<history>" in m.source_ids),
+                len(blocks),
+            )
+            blocks.insert(
+                (last_char_idx + 1) if last_char_idx is not None else fallback_idx,
+                Message(sum_role, sum_content, ["较早对话摘要"], "", COLLAPSE_NEVER, ["<summary>"]),
+            )
+
     if not (effective_protocol == PROTOCOL_CLASSIC_CHAT and has_active_context_slot):
         blocks.extend(_history_messages())
 
@@ -648,9 +684,25 @@ def assemble(
     if lore_result and lore_result.depth_injections:
         for idx, d_inj in enumerate(lore_result.depth_injections):
             combined_depth_items.append((d_inj.order, idx, f"lore:{d_inj.entry_id}", "lore", d_inj))
+    if (
+        isinstance(summary_injection, dict)
+        and summary_injection.get("position") == "depth"
+        and str(summary_injection.get("content") or "").strip()
+    ):
+        combined_depth_items.append((0, -1, "summary", "summary", summary_injection))
 
     combined_depth_items.sort(key=lambda item: (item[0], item[1], item[2]))
     for _inj_order, _order, _fid, item_kind, payload in combined_depth_items:
+        if item_kind == "summary":
+            sum_depth = max(0, int(payload.get("depth") or 0))
+            sum_role = str(payload.get("role") or ROLE_SYSTEM)
+            sum_content = str(payload.get("content") or "")
+            at = max(0, len(messages) - sum_depth)
+            messages.insert(
+                at,
+                Message(sum_role, sum_content, ["较早对话摘要"], "", COLLAPSE_NEVER, ["<summary>"]),
+            )
+            continue
         if item_kind == "lore":
             at = max(0, len(messages) - payload.depth)
             messages.insert(

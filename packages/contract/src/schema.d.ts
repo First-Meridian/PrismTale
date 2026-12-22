@@ -1086,6 +1086,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sessions/{session_id}/context/chunks/{chunk_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Summary Chunk */
+        delete: operations["delete_summary_chunk_api_sessions__session_id__context_chunks__chunk_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Summary Chunk */
+        patch: operations["patch_summary_chunk_api_sessions__session_id__context_chunks__chunk_id__patch"];
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/context/chunks/{chunk_id}/archive/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit Chunk Archive */
+        post: operations["commit_chunk_archive_api_sessions__session_id__context_chunks__chunk_id__archive_commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/context/chunks/{chunk_id}/archive/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Chunk Archive */
+        post: operations["preview_chunk_archive_api_sessions__session_id__context_chunks__chunk_id__archive_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/context/chunks/{chunk_id}/recompute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recompute Summary Chunk */
+        post: operations["recompute_summary_chunk_api_sessions__session_id__context_chunks__chunk_id__recompute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{session_id}/context/messages": {
         parameters: {
             query?: never;
@@ -1148,6 +1217,57 @@ export interface paths {
         put?: never;
         /** Summarize */
         post: operations["summarize_api_sessions__session_id__context_summarize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/context/summarize/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Summary */
+        post: operations["stop_summary_api_sessions__session_id__context_summarize_stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/context/summary-history/{snapshot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Summary Snapshot */
+        delete: operations["delete_summary_snapshot_api_sessions__session_id__context_summary_history__snapshot_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/context/summary-history/{snapshot_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Summary Snapshot */
+        post: operations["restore_summary_snapshot_api_sessions__session_id__context_summary_history__snapshot_id__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1815,6 +1935,56 @@ export interface components {
              */
             text: string;
         };
+        /** ChunkArchiveCommitIn */
+        ChunkArchiveCommitIn: {
+            /** Entries */
+            entries?: components["schemas"]["LoreMemoryDraftEntry"][];
+            /**
+             * Mark Archived
+             * @default true
+             */
+            mark_archived: boolean;
+            /**
+             * Update Outline
+             * @default true
+             */
+            update_outline: boolean;
+        };
+        /** ChunkArchiveCommitOut */
+        ChunkArchiveCommitOut: {
+            /** Created Entry Ids */
+            created_entry_ids?: string[];
+            /** Lorebook Id */
+            lorebook_id?: string | null;
+            /**
+             * Outline Updated
+             * @default false
+             */
+            outline_updated: boolean;
+            session: components["schemas"]["SessionOut"];
+        };
+        /** ChunkArchivePreviewIn */
+        ChunkArchivePreviewIn: {
+            /**
+             * Split Topics
+             * @default false
+             */
+            split_topics: boolean;
+        };
+        /** ChunkArchivePreviewOut */
+        ChunkArchivePreviewOut: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Entries */
+            entries?: components["schemas"]["LoreMemoryDraftEntry"][];
+            /** Memory Lorebook Id */
+            memory_lorebook_id?: string | null;
+            /**
+             * Split Topics
+             * @default false
+             */
+            split_topics: boolean;
+        };
         /** ContextPreviewIn */
         ContextPreviewIn: {
             /**
@@ -1843,6 +2013,12 @@ export interface components {
         };
         /** ContextSettings */
         ContextSettings: {
+            /** Auto Summarize */
+            auto_summarize?: boolean | null;
+            /** Auto Summarize Token Ratio */
+            auto_summarize_token_ratio?: number | null;
+            /** Auto Summarize Turns */
+            auto_summarize_turns?: number | null;
             /** Context Window */
             context_window?: number | null;
             /** Max Turns */
@@ -1854,6 +2030,61 @@ export interface components {
              * @default
              */
             summary: string;
+            /** Summary Active Chunks */
+            summary_active_chunks?: number | null;
+            /** Summary Auto Archive */
+            summary_auto_archive?: boolean | null;
+            /** Summary Auto Retry Limit */
+            summary_auto_retry_limit?: number | null;
+            /** Summary Chunk Turns */
+            summary_chunk_turns?: number | null;
+            /** Summary Chunks */
+            summary_chunks?: components["schemas"]["SummaryChunk"][];
+            /** Summary Context Chunks */
+            summary_context_chunks?: number | null;
+            /** Summary History */
+            summary_history?: components["schemas"]["SummarySnapshot"][];
+            /** Summary Inject Depth */
+            summary_inject_depth?: number | null;
+            /** Summary Inject Position */
+            summary_inject_position?: ("history_top" | "before_char" | "after_char" | "depth") | null;
+            /** Summary Inject Role */
+            summary_inject_role?: ("system" | "user" | "assistant") | null;
+            /**
+             * Summary Inject Template
+             * @default
+             */
+            summary_inject_template: string;
+            /** Summary Keep Turns */
+            summary_keep_turns?: number | null;
+            /**
+             * Summary Locked
+             * @default false
+             */
+            summary_locked: boolean;
+            /** Summary Max Tokens */
+            summary_max_tokens?: number | null;
+            /** Summary Memory Lorebook Id */
+            summary_memory_lorebook_id?: string | null;
+            /** Summary Memory Token Budget */
+            summary_memory_token_budget?: number | null;
+            /** Summary Mode */
+            summary_mode?: ("rolling" | "layered") | null;
+            /** Summary Model */
+            summary_model?: string | null;
+            /**
+             * Summary Prompt
+             * @default
+             */
+            summary_prompt: string;
+            /** Summary Protocol */
+            summary_protocol?: ("tool" | "plain") | null;
+            /** Summary Provider Id */
+            summary_provider_id?: string | null;
+            /** Summary Scan Lorebooks */
+            summary_scan_lorebooks?: boolean | null;
+            /** Summary Temperature */
+            summary_temperature?: number | null;
             /**
              * Summary Through Seq
              * @default 0
@@ -2050,6 +2281,8 @@ export interface components {
             error?: string | null;
             /** Id */
             id: string;
+            /** Kind */
+            kind?: string | null;
             /** Latency Ms */
             latency_ms?: number | null;
             /** Prompt Tokens */
@@ -2094,6 +2327,8 @@ export interface components {
             error?: string | null;
             /** Id */
             id: string;
+            /** Kind */
+            kind?: string | null;
             /** Latency Ms */
             latency_ms?: number | null;
             /** Prompt Tokens */
@@ -2420,6 +2655,35 @@ export interface components {
             /** Use Regex */
             use_regex?: boolean | null;
         };
+        /** LoreMemoryDraftEntry */
+        LoreMemoryDraftEntry: {
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /**
+             * Constant
+             * @default false
+             */
+            constant: boolean;
+            /** Content */
+            content: string;
+            /** Keys */
+            keys?: string[];
+            /**
+             * Order
+             * @default 100
+             */
+            order: number;
+            /**
+             * Position
+             * @default 1
+             */
+            position: number;
+            /** Secondary Keys */
+            secondary_keys?: string[];
+        };
         /** LorebookConfigModel */
         LorebookConfigModel: {
             /**
@@ -2697,6 +2961,11 @@ export interface components {
             deleted_run_ids: string[];
             /** Selected Message Id */
             selected_message_id?: string | null;
+            /**
+             * Summary Invalidated
+             * @default false
+             */
+            summary_invalidated: boolean;
         };
         /** MessageList */
         MessageList: {
@@ -2805,6 +3074,12 @@ export interface components {
         PreferencesIn: {
             /** Allow External Media */
             allow_external_media?: boolean | null;
+            /** Auto Summarize */
+            auto_summarize?: boolean | null;
+            /** Auto Summarize Token Ratio */
+            auto_summarize_token_ratio?: number | null;
+            /** Auto Summarize Turns */
+            auto_summarize_turns?: number | null;
             /** Enable Html Render */
             enable_html_render?: boolean | null;
             /** Enable Iframe Sandbox */
@@ -2813,6 +3088,44 @@ export interface components {
             iframe_render_depth?: number | null;
             /** Log Retention Turns */
             log_retention_turns?: number | null;
+            /** Summary Active Chunks */
+            summary_active_chunks?: number | null;
+            /** Summary Auto Archive */
+            summary_auto_archive?: boolean | null;
+            /** Summary Auto Retry Limit */
+            summary_auto_retry_limit?: number | null;
+            /** Summary Chunk Turns */
+            summary_chunk_turns?: number | null;
+            /** Summary Context Chunks */
+            summary_context_chunks?: number | null;
+            /** Summary Inject Depth */
+            summary_inject_depth?: number | null;
+            /** Summary Inject Position */
+            summary_inject_position?: ("history_top" | "before_char" | "after_char" | "depth") | null;
+            /** Summary Inject Role */
+            summary_inject_role?: ("system" | "user" | "assistant") | null;
+            /** Summary Inject Template */
+            summary_inject_template?: string | null;
+            /** Summary Keep Turns */
+            summary_keep_turns?: number | null;
+            /** Summary Max Tokens */
+            summary_max_tokens?: number | null;
+            /** Summary Memory Token Budget */
+            summary_memory_token_budget?: number | null;
+            /** Summary Mode */
+            summary_mode?: ("rolling" | "layered") | null;
+            /** Summary Model */
+            summary_model?: string | null;
+            /** Summary Prompt */
+            summary_prompt?: string | null;
+            /** Summary Protocol */
+            summary_protocol?: ("tool" | "plain") | null;
+            /** Summary Provider Id */
+            summary_provider_id?: string | null;
+            /** Summary Scan Lorebooks */
+            summary_scan_lorebooks?: boolean | null;
+            /** Summary Temperature */
+            summary_temperature?: number | null;
         };
         /** PreferencesOut */
         PreferencesOut: {
@@ -2821,6 +3134,21 @@ export interface components {
              * @default false
              */
             allow_external_media: boolean;
+            /**
+             * Auto Summarize
+             * @default false
+             */
+            auto_summarize: boolean;
+            /**
+             * Auto Summarize Token Ratio
+             * @default 0.75
+             */
+            auto_summarize_token_ratio: number | null;
+            /**
+             * Auto Summarize Turns
+             * @default 8
+             */
+            auto_summarize_turns: number;
             /**
              * Enable Html Render
              * @default true
@@ -2843,6 +3171,97 @@ export interface components {
              * @default 0
              */
             pruned_logs: number;
+            /**
+             * Summary Active Chunks
+             * @default 4
+             */
+            summary_active_chunks: number;
+            /**
+             * Summary Auto Archive
+             * @default false
+             */
+            summary_auto_archive: boolean;
+            /**
+             * Summary Auto Retry Limit
+             * @default 3
+             */
+            summary_auto_retry_limit: number;
+            /**
+             * Summary Chunk Turns
+             * @default 8
+             */
+            summary_chunk_turns: number;
+            /**
+             * Summary Context Chunks
+             * @default 2
+             */
+            summary_context_chunks: number;
+            /**
+             * Summary Inject Depth
+             * @default 4
+             */
+            summary_inject_depth: number;
+            /**
+             * Summary Inject Position
+             * @default history_top
+             * @enum {string}
+             */
+            summary_inject_position: "history_top" | "before_char" | "after_char" | "depth";
+            /**
+             * Summary Inject Role
+             * @default system
+             * @enum {string}
+             */
+            summary_inject_role: "system" | "user" | "assistant";
+            /**
+             * Summary Inject Template
+             * @default
+             */
+            summary_inject_template: string;
+            /**
+             * Summary Keep Turns
+             * @default 6
+             */
+            summary_keep_turns: number;
+            /** Summary Max Tokens */
+            summary_max_tokens?: number | null;
+            /**
+             * Summary Memory Token Budget
+             * @default 2000
+             */
+            summary_memory_token_budget: number;
+            /**
+             * Summary Mode
+             * @default rolling
+             * @enum {string}
+             */
+            summary_mode: "rolling" | "layered";
+            /** Summary Model */
+            summary_model?: string | null;
+            /**
+             * Summary Prompt
+             * @default
+             */
+            summary_prompt: string;
+            /** Summary Prompt Templates */
+            summary_prompt_templates?: {
+                [key: string]: string;
+            };
+            /**
+             * Summary Protocol
+             * @default tool
+             * @enum {string}
+             */
+            summary_protocol: "tool" | "plain";
+            /** Summary Provider Id */
+            summary_provider_id?: string | null;
+            /**
+             * Summary Scan Lorebooks
+             * @default false
+             */
+            summary_scan_lorebooks: boolean;
+            /** Summary Temperature */
+            summary_temperature?: number | null;
         };
         /** PresetDetail */
         PresetDetail: {
@@ -3559,6 +3978,15 @@ export interface components {
         };
         /** RunOut */
         RunOut: {
+            /**
+             * Auto
+             * @default false
+             */
+            auto: boolean;
+            /** Batch Done */
+            batch_done?: number | null;
+            /** Batch Total */
+            batch_total?: number | null;
             /** Created At */
             created_at: number;
             /** Error */
@@ -3576,6 +4004,13 @@ export interface components {
              * @default legacy
              */
             protocol: string;
+            /**
+             * Retry Attempt
+             * @default 0
+             */
+            retry_attempt: number;
+            /** Retry Limit */
+            retry_limit?: number | null;
             /**
              * Retryable
              * @default false
@@ -3868,6 +4303,11 @@ export interface components {
              * @default false
              */
             active_run: boolean;
+            /**
+             * Active Summary Run
+             * @default false
+             */
+            active_summary_run: boolean;
             /** Characters */
             characters?: components["schemas"]["SessionCharacterItem"][];
             context?: components["schemas"]["ContextSettings"];
@@ -4109,15 +4549,121 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** SummaryChunk */
+        SummaryChunk: {
+            /**
+             * Created At
+             * @default 0
+             */
+            created_at: number;
+            /**
+             * Dirty
+             * @default false
+             */
+            dirty: boolean;
+            /**
+             * From Seq
+             * @default 0
+             */
+            from_seq: number;
+            /** Id */
+            id: string;
+            /** Lore Entry Ids */
+            lore_entry_ids?: string[];
+            /**
+             * Status
+             * @default active
+             * @enum {string}
+             */
+            status: "active" | "archived";
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * To Seq
+             * @default 0
+             */
+            to_seq: number;
+            /**
+             * Turn Count
+             * @default 0
+             */
+            turn_count: number;
+            /**
+             * Updated At
+             * @default 0
+             */
+            updated_at: number;
+        };
+        /** SummaryChunkPatchIn */
+        SummaryChunkPatchIn: {
+            /** Dirty */
+            dirty?: boolean | null;
+            /** Status */
+            status?: ("active" | "archived") | null;
+            /** Summary */
+            summary?: string | null;
+            /** Title */
+            title?: string | null;
+        };
         /** SummaryIn */
         SummaryIn: {
+            /** Action */
+            action?: ("rolling" | "chunk" | "chunk_all" | "recompute_chunk") | null;
+            /** Chunk Id */
+            chunk_id?: string | null;
+            /** Chunk Turns */
+            chunk_turns?: number | null;
             /**
-             * Keep Turns
-             * @default 6
+             * Force
+             * @default false
              */
-            keep_turns: number;
+            force: boolean;
+            /** Keep Turns */
+            keep_turns?: number | null;
             /** Request Id */
             request_id?: string;
+        };
+        /** SummaryRestoreOut */
+        SummaryRestoreOut: {
+            /**
+             * Range Reset
+             * @default false
+             */
+            range_reset: boolean;
+            session: components["schemas"]["SessionOut"];
+        };
+        /** SummarySnapshot */
+        SummarySnapshot: {
+            /**
+             * Created At
+             * @default 0
+             */
+            created_at: number;
+            /** Id */
+            id: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Summary Through Seq
+             * @default 0
+             */
+            summary_through_seq: number;
         };
         /** TraceRow */
         TraceRow: {
@@ -6806,6 +7352,182 @@ export interface operations {
             };
         };
     };
+    delete_summary_chunk_api_sessions__session_id__context_chunks__chunk_id__delete: {
+        parameters: {
+            query?: {
+                delete_lore_entries?: boolean;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+                chunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_summary_chunk_api_sessions__session_id__context_chunks__chunk_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                chunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SummaryChunkPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    commit_chunk_archive_api_sessions__session_id__context_chunks__chunk_id__archive_commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                chunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChunkArchiveCommitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChunkArchiveCommitOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_chunk_archive_api_sessions__session_id__context_chunks__chunk_id__archive_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                chunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ChunkArchivePreviewIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChunkArchivePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recompute_summary_chunk_api_sessions__session_id__context_chunks__chunk_id__recompute_post: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+                chunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     context_messages_api_sessions__session_id__context_messages_get: {
         parameters: {
             query?: never;
@@ -6930,6 +7652,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_summary_api_sessions__session_id__context_summarize_stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_summary_snapshot_api_sessions__session_id__context_summary_history__snapshot_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_summary_snapshot_api_sessions__session_id__context_summary_history__snapshot_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryRestoreOut"];
                 };
             };
             /** @description Validation Error */

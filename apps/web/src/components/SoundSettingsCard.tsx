@@ -111,13 +111,13 @@ export function SoundSettingsCard() {
   };
 
   return (
-    <div className="settings-card border-b border-ui-line">
+    <div className="settings-card">
       <div className="flex items-center justify-between text-xs text-ui-dim">
-        <span className="font-semibold uppercase tracking-wide flex items-center gap-2">
+        <span className="font-semibold uppercase tracking-wide flex items-center gap-2 text-ui-ink">
           <Bell size={14} aria-hidden="true" />
           消息提示音
         </span>
-        <span className="font-mono">{settings.enabled ? "已开启" : "已关闭"}</span>
+        <span className={`badge ${settings.enabled ? "badge-success" : ""}`}>{settings.enabled ? "已开启" : "已关闭"}</span>
       </div>
 
       <p className="mt-3 mb-4 text-xs leading-6 text-ui-dim">
@@ -128,6 +128,8 @@ export function SoundSettingsCard() {
         <label className="sound-toggle-label">
           <input
             type="checkbox"
+            role="switch"
+            className="ui-switch"
             checked={settings.enabled}
             onChange={(event) => {
               unlockNotificationAudio();

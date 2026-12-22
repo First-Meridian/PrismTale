@@ -17,6 +17,7 @@ from ..services import runs, chat as chat_service
 from ..services import (
     character_cards,
     frozen_presets,
+    layered_summary,
     lorebooks,
     message_deletion,
     regex_rules,
@@ -26,7 +27,14 @@ from ..services import (
     session_replace,
     variables as var_service,
 )
-from ..services.context import ContextSettings, turn_history
+from ..services.context import (
+    ContextSettings,
+    compose_effective_summary,
+    invalidate_summary_for_turn,
+    logical_turn_seq,
+    push_summary_snapshot,
+    turn_history,
+)
 from ..providers.base import ProviderError
 
 router = APIRouter(tags=["sessions"])
@@ -180,6 +188,7 @@ class SessionOut(BaseModel):
     stream: bool = True
     pinned: bool = False
     active_run: bool = False
+    active_summary_run: bool = False
     last_run_status: Optional[str] = None
     created_at: int
     context: ContextSettings = Field(default_factory=ContextSettings)
@@ -390,6 +399,7 @@ def session_public(row: Dict[str, Any]) -> Dict[str, Any]:
         "stream": stream,
         "pinned": bool(row.get("pinned_at")),
         "active_run": bool(row.get("active_run")),
+        "active_summary_run": bool(row.get("active_summary_run")),
         "last_run_status": row.get("last_run_status"),
         "created_at": row["created_at"],
         "context": params.get("context") or {},
@@ -662,7 +672,30 @@ async def patch_session(session_id: str, body: SessionPatch) -> Dict[str, Any]:
                 cursor = await conn.execute("SELECT id FROM messages WHERE session_id=? AND role='user' AND seq=?", (session_id, body.context.summary_through_seq))
                 if not await cursor.fetchone():
                     raise HTTPException(400, "摘要覆盖范围不是当前会话的一轮消息")
-            params["context"] = body.context.model_dump()
+            if body.context.summary_provider_id:
+                sum_provider = await store.get_provider(conn, body.context.summary_provider_id)
+                if not sum_provider:
+                    raise HTTPException(400, "摘要供应商不存在")
+            prev_ctx = params.get("context") if isinstance(params.get("context"), dict) else {}
+            next_ctx = body.context.model_dump()
+            next_ctx["summary_history"] = list(prev_ctx.get("summary_history") or [])
+            next_ctx["summary_chunks"] = list(prev_ctx.get("summary_chunks") or [])
+            if prev_ctx.get("summary_memory_lorebook_id") and not next_ctx.get("summary_memory_lorebook_id"):
+                next_ctx["summary_memory_lorebook_id"] = prev_ctx["summary_memory_lorebook_id"]
+            prev_summary = str(prev_ctx.get("summary") or "").strip()
+            prev_seq = int(prev_ctx.get("summary_through_seq") or 0)
+            if prev_summary and (
+                next_ctx["summary"].strip() != prev_summary
+                or int(next_ctx.get("summary_through_seq") or 0) != prev_seq
+            ):
+                carrier = {
+                    "summary": prev_summary,
+                    "summary_through_seq": prev_seq,
+                    "summary_history": next_ctx["summary_history"],
+                }
+                push_summary_snapshot(carrier, reason="manual_edit")
+                next_ctx["summary_history"] = carrier["summary_history"]
+            params["context"] = next_ctx
             fields["params_json"] = json.dumps(params, ensure_ascii=False)
         elif (body.model is not None and body.model != row["model_name"]) or (body.provider_id is not None and body.provider_id != row["provider_id"]):
             params = json.loads(fields.get("params_json", row.get("params_json") or "{}"))
@@ -747,7 +780,10 @@ async def context_messages(session_id: str):
             user_name=user_name,
             char_name=char_name,
         )
-    return Response(context_content(cleaned_rows, context.summary, postprocess={"strip_tags": []}), media_type="application/json")
+    return Response(
+        context_content(cleaned_rows, compose_effective_summary(context), postprocess={"strip_tags": []}),
+        media_type="application/json",
+    )
 
 
 @router.patch("/sessions/{session_id}/document/messages/{message_id}", response_model=DocumentMessageOut, include_in_schema=False)
@@ -768,8 +804,8 @@ async def patch_document_message(session_id: str, message_id: str, body: Documen
         if body.content != message["content"]:
             revision = await documents.revise(conn, message_id, body.content)
             params = json.loads(session["params_json"] or "{}")
-            if params.get("context"):
-                params["context"].update(summary="", summary_through_seq=0)
+            turn_seq = await logical_turn_seq(conn, message)
+            if invalidate_summary_for_turn(params, turn_seq, reason="before_invalidation"):
                 await conn.execute("UPDATE sessions SET params_json=? WHERE id=?", (json.dumps(params, ensure_ascii=False), session_id))
             await store.touch_session(conn, session_id)
         await conn.commit()
@@ -1113,6 +1149,56 @@ class MessageDeletionOut(BaseModel):
     deleted_message_ids: List[str]
     deleted_run_ids: List[str]
     selected_message_id: Optional[str] = None
+    summary_invalidated: bool = False
+
+
+class SummaryRestoreOut(BaseModel):
+    session: SessionOut
+    range_reset: bool = False
+
+
+class SummaryChunkPatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: Optional[str] = Field(default=None, max_length=200)
+    summary: Optional[str] = Field(default=None, max_length=100000)
+    status: Optional[Literal["active", "archived"]] = None
+    dirty: Optional[bool] = None
+
+
+class ChunkArchivePreviewIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    split_topics: bool = False
+
+
+class LoreMemoryDraftEntry(BaseModel):
+    comment: str = Field(default="", max_length=200)
+    keys: List[str] = Field(default_factory=list, max_length=30)
+    secondary_keys: List[str] = Field(default_factory=list, max_length=20)
+    content: str = Field(min_length=1, max_length=100000)
+    constant: bool = False
+    position: int = Field(default=1, ge=0, le=7)
+    order: int = Field(default=100, ge=0, le=10000)
+
+
+class ChunkArchivePreviewOut(BaseModel):
+    chunk_id: str
+    memory_lorebook_id: Optional[str] = None
+    split_topics: bool = False
+    entries: List[LoreMemoryDraftEntry] = Field(default_factory=list)
+
+
+class ChunkArchiveCommitIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    entries: List[LoreMemoryDraftEntry] = Field(default_factory=list, max_length=20)
+    update_outline: bool = True
+    mark_archived: bool = True
+
+
+class ChunkArchiveCommitOut(BaseModel):
+    session: SessionOut
+    lorebook_id: Optional[str] = None
+    created_entry_ids: List[str] = Field(default_factory=list)
+    outline_updated: bool = False
 
 
 class SessionClearOut(BaseModel):
@@ -1159,14 +1245,196 @@ async def patch_message(session_id: str, message_id: str, body: MessagePatch):
                 "UPDATE messages SET excluded=? WHERE id=? AND session_id=?",
                 (int(bool(body.excluded)), message_id, session_id),
             )
-        # Summaries are derived from the selected history and must not outlive edits.
+        # Only invalidate summaries when the modified turn falls within the summarized range.
         session = await store.get_session(conn, session_id)
         params = json.loads(session["params_json"] or "{}")
-        context = params.get("context") or {}
-        context.update(summary="", summary_through_seq=0)
-        params["context"] = context
-        await store.update_session(conn, session_id, {"params_json": json.dumps(params, ensure_ascii=False)})
+        turn_seq = await logical_turn_seq(conn, row)
+        if invalidate_summary_for_turn(params, turn_seq, reason="before_invalidation"):
+            await conn.execute(
+                "UPDATE sessions SET params_json=? WHERE id=?",
+                (json.dumps(params, ensure_ascii=False), session_id),
+            )
+        await store.touch_session(conn, session_id)
+        await conn.commit()
         return message_public(await store.get_message(conn, message_id, document_content=True))
+
+
+@router.post("/sessions/{session_id}/context/summary-history/{snapshot_id}/restore", response_model=SummaryRestoreOut)
+async def restore_summary_snapshot(session_id: str, snapshot_id: str):
+    async with dbsession.connected() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        session = await store.get_session(conn, session_id)
+        if not session:
+            raise HTTPException(404, "会话不存在")
+        await runs.require_idle(conn, session_id)
+        params = json.loads(session["params_json"] or "{}")
+        ctx = params.get("context") if isinstance(params.get("context"), dict) else {}
+        history = list(ctx.get("summary_history") or [])
+        target = next((item for item in history if isinstance(item, dict) and item.get("id") == snapshot_id), None)
+        if not target:
+            raise HTTPException(404, "历史摘要快照不存在")
+        target_summary = str(target.get("summary") or "")
+        target_seq = max(0, int(target.get("summary_through_seq") or 0))
+        range_reset = False
+        if target_seq > 0:
+            cur = await conn.execute(
+                "SELECT id FROM messages WHERE session_id=? AND role='user' AND seq=?",
+                (session_id, target_seq),
+            )
+            if not await cur.fetchone():
+                target_seq = 0
+                range_reset = True
+            await cur.close()
+        ctx["summary_history"] = history
+        current_summary = str(ctx.get("summary") or "").strip()
+        current_seq = max(0, int(ctx.get("summary_through_seq") or 0))
+        if current_summary and (current_summary != target_summary.strip() or current_seq != target_seq):
+            push_summary_snapshot(ctx, reason="before_restore")
+        ctx["summary"] = target_summary
+        ctx["summary_through_seq"] = target_seq
+        params["context"] = ctx
+        await conn.execute(
+            "UPDATE sessions SET params_json=? WHERE id=?",
+            (json.dumps(params, ensure_ascii=False), session_id),
+        )
+        await store.touch_session(conn, session_id)
+        await conn.commit()
+        refreshed = await store.get_session(conn, session_id)
+        return {"session": await _enrich_session_public(conn, refreshed), "range_reset": range_reset}
+
+
+@router.delete("/sessions/{session_id}/context/summary-history/{snapshot_id}", response_model=SessionOut)
+async def delete_summary_snapshot(session_id: str, snapshot_id: str):
+    async with dbsession.connected() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        session = await store.get_session(conn, session_id)
+        if not session:
+            raise HTTPException(404, "会话不存在")
+        await runs.require_idle(conn, session_id)
+        params = json.loads(session["params_json"] or "{}")
+        ctx = params.get("context") if isinstance(params.get("context"), dict) else {}
+        history = list(ctx.get("summary_history") or [])
+        remaining = [item for item in history if not (isinstance(item, dict) and item.get("id") == snapshot_id)]
+        if len(remaining) == len(history):
+            raise HTTPException(404, "历史摘要快照不存在")
+        ctx["summary_history"] = remaining
+        params["context"] = ctx
+        await conn.execute(
+            "UPDATE sessions SET params_json=? WHERE id=?",
+            (json.dumps(params, ensure_ascii=False), session_id),
+        )
+        await store.touch_session(conn, session_id)
+        await conn.commit()
+        refreshed = await store.get_session(conn, session_id)
+        return await _enrich_session_public(conn, refreshed)
+
+
+@router.patch("/sessions/{session_id}/context/chunks/{chunk_id}", response_model=SessionOut)
+async def patch_summary_chunk(session_id: str, chunk_id: str, body: SummaryChunkPatchIn):
+    async with dbsession.connected() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        session = await store.get_session(conn, session_id)
+        if not session:
+            raise HTTPException(404, "会话不存在")
+        params = json.loads(session["params_json"] or "{}")
+        ctx = ContextSettings.model_validate(params.get("context") or {}).model_dump()
+        target = next((item for item in ctx["summary_chunks"] if item["id"] == chunk_id), None)
+        if not target:
+            raise HTTPException(404, "阶段小总结卡片不存在")
+        if body.title is not None:
+            target["title"] = body.title.strip()
+        if body.summary is not None:
+            if not body.summary.strip():
+                raise HTTPException(400, "小总结正文不能为空")
+            target["summary"] = body.summary.strip()
+            target["dirty"] = False
+        if body.status is not None:
+            target["status"] = body.status
+        if body.dirty is not None:
+            target["dirty"] = bool(body.dirty)
+        target["updated_at"] = store.now()
+        params["context"] = ctx
+        await conn.execute(
+            "UPDATE sessions SET params_json=? WHERE id=?",
+            (json.dumps(params, ensure_ascii=False), session_id),
+        )
+        await store.touch_session(conn, session_id)
+        await conn.commit()
+        refreshed = await store.get_session(conn, session_id)
+        return await _enrich_session_public(conn, refreshed)
+
+
+@router.delete("/sessions/{session_id}/context/chunks/{chunk_id}", response_model=SessionOut)
+async def delete_summary_chunk(
+    session_id: str,
+    chunk_id: str,
+    delete_lore_entries: bool = Query(default=False),
+):
+    async with dbsession.connected() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        session = await store.get_session(conn, session_id)
+        if not session:
+            raise HTTPException(404, "会话不存在")
+        params = json.loads(session["params_json"] or "{}")
+        ctx = ContextSettings.model_validate(params.get("context") or {}).model_dump()
+        target = next((item for item in ctx["summary_chunks"] if item["id"] == chunk_id), None)
+        if not target:
+            raise HTTPException(404, "阶段小总结卡片不存在")
+        ctx["summary_chunks"] = [item for item in ctx["summary_chunks"] if item["id"] != chunk_id]
+        mem_lb_id = str(ctx.get("summary_memory_lorebook_id") or "").strip()
+        if delete_lore_entries and mem_lb_id:
+            for eid in target.get("lore_entry_ids") or []:
+                await conn.execute(
+                    "DELETE FROM lorebook_entries WHERE id = ? AND lorebook_id = ?",
+                    (eid, mem_lb_id),
+                )
+        params["context"] = ctx
+        await conn.execute(
+            "UPDATE sessions SET params_json=? WHERE id=?",
+            (json.dumps(params, ensure_ascii=False), session_id),
+        )
+        await store.touch_session(conn, session_id)
+        await conn.commit()
+        refreshed = await store.get_session(conn, session_id)
+        return await _enrich_session_public(conn, refreshed)
+
+
+@router.post("/sessions/{session_id}/context/chunks/{chunk_id}/archive/preview", response_model=ChunkArchivePreviewOut)
+async def preview_chunk_archive(session_id: str, chunk_id: str, body: Optional[ChunkArchivePreviewIn] = None):
+    split_topics = bool(body.split_topics) if body is not None else False
+    async with dbsession.connected() as conn:
+        try:
+            return await layered_summary.preview_chunk_archive(conn, session_id, chunk_id, split_topics=split_topics)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ProviderError as exc:
+            raise HTTPException(400, exc.message) from exc
+
+
+@router.post("/sessions/{session_id}/context/chunks/{chunk_id}/archive/commit", response_model=ChunkArchiveCommitOut)
+async def commit_chunk_archive(session_id: str, chunk_id: str, body: ChunkArchiveCommitIn):
+    async with dbsession.connected() as conn:
+        try:
+            result = await layered_summary.commit_chunk_archive(
+                conn,
+                session_id,
+                chunk_id,
+                entries=[entry.model_dump() for entry in body.entries],
+                update_outline=body.update_outline,
+                mark_archived=body.mark_archived,
+            )
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ProviderError as exc:
+            raise HTTPException(400, exc.message) from exc
+        refreshed = await store.get_session(conn, session_id)
+        assert refreshed is not None
+        return {
+            "session": await _enrich_session_public(conn, refreshed),
+            "lorebook_id": result["lorebook_id"],
+            "created_entry_ids": result["created_entry_ids"],
+            "outline_updated": result["outline_updated"],
+        }
 
 
 class ContextPreviewIn(BaseModel):

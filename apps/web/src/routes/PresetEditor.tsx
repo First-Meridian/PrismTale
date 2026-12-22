@@ -206,107 +206,71 @@ export default function PresetEditor() {
   const warnings = preview.data?.warnings ?? [];
   const traces = preview.data?.traces ?? [];
 
+  const blockCount = draft.layers.length;
+  const layerCount = draft.layers.reduce((sum, layer) => sum + layer.fragments.length, 0);
+
   return (
     <section className="preset-editor">
-      <header className="editor-header flex flex-wrap items-center gap-3">
-        <Link to="/presets" className="icon-button" title="返回预设库" aria-label="返回预设库"><ArrowLeft size={18} /></Link>
-        <div className="editor-heading">
+      <header className="editor-header editor-header-slim">
+        <Link to="/presets" className="icon-button" title="返回预设库" aria-label="返回预设库"><ArrowLeft size={17} /></Link>
+        <div className="editor-heading editor-heading-slim">
           <label className="preset-name-field">
             <span className="sr-only">预设名称</span>
             <input aria-label="预设名称" aria-invalid={!nameValid} aria-describedby={!nameValid ? "preset-name-error" : undefined}
               maxLength={200} placeholder="输入预设名称" value={draft.name ?? ""}
               onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-            <Pencil size={14} aria-hidden="true" />
+            <Pencil size={13} aria-hidden="true" />
           </label>
-          {!nameValid && <p id="preset-name-error" className="text-xs text-red-400" role="alert">预设名称不能为空，且不能超过 200 个字符。</p>}
-          <p className="font-mono text-xs text-ui-dim">
-            v{detail.data?.version} · {draft.layers.length} 块 ·{" "}
-            {draft.layers.reduce((sum, layer) => sum + layer.fragments.length, 0)} 层
-          </p>
-
-          <details className="editor-summary"><summary>配置概要</summary><div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="rounded border border-ui-line px-1.5 py-0.5 text-ui-dim">
-              协议 {draft.protocol === "classic_chat" ? "经典多轮" : "工具上下文"}
-            </span>
-            <span className="rounded border border-ui-line px-1.5 py-0.5 text-ui-dim">
-              {draft.stream === false ? "非流式" : "流式"}
-            </span>
-            <span className="rounded border border-ui-line px-1.5 py-0.5 text-ui-dim">
-              宏冻结 {draft.macro_mode === "strict" ? "严格" : "宽松"}
-            </span>
-            <span className="rounded border border-ui-line px-1.5 py-0.5 text-ui-dim">
-              系统消息 {draft.system_mode === "merge" ? "合并" : "分散"}
-            </span>
-            {draft.prefill?.enabled && draft.prefill?.text && (
-              <span className="rounded border border-ui-line px-1.5 py-0.5 text-ui-dim">
-                已启用 Prefill
-              </span>
-            )}
-            <span className="rounded border border-ui-line px-1.5 py-0.5 font-mono text-ui-dim">
-              temp {String(draft.params?.temperature ?? "—")} · max{" "}
-              {String(draft.params?.max_tokens ?? "—")}
-            </span>
-          </div></details>
+          <span className="badge font-mono shrink-0">v{detail.data?.version}</span>
+          {dirty && <span className="badge badge-accent shrink-0">未保存</span>}
         </div>
 
         <div className="editor-actions">
-        <button className="btn subtle" onClick={() => setAdding({ kind: "block" })}><Plus size={14} />新增块</button>
-        <button className="btn subtle" onClick={() => setAdding({ kind: "layer" })}><Plus size={14} />新增层</button>
-        <button className="btn subtle" onClick={() => setSettingsOpen(true)}><SlidersHorizontal size={15} />预设设置</button>
-        <label className="flex items-center gap-2 text-xs text-ui-dim">
-          草稿预览种子
-          <input
-            type="number"
-            className="w-16 rounded border border-ui-line bg-ui-panel px-2 py-1 text-xs text-ui-ink"
-            value={seed}
-            onChange={(event) => setSeed(Number(event.target.value))}
-          />
-        </label>
+          <button type="button" className="btn subtle btn-sm" onClick={() => setAdding({ kind: "block" })}><Plus size={14} /><span>新增块</span></button>
+          <button type="button" className="btn subtle btn-sm" onClick={() => setAdding({ kind: "layer" })}><Plus size={14} /><span>新增层</span></button>
+          <button type="button" className="btn subtle btn-sm" onClick={() => setSettingsOpen(true)}><SlidersHorizontal size={14} /><span>预设设置</span></button>
 
-        <details className="dropdown"><summary className="btn subtle" aria-label="更多预设操作">更多</summary><div className="dropdown-menu">
-        <button
-          type="button"
-          onClick={() => setShowDiff((value) => !value)}
-          className="rounded border border-ui-line px-3 py-1.5 text-sm text-ui-dim"
-        >
-          {showDiff ? "收起对比" : "对比版本"}
-        </button>
+          <details className="dropdown">
+            <summary className="btn subtle btn-sm" aria-label="更多预设操作">更多</summary>
+            <div className="dropdown-menu">
+              <button
+                type="button"
+                onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setShowDiff((value) => !value); }}
+              >
+                {showDiff ? "收起对比" : "对比版本"}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); void exportSt(); }}
+                disabled={dirty}
+                title={dirty ? "请先保存新版本，再导出" : "导出已保存的版本"}
+              >
+                导出 ST
+              </button>
+              <button
+                type="button"
+                onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); duplicate.mutate(); }}
+                disabled={duplicate.isPending || dirty}
+                title={dirty ? "请先保存草稿，再复制" : "创建独立副本"}
+              >
+                {duplicate.isPending ? "复制中…" : "复制预设"}
+              </button>
+            </div>
+          </details>
 
-        <button
-          type="button"
-          onClick={() => void exportSt()}
-          disabled={dirty}
-          title={dirty ? "请先保存新版本，再导出" : "导出已保存的版本"}
-          className="rounded border border-ui-line px-3 py-1.5 text-sm text-ui-dim"
-        >
-          导出 ST
-        </button>
-
-        <button
-          type="button"
-          onClick={() => duplicate.mutate()}
-          disabled={duplicate.isPending || dirty}
-          title={dirty ? "请先保存草稿，再复制" : "创建独立副本"}
-          className="rounded border border-ui-line px-3 py-1.5 text-sm text-ui-dim disabled:opacity-50"
-        >
-          {duplicate.isPending ? "复制中…" : "复制预设"}
-        </button>
-        </div></details>
-
-        <button
-          type="button"
-          onClick={() => { if (effectiveDraft && nameValid) save.mutate(structuredClone(effectiveDraft)); }}
-          disabled={save.isPending || !dirty || !nameValid}
-          className="btn primary"
-        >
-          {save.isPending ? "保存中…" : dirty ? "保存新版本" : "已保存"}
-        </button>
+          <button
+            type="button"
+            onClick={() => { if (effectiveDraft && nameValid) save.mutate(structuredClone(effectiveDraft)); }}
+            disabled={save.isPending || !dirty || !nameValid}
+            className="btn primary btn-sm"
+          >
+            {save.isPending ? "保存中…" : dirty ? "保存新版本" : "已保存"}
+          </button>
         </div>
       </header>
-      <p className="text-xs text-ui-dim">预览当前草稿。保存只影响之后创建的对话；宏会在创建对话时取值并永久冻结。</p>
+      {!nameValid && <p id="preset-name-error" className="text-xs text-red-400" role="alert">预设名称不能为空，且不能超过 200 个字符。</p>}
       {restored && dirty && <p className="text-xs text-ui-dim">已恢复本机草稿（包括上次保存期间继续编辑的内容）。</p>}
-      {draftError && <p className="error-banner">{draftError}</p>}
-      <div className="editor-status"><span>{dirty ? "有未保存的修改 · 草稿已在当前浏览器保留" : "正在查看已保存版本"}</span>{dirty ? <button className="text-button" disabled={save.isPending} onClick={() => setDiscarding(true)}>放弃草稿</button> : <span>名称、开关、排序和原文修改将一起保存</span>}</div>
+      {draftError && <p className="error-banner !mt-0">{draftError}</p>}
       {discarding && <Dialog title="放弃未保存的修改" onClose={() => setDiscarding(false)}><p className="text-sm leading-7 text-ui-dim">将恢复到当前已保存版本，草稿中的名称、开关、排序、内容与参数修改会被移除。</p><div className="dialog-actions"><button className="btn" onClick={() => setDiscarding(false)}>继续编辑</button><button className="btn danger" onClick={() => { setDraft(structuredClone(savedSpec!)); setOverrides({}); setDiscarding(false); }}>放弃修改</button></div></Dialog>}
 
       {showDiff ? (
@@ -346,13 +310,52 @@ export default function PresetEditor() {
         onTransferLayer={(id, target) => setDraft(transferPresetLayer(effectiveDraft, id, target))}
         onSettings={(nextTab) => { setTab(nextTab); setSettingsOpen(true); }} />}
 
+      <footer className="editor-statusbar" aria-label="预设状态栏">
+        <div className="editor-statusbar-left">
+          <span className={dirty ? "text-ui-accent font-medium" : ""}>
+            {dirty ? "● 草稿未保存（本机已暂存）" : "✓ 已保存版本"}
+          </span>
+          {dirty && (
+            <button type="button" className="text-button !py-0.5 !text-[11px]" disabled={save.isPending} onClick={() => setDiscarding(true)}>
+              放弃草稿
+            </button>
+          )}
+          <span className="statusbar-sep" aria-hidden="true" />
+          <span className="font-mono">{blockCount} 块 · {layerCount} 层</span>
+          <span className="statusbar-sep hidden md:inline-block" aria-hidden="true" />
+          <span className="hidden md:inline">
+            {draft.protocol === "classic_chat" ? "经典多轮" : "工具上下文"} · {draft.stream === false ? "非流式" : "流式"} · 宏{draft.macro_mode === "strict" ? "严格" : "宽松"}
+          </span>
+          <span className="hidden xl:inline font-mono">
+            · temp {String(draft.params?.temperature ?? "—")} / max {String(draft.params?.max_tokens ?? "—")}
+          </span>
+          {draft.prefill?.enabled && draft.prefill?.text && <span className="hidden lg:inline badge !py-0 !px-1.5 text-[10px]">Prefill</span>}
+        </div>
+        <div className="editor-statusbar-right">
+          {preview.data && (
+            <span className="font-mono hidden sm:inline" title="完整装配消息数与约计 Token 数">
+              {preview.data.messages.length} msg · ≈ {(preview.data.approx_tokens ?? 0).toLocaleString()} tok
+            </span>
+          )}
+          <label className="editor-seed-inline" title="预览随机宏的固定种子（保存仅影响后续新对话）">
+            <span>种子</span>
+            <input
+              type="number"
+              aria-label="草稿预览种子"
+              value={seed}
+              onChange={(event) => setSeed(Number(event.target.value))}
+            />
+          </label>
+        </div>
+      </footer>
+
       {fields.error && <p className="error-banner">字段列表加载失败：{fields.error.message}<button className="text-button" onClick={() => void fields.refetch()}>重试</button></p>}
       {adding && effectiveDraft && <PresetNodeDialog kind={adding.kind} initialTarget={adding.target} spec={effectiveDraft} fields={fields.data?.items ?? []} onClose={() => setAdding(null)}
         onAdd={(name, field, target, frozen) => { setDraft(addPresetNode(effectiveDraft, adding.kind, name, field, target, fields.data?.items.find((item) => item.value === field)?.default_content ?? "", frozen)); setOverrides({}); setRevision((value) => value + 1); }} />}
 
       {settingsOpen && <Dialog title="预设设置" drawer onClose={() => setSettingsOpen(false)}>
         <aside className="preset-settings">
-          <div className="flex shrink-0 border-b border-ui-line text-xs">
+          <div className="segmented-tabs w-full mb-3" role="tablist" aria-label="预设设置分组">
             {(
               [
                 ["stats", "统计"],
@@ -364,15 +367,17 @@ export default function PresetEditor() {
               <button
                 key={key}
                 type="button"
+                role="tab"
+                aria-selected={tab === key}
                 onClick={() => setTab(key)}
-                className={`px-3 py-2 ${tab === key ? "bg-ui-line text-ui-ink" : "text-ui-dim"}`}
+                className={`flex-1 ${tab === key ? "is-active" : ""}`}
               >
                 {label}
               </button>
             ))}
           </div>
 
-          <div className="flex-1 overflow-auto p-3 text-xs">
+          <div className="flex-1 overflow-auto py-2 text-xs">
             {tab === "stats" ? (
               <>
                 <dl className="space-y-1 font-mono">
@@ -430,13 +435,13 @@ export default function PresetEditor() {
                 ) : (
                   <ul className="space-y-1">
                     {Object.entries(draft.macros ?? {}).map(([key, value]) => (
-                      <li key={key} className="flex items-center gap-1">
+                      <li key={key} className="flex items-center gap-2">
                         <span className="w-28 shrink-0 truncate font-mono text-ui-dim">
                           {`{{${key}}}`}
                         </span>
                         <input
                           aria-label={`本预设宏 ${key}`}
-                          className="min-w-0 flex-1 rounded border border-ui-line bg-ui-bg px-1 py-0.5 font-mono text-[11px] text-ui-ink"
+                          className="ui-input min-w-0 flex-1 !py-1.5 !px-2.5 font-mono text-[11.5px]"
                           value={value}
                           onChange={(event) => {
                             setDraft({
@@ -448,7 +453,7 @@ export default function PresetEditor() {
                         />
                         <button
                           type="button"
-                          className="shrink-0 rounded border border-red-800 px-1 text-[10px] text-red-300"
+                          className="btn danger btn-sm shrink-0"
                           onClick={() => {
                             const next = { ...(draft.macros ?? {}) };
                             delete next[key];
@@ -474,14 +479,14 @@ export default function PresetEditor() {
                       const name = raw.replace(/^\{\{|\}\}$/g, "").split("::")[0].trim();
                       const hint = hintMap[name];
                       return (
-                        <li key={raw} className="rounded border border-ui-line/50 px-1 py-1">
-                          <div className="flex items-center gap-1">
+                        <li key={raw} className="rounded-xl border border-ui-line bg-ui-inset px-2.5 py-2">
+                          <div className="flex items-center gap-1.5">
                             <span className="w-28 shrink-0 truncate font-mono text-[11px] text-red-300">
                               {raw}
                             </span>
                             <span className="shrink-0 text-[10px] text-ui-dim">×{times}</span>
                             <input
-                              className="min-w-0 flex-1 rounded border border-ui-line bg-ui-bg px-1 py-0.5 text-[11px] text-ui-ink"
+                              className="ui-input min-w-0 flex-1 !py-1 !px-2 text-[11.5px]"
                               placeholder="填入值后加入宏表"
                               value={macroInputs[name] ?? ""}
                               onChange={(event) =>
@@ -493,7 +498,7 @@ export default function PresetEditor() {
                             />
                             <button
                               type="button"
-                              className="shrink-0 rounded border border-ui-line px-2 py-0.5 text-[10px]"
+                              className="btn btn-sm shrink-0"
                               onClick={() => {
                                 setDraft({
                                   ...draft,
@@ -574,26 +579,30 @@ export default function PresetEditor() {
                         ]}
                       />
                     </label>
-                    <label className="flex items-center gap-2 text-xs text-ui-dim">
+                    <label className="setting-toggle-row !py-2.5 !px-3 !min-h-0">
+                      <span className="text-xs text-ui-ink">默认开启流式输出（关闭可适配非流式代理或反代）</span>
                       <input
                         type="checkbox"
+                        role="switch"
+                        className="ui-switch"
                         checked={draft.stream !== false}
                         onChange={(event) => {
                           setDraft({ ...draft, stream: event.target.checked });
                           setRevision((c) => c + 1);
                         }}
                       />
-                      <span>默认开启流式输出（关闭可适配非流式代理或反代）</span>
                     </label>
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-ui-line bg-ui-bg/50 p-2.5 space-y-2">
+                <div className="rounded-xl border border-ui-line bg-ui-inset p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-semibold text-ui-dim">助手预填充（Assistant Prefill）</h3>
-                    <label className="flex items-center gap-1.5 text-[11px] text-ui-dim">
+                    <h3 className="font-semibold text-ui-ink">助手预填充（Assistant Prefill）</h3>
+                    <label className="flex items-center gap-2 text-[11.5px] text-ui-dim cursor-pointer">
                       <input
                         type="checkbox"
+                        role="switch"
+                        className="ui-switch"
                         checked={Boolean(draft.prefill?.enabled)}
                         onChange={(event) => {
                           setDraft({
@@ -607,7 +616,7 @@ export default function PresetEditor() {
                           setRevision((c) => c + 1);
                         }}
                       />
-                      <span>启用</span>
+                      <span>{draft.prefill?.enabled ? "已启用" : "停用"}</span>
                     </label>
                   </div>
                   <p className="text-[11px] text-ui-dim leading-5">
@@ -615,7 +624,7 @@ export default function PresetEditor() {
                   </p>
                   <textarea
                     rows={3}
-                    className="w-full rounded border border-ui-line bg-ui-bg p-1.5 font-mono text-[11px] text-ui-ink"
+                    className="ui-textarea font-mono text-[11.5px]"
                     placeholder="填写助手预填充开头文本（支持宏，如 <think> 或角色台词起手式）…"
                     value={draft.prefill?.text ?? ""}
                     onChange={(event) => {
@@ -729,7 +738,7 @@ export default function PresetEditor() {
                     填写需要从助手回复中剥离的 XML 标签名（逗号分隔，不含尖括号）。仅在组装对话上下文、摘要与改稿草稿发给模型时剥离，自动跳过 Markdown 代码块与转义，聊天窗口仍正常渲染。
                   </p>
                   <input
-                    className="w-full rounded border border-ui-line bg-ui-bg px-2 py-1.5 font-mono text-xs text-ui-ink"
+                    className="ui-input font-mono text-xs"
                     placeholder="例如：pose, choices, status, thinking（留空则不剥离标签）"
                     value={(draft.postprocess?.strip_tags ?? ["pose", "choices"]).join(", ")}
                     onChange={(event) => {
@@ -826,7 +835,7 @@ export default function PresetEditor() {
                         setRevision((value) => value + 1);
                       };
                       return (
-                        <li key={rule.id || index} className="rounded border border-ui-line/70 p-2 space-y-2">
+                        <li key={rule.id || index} className="rounded-xl border border-ui-line bg-ui-inset p-3 space-y-2.5">
                           <div className="flex items-center gap-2">
                             <input
                               type="checkbox"
@@ -834,14 +843,14 @@ export default function PresetEditor() {
                               onChange={(event) => updateRule({ enabled: event.target.checked })}
                             />
                             <input
-                              className="min-w-0 flex-1 rounded border border-ui-line bg-ui-bg px-1.5 py-0.5 text-xs text-ui-ink"
+                              className="ui-input min-w-0 flex-1 !py-1.5 !px-2.5 text-xs"
                               placeholder="规则名称"
                               value={rule.name}
                               onChange={(event) => updateRule({ name: event.target.value })}
                             />
                             <button
                               type="button"
-                              className="text-button text-[11px] text-red-300"
+                              className="btn danger btn-sm"
                               onClick={() => {
                                 const rules = (draft.postprocess?.rules ?? []).filter((_, idx) => idx !== index);
                                 setDraft({
@@ -868,13 +877,13 @@ export default function PresetEditor() {
                             onChange={(scope) => updateRule({ scope: scope as SpecRuleScope })}
                           />
                           <input
-                            className="w-full rounded border border-ui-line bg-ui-bg px-1.5 py-1 font-mono text-[11px] text-ui-ink"
+                            className="ui-input font-mono text-[11.5px]"
                             placeholder="查找正则，例如 /<status>[\s\S]*?<\/status>/gi"
                             value={rule.find}
                             onChange={(event) => updateRule({ find: event.target.value })}
                           />
                           <input
-                            className="w-full rounded border border-ui-line bg-ui-bg px-1.5 py-1 font-mono text-[11px] text-ui-ink"
+                            className="ui-input font-mono text-[11.5px]"
                             placeholder="替换为（留空即删除，支持 $1 捕获组）"
                             value={rule.replace}
                             onChange={(event) => updateRule({ replace: event.target.value })}

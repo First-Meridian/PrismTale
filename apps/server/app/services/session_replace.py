@@ -206,8 +206,18 @@ async def preview_replace(
             total_occurrences += count
 
     params = json.loads(session_row.get("params_json") or "{}")
-    summary_text = str((params.get("context") or {}).get("summary") or "")
+    ctx_obj = params.get("context") if isinstance(params.get("context"), dict) else {}
+    summary_text = str(ctx_obj.get("summary") or "")
     summary_occurrences, summary_excerpts = _extract_excerpts(summary_text, pattern)
+    for chunk in (ctx_obj.get("summary_chunks") if isinstance(ctx_obj.get("summary_chunks"), list) else []):
+        if not isinstance(chunk, dict):
+            continue
+        for fld in ("title", "summary"):
+            c_cnt, c_ex = _extract_excerpts(str(chunk.get(fld) or ""), pattern)
+            if c_cnt:
+                summary_occurrences += c_cnt
+                if len(summary_excerpts) < MAX_EXCERPTS_PER_ITEM:
+                    summary_excerpts.extend(c_ex[: MAX_EXCERPTS_PER_ITEM - len(summary_excerpts)])
     total_occurrences += summary_occurrences
 
     preset_matches: List[Dict[str, Any]] = []
@@ -315,16 +325,33 @@ async def apply_replace(
 
     summary_occurrences = 0
     if include_summary and isinstance(params.get("context"), dict):
+        summary_changed = False
         summary_text = str(params["context"].get("summary") or "")
         if summary_text:
             next_summary, s_cnt = _replace_literal(summary_text, pattern, replace_text)
             if s_cnt > 0 and next_summary != summary_text:
                 params["context"]["summary"] = next_summary
-                summary_occurrences = s_cnt
-                await conn.execute(
-                    "UPDATE sessions SET params_json=? WHERE id=?",
-                    (json.dumps(params, ensure_ascii=False), session_id),
-                )
+                summary_occurrences += s_cnt
+                summary_changed = True
+        chunks_list = params["context"].get("summary_chunks")
+        if isinstance(chunks_list, list):
+            for chunk in chunks_list:
+                if not isinstance(chunk, dict):
+                    continue
+                for fld in ("title", "summary"):
+                    raw_val = str(chunk.get(fld) or "")
+                    if not raw_val:
+                        continue
+                    next_val, c_cnt = _replace_literal(raw_val, pattern, replace_text)
+                    if c_cnt > 0 and next_val != raw_val:
+                        chunk[fld] = next_val
+                        summary_occurrences += c_cnt
+                        summary_changed = True
+        if summary_changed:
+            await conn.execute(
+                "UPDATE sessions SET params_json=? WHERE id=?",
+                (json.dumps(params, ensure_ascii=False), session_id),
+            )
 
     if next_synced_json is not None:
         await conn.execute(

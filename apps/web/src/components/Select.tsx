@@ -5,6 +5,7 @@ import { filterSelectOptions, nextEnabledOption, selectMenuPosition, type Select
 import "./Select.css";
 
 type SelectProps = {
+  id?: string;
   label: string;
   value: string;
   options: SelectOption[];
@@ -17,7 +18,7 @@ type SelectProps = {
   className?: string;
 };
 
-export function Select({ label, value, options, onChange, placeholder = "请选择", disabled = false,
+export function Select({ id: triggerId, label, value, options, onChange, placeholder = "请选择", disabled = false,
   searchable = options.length > 7, allowCustom = false, variant = "field", className = "" }: SelectProps) {
   const id = useId();
   const listId = `${id}-list`;
@@ -152,7 +153,7 @@ export function Select({ label, value, options, onChange, placeholder = "请选�
   };
 
   return <>
-    <button ref={trigger} type="button" role="combobox" aria-label={label} aria-expanded={open}
+    <button id={triggerId} ref={trigger} type="button" role="combobox" aria-label={label} aria-expanded={open}
       aria-haspopup="listbox" aria-controls={open ? listId : undefined} disabled={disabled}
       title={selected ? `${selected.label}${selected.description ? ` · ${selected.description}` : ""}` : value || placeholder}
       className={`select-trigger select-${variant} ${className}`} data-open={open || undefined}

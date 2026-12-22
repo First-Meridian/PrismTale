@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Eye, EyeOff, FastForward, GitBranch, Pencil, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, EyeOff, FastForward, GitBranch, MoreHorizontal, Pencil, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { memo, useState } from "react";
 import type { GreetingOption, Message } from "../lib/api";
 import { appendGuidanceSnippet, type GuidanceSnippetItem } from "../lib/guidanceSnippets";
@@ -45,7 +45,7 @@ function readGuidance(meta: Record<string, unknown> | undefined, variants: Messa
 
 export type GuidanceSnippetOption = GuidanceSnippetItem;
 
-export const MessageVersions = memo(function MessageVersions({ variants, busy, onSelect, onRegenerate, onContinue, onToggleExclude, onDelete, onEdit, onChoice, choicesDisabled, onBranch, regeneration, guidanceSnippets, onSaveSnippet, postprocess, displayRegexRules, renderPrefs, messageDepth = 0, userName, charName, eagerBody = true, greetingOptions, canSwitchGreeting = false, onSwitchGreeting, sessionVariables, onUpdateVariables, chatMessagesSummary }: {
+export const MessageVersions = memo(function MessageVersions({ variants, busy, onSelect, onRegenerate, onContinue, onToggleExclude, onDelete, onEdit, onChoice, choicesDisabled, onBranch, regeneration, guidanceSnippets, onSaveSnippet, postprocess, displayRegexRules, renderPrefs, messageDepth = 0, userName, charName, eagerBody = true, isLatest = false, greetingOptions, canSwitchGreeting = false, onSwitchGreeting, sessionVariables, onUpdateVariables, chatMessagesSummary }: {
   variants: Message[]; busy: boolean;
   onSelect: (id: string) => void;
   onRegenerate: (id: string, options?: { instruction: string; includeDraft: boolean }) => void;
@@ -65,6 +65,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
   userName?: string;
   charName?: string;
   eagerBody?: boolean;
+  isLatest?: boolean;
   greetingOptions?: GreetingOption[];
   canSwitchGreeting?: boolean;
   onSwitchGreeting?: (cardId: string | null, index: number | null) => void;
@@ -107,7 +108,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
     setView({ ...view, defaultId: "", shownId: "", revisingId: "", instruction: "" });
     onRegenerate(message.id, { instruction: trimmed, includeDraft: effectiveIncludeDraft });
   };
-  return <article data-user-turn-id={message.reply_to_id ?? undefined} className={`message message-assistant ${message.excluded ? "message-excluded" : ""}`}>
+  return <article data-user-turn-id={message.reply_to_id ?? undefined} className={`message message-assistant ${message.excluded ? "message-excluded" : ""} ${isLatest ? "message-latest" : ""}`}>
     <div className="message-label">
       {isGreeting ? (
         <>
@@ -198,41 +199,55 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
         </div>
       )}
       {!isGreeting && controls}
-      {!isGreeting && (message.selected ? <span className="text-xs text-ui-dim">当前版本</span> : <button className="copy-button" disabled={busy || !message.content || ["error", "blocked", "interrupted", "cancelled"].includes(status)} onClick={() => onSelect(message.id)}>设为后续上下文版本</button>)}
+      {!isGreeting && (message.selected ? (total > 1 ? <span className="badge text-[10px]">当前版本</span> : null) : <button className="copy-button composer-direction-active" disabled={busy || !message.content || ["error", "blocked", "interrupted", "cancelled"].includes(status)} onClick={() => onSelect(message.id)}>设为后续上下文版本</button>)}
       <CopyButton text={message.content} />
       {onEdit && <button type="button" className="copy-button" disabled={busy || !message.content} onClick={() => {
         if (!busy && message.content) onEdit(message);
-      }}><Pencil size={14} />编辑</button>}
+      }}><Pencil size={13} />编辑</button>}
       {onContinue && message.content.trim() && <button type="button" className="copy-button" disabled={busy} title="从此回复末尾无缝续写并生成新版本" onClick={() => {
         if (busy) return;
         setView({ ...view, defaultId: "", shownId: "", revisingId: "" });
         onContinue(message.id);
-      }}><FastForward size={14} />续写</button>}
+      }}><FastForward size={13} />续写</button>}
       {!isGreeting && <button className="copy-button" disabled={busy} onClick={() => {
         if (busy) return;
         setView({ ...view, defaultId: "", shownId: "", revisingId: "" });
         onRegenerate(message.id);
-      }}><RefreshCw size={14} />重新生成</button>}
-      {!isGreeting && <button type="button" className="copy-button" disabled={busy} aria-expanded={revising} onClick={() => {
-        if (busy) return;
-        setView(revising
-          ? { ...view, defaultId, shownId, revisingId: "" }
-          : { defaultId, shownId, revisingId: message.id, instruction: "", includeDraft: hasDraft });
-      }}><SlidersHorizontal size={14} />修改重写</button>}
-      {!isGreeting && onToggleExclude && <button type="button" className="copy-button" disabled={busy} title={message.excluded ? "恢复该楼层参与后续上下文" : "隐藏该楼层，后续发送不纳入上下文（不删除记录）"} onClick={() => {
-        if (!busy) onToggleExclude(message);
-      }}>{message.excluded ? <Eye size={14} /> : <EyeOff size={14} />}{message.excluded ? "恢复上下文" : "隐藏上下文"}</button>}
-      {!isGreeting && <button type="button" className="copy-button" disabled={busy || status !== "done" || !message.content.trim() || !message.reply_to_id}
-        title="复制此前对话，并从当前显示的回复版本继续" onClick={() => {
-          if (!busy && status === "done" && message.content.trim() && message.reply_to_id) onBranch(message.id);
-        }}><GitBranch size={14} />从此回复开启分支</button>}
-      {isGreeting && canSwitchGreeting && onSwitchGreeting ? (
-        <button type="button" className="copy-button" disabled={busy} onClick={() => onSwitchGreeting(null, null)}>
-          <Trash2 size={14} />移除开场白
-        </button>
-      ) : (
-        <button type="button" className="copy-button" disabled={busy} onClick={() => { if (!busy) onDelete(message); }}><Trash2 size={14} />删除回复</button>
-      )}
+      }}><RefreshCw size={13} />重新生成</button>}
+      <details className="dropdown message-more-menu">
+        <summary className="copy-button" aria-label="更多回复操作" title="更多操作"><MoreHorizontal size={14} /></summary>
+        <div className="dropdown-menu dropdown-menu-left">
+          {!isGreeting && <button type="button" disabled={busy} aria-expanded={revising} onClick={(e) => {
+            e?.currentTarget?.closest?.("details")?.removeAttribute("open");
+            if (busy) return;
+            setView(revising
+              ? { ...view, defaultId, shownId, revisingId: "" }
+              : { defaultId, shownId, revisingId: message.id, instruction: "", includeDraft: hasDraft });
+          }}><SlidersHorizontal size={13} />修改重写</button>}
+          {!isGreeting && onToggleExclude && <button type="button" disabled={busy} title={message.excluded ? "恢复该楼层参与后续上下文" : "隐藏该楼层，后续发送不纳入上下文（不删除记录）"} onClick={(e) => {
+            e?.currentTarget?.closest?.("details")?.removeAttribute("open");
+            if (!busy) onToggleExclude(message);
+          }}>{message.excluded ? <Eye size={13} /> : <EyeOff size={13} />}{message.excluded ? "恢复上下文" : "隐藏上下文"}</button>}
+          {!isGreeting && <button type="button" disabled={busy || status !== "done" || !message.content.trim() || !message.reply_to_id}
+            title="复制此前对话，并从当前显示的回复版本继续" onClick={(e) => {
+              e?.currentTarget?.closest?.("details")?.removeAttribute("open");
+              if (!busy && status === "done" && message.content.trim() && message.reply_to_id) onBranch(message.id);
+            }}><GitBranch size={13} />从此回复开启分支</button>}
+          {isGreeting && canSwitchGreeting && onSwitchGreeting ? (
+            <button type="button" className="text-red-400" disabled={busy} onClick={(e) => {
+              e?.currentTarget?.closest?.("details")?.removeAttribute("open");
+              onSwitchGreeting(null, null);
+            }}>
+              <Trash2 size={13} />移除开场白
+            </button>
+          ) : (
+            <button type="button" className="text-red-400" disabled={busy} onClick={(e) => {
+              e?.currentTarget?.closest?.("details")?.removeAttribute("open");
+              if (!busy) onDelete(message);
+            }}><Trash2 size={13} />删除回复</button>
+          )}
+        </div>
+      </details>
     </div>
     {revising && <div className="message-revise-panel">
       <div className="message-revise-heading">

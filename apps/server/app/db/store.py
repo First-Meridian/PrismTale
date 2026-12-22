@@ -110,6 +110,7 @@ async def delete_session(conn: aiosqlite.Connection, session_id: str, *, commit:
     await conn.execute("UPDATE messages SET reply_to_id = NULL WHERE session_id = ?", (session_id,))
     await conn.execute("DELETE FROM request_logs WHERE session_id = ?", (session_id,))
     await conn.execute("DELETE FROM messages WHERE session_id = ?", (session_id,))
+    await conn.execute("DELETE FROM lorebooks WHERE scope = 'session' AND owner_id = ?", (session_id,))
     cursor = await conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
     if commit:
         await conn.commit()
@@ -213,8 +214,9 @@ async def insert_session(
 
 _SESSION_SELECT = (
     "SELECT s.*, "
-    "EXISTS(SELECT 1 FROM chat_runs r WHERE r.session_id = s.id AND r.status IN ('preparing', 'running', 'stopping')) AS active_run, "
-    "(SELECT r.status FROM chat_runs r WHERE r.session_id = s.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS last_run_status "
+    "EXISTS(SELECT 1 FROM chat_runs r WHERE r.session_id = s.id AND r.kind != 'summary' AND r.status IN ('preparing', 'running', 'stopping')) AS active_run, "
+    "EXISTS(SELECT 1 FROM chat_runs r WHERE r.session_id = s.id AND r.kind = 'summary' AND r.status IN ('preparing', 'running', 'stopping')) AS active_summary_run, "
+    "(SELECT r.status FROM chat_runs r WHERE r.session_id = s.id AND r.kind != 'summary' ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS last_run_status "
     "FROM sessions s"
 )
 

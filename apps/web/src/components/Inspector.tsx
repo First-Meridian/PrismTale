@@ -100,8 +100,8 @@ function VariablesAuditPanel({ trace }: { trace: VariablesTrace }) {
     return null;
   }
   return (
-    <details className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2" open={promptMuts.length > 0 || replyOps.length > 0}>
-      <summary className="flex flex-wrap items-center gap-2 cursor-pointer select-none">
+    <details className="ui-collapsible" open={promptMuts.length > 0 || replyOps.length > 0}>
+      <summary className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-ui-ink">会话变量审计</span>
         <span className="badge">当前变量 {finalKeys.length} 项</span>
         {promptMuts.length > 0 && <span className="badge">宏写入 {promptMuts.length} 次</span>}
@@ -160,8 +160,8 @@ function LorebookAuditPanel({ trace }: { trace: LoreTrace }) {
     return null;
   }
   return (
-    <details className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2" open={activated.length > 0 || dropped.length > 0}>
-      <summary className="flex flex-wrap items-center gap-2 cursor-pointer select-none">
+    <details className="ui-collapsible" open={activated.length > 0 || dropped.length > 0}>
+      <summary className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-ui-ink">世界书触发审计</span>
         <span className="badge">已触发 {activated.length} 条</span>
         {dropped.length > 0 && <span className="badge text-orange-400">超预算截断 {dropped.length} 条</span>}
@@ -253,6 +253,7 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                 className="flex w-full flex-wrap items-center gap-3 py-3 text-left"
               >
                 <span className="font-mono text-ui-dim">#{row.turn}</span>
+                {row.kind === "summary" && <span className="badge">摘要</span>}
                 <span
                   className={
                     row.status === "done"
@@ -317,20 +318,26 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                                 <span className="badge">Max Tokens：{String(reqParams.max_tokens)}</span>
                               )}
                               <div className="ml-auto flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  className={`copy-button ${viewMode === "cards" ? "composer-direction-active" : ""}`}
-                                  onClick={() => setViewMode("cards")}
-                                >
-                                  分段卡片（{payloadMessages.length}）
-                                </button>
-                                <button
-                                  type="button"
-                                  className={`copy-button ${viewMode === "json" ? "composer-direction-active" : ""}`}
-                                  onClick={() => setViewMode("json")}
-                                >
-                                  原始 JSON
-                                </button>
+                                <div className="segmented-tabs" role="tablist" aria-label="请求查看方式">
+                                  <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={viewMode === "cards"}
+                                    className={viewMode === "cards" ? "is-active" : ""}
+                                    onClick={() => setViewMode("cards")}
+                                  >
+                                    分段卡片（{payloadMessages.length}）
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={viewMode === "json"}
+                                    className={viewMode === "json" ? "is-active" : ""}
+                                    onClick={() => setViewMode("json")}
+                                  >
+                                    原始 JSON
+                                  </button>
+                                </div>
                                 <CopyButton text={rawJson} label="复制 JSON" />
                               </div>
                             </div>
@@ -350,10 +357,10 @@ export function Inspector({ sessionId }: { sessionId: string }) {
                                   return (
                                     <details
                                       key={idx}
-                                      className="rounded-lg border border-ui-line bg-ui-bg px-3 py-2"
+                                      className="ui-collapsible"
                                       open={payloadMessages.length <= 4 || idx >= payloadMessages.length - 2}
                                     >
-                                      <summary className="flex flex-wrap items-center gap-2 cursor-pointer select-none">
+                                      <summary className="flex flex-wrap items-center gap-2">
                                         <span className="font-mono text-ui-dim">#{idx + 1}</span>
                                         <span className="badge">{msg.role || "unknown"}</span>
                                         {Array.isArray(msg.sources) && msg.sources.length > 0 && (
