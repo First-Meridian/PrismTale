@@ -124,8 +124,8 @@ export function SessionReplaceDialog({
         if (!apply.isPending) onClose();
       }}
     >
-      <div className="space-y-4 text-sm">
-        <p className="text-xs text-ui-dim leading-6">
+      <div className="space-y-4">
+        <p className="form-note">
           对当前对话做字面量原地静默替换（不给消息打“已编辑”标签），默认覆盖所有消息版本与历史压缩摘要，可在下方预览并单独取消不想修改的条目。
         </p>
 
@@ -163,8 +163,8 @@ export function SessionReplaceDialog({
           </label>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs text-ui-dim">
-          <label className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <label className="check-row">
             <input
               type="checkbox"
               checked={caseSensitive}
@@ -176,7 +176,7 @@ export function SessionReplaceDialog({
             />
             <span>区分大小写</span>
           </label>
-          <label className="flex items-center gap-2">
+          <label className="check-row">
             <input
               type="checkbox"
               checked={includeSummary}
@@ -185,7 +185,7 @@ export function SessionReplaceDialog({
             />
             <span>包含历史压缩摘要</span>
           </label>
-          <label className="flex items-center gap-2">
+          <label className="check-row">
             <input
               type="checkbox"
               checked={includePreset && hasFrozenPreset}
@@ -207,7 +207,7 @@ export function SessionReplaceDialog({
                 void preview.refetch();
               }}
             >
-              <RefreshCw size={12} className={preview.isFetching ? "animate-spin" : ""} />
+              <RefreshCw size={14} className={preview.isFetching ? "animate-spin" : ""} />
               刷新预览
             </button>
           )}
@@ -223,12 +223,12 @@ export function SessionReplaceDialog({
         {Boolean(findText) && (
           <div className="replace-preview-box">
             {!isSyncedWithInput || preview.isLoading ? (
-              <p className="flex items-center gap-2 text-xs text-ui-dim py-3">
+              <p className="replace-preview-state">
                 <LoaderCircle size={14} className="animate-spin" />
                 正在统计匹配项…
               </p>
             ) : (preview.data?.total_occurrences ?? 0) === 0 ? (
-              <p className="text-xs text-ui-dim py-3">当前范围内未找到「{debouncedFind}」。</p>
+              <p className="replace-preview-state">当前范围内未找到「{debouncedFind}」。</p>
             ) : (
               <>
                 <div className="replace-preview-toolbar">
@@ -241,7 +241,7 @@ export function SessionReplaceDialog({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        className="text-button text-xs"
+                        className="text-button"
                         disabled={excludedIds.size === 0 || apply.isPending}
                         onClick={() => setExcludedIds(new Set())}
                       >
@@ -249,7 +249,7 @@ export function SessionReplaceDialog({
                       </button>
                       <button
                         type="button"
-                        className="text-button text-xs"
+                        className="text-button"
                         disabled={excludedIds.size === messageMatches.length || apply.isPending}
                         onClick={() => setExcludedIds(new Set(messageMatches.map((item) => item.message_id)))}
                       >
@@ -270,7 +270,7 @@ export function SessionReplaceDialog({
                           onChange={(event) => setIncludeSummary(event.target.checked)}
                         />
                         <span className="badge">历史压缩摘要</span>
-                        <span className="text-xs text-ui-dim ml-auto">{summaryOccurrences} 处</span>
+                        <span className="count ml-auto">{summaryOccurrences} 处</span>
                       </label>
                       <ul className="replace-excerpts">
                         {summaryExcerpts.map((ex, idx) => (
@@ -294,7 +294,7 @@ export function SessionReplaceDialog({
                     <div key={item.target_id} className="replace-match-row">
                       <div className="replace-match-header">
                         <span className="badge">{item.label}</span>
-                        <span className="text-xs text-ui-dim ml-auto">{item.occurrences} 处</span>
+                        <span className="count ml-auto">{item.occurrences} 处</span>
                       </div>
                       <ul className="replace-excerpts">
                         {(item.excerpts ?? []).map((ex, idx) => (
@@ -328,7 +328,7 @@ export function SessionReplaceDialog({
                           <strong>{item.role === "user" ? "用户" : item.role === "assistant" ? "助手" : item.role}</strong>
                           <small className="text-ui-dim">#{item.seq}</small>
                           {!item.selected && <span className="badge">未选中历史版本</span>}
-                          <span className="text-xs text-ui-dim ml-auto">{item.occurrences} 处</span>
+                          <span className="count ml-auto">{item.occurrences} 处</span>
                         </label>
                         <ul className="replace-excerpts">
                           {(item.excerpts ?? []).map((ex, idx) => (

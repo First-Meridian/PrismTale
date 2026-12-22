@@ -2,7 +2,7 @@ import type { DragEndEvent } from "@dnd-kit/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Pencil, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { PresetNodeDialog } from "../components/PresetNodeDialog";
 import { addPresetNode, movePresetFragment, movePresetBlock, normalizePresetStructure, removePresetNode, reorderPresetFragment, transferPresetLayer, type PresetNodeKind } from "../lib/presetStructure";
 import { PresetWorkspace } from "../components/PresetWorkspace";
@@ -197,9 +197,9 @@ export default function PresetEditor() {
   };
 
 
-  if (detail.isLoading) return <p className="text-sm text-ui-dim">加载预设…</p>;
-  if (detail.error) return <p className="text-sm text-red-400">{String(detail.error)}</p>;
-  if (!draft) return <p className="text-sm text-ui-dim">这个预设没有 spec。</p>;
+  if (detail.isLoading || (detail.data && !draft)) return <div className="page-state text-ui-dim" role="status"><LoaderCircle className="animate-spin" size={20} />加载预设…</div>;
+  if (detail.error) return <div className="page-state"><p className="error-banner">{String(detail.error)}</p><Link className="btn" to="/presets"><ArrowLeft size={16} />返回预设库</Link></div>;
+  if (!draft) return <div className="page-state text-ui-dim">这个预设没有内容。</div>;
 
   const counts = preview.data?.report.counts;
   const unknown = preview.data?.report.unknown ?? {};
@@ -211,9 +211,9 @@ export default function PresetEditor() {
 
   return (
     <section className="preset-editor">
-      <header className="editor-header editor-header-slim">
-        <Link to="/presets" className="icon-button" title="返回预设库" aria-label="返回预设库"><ArrowLeft size={17} /></Link>
-        <div className="editor-heading editor-heading-slim">
+      <header className="editor-header">
+        <Link to="/presets" className="icon-button" title="返回预设库" aria-label="返回预设库"><ArrowLeft size={18} /></Link>
+        <div className="editor-heading">
           <label className="preset-name-field">
             <span className="sr-only">预设名称</span>
             <input aria-label="预设名称" aria-invalid={!nameValid} aria-describedby={!nameValid ? "preset-name-error" : undefined}
@@ -221,7 +221,7 @@ export default function PresetEditor() {
               onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
             <Pencil size={13} aria-hidden="true" />
           </label>
-          <span className="badge font-mono shrink-0">v{detail.data?.version}</span>
+          <span className="badge shrink-0">v{detail.data?.version}</span>
           {dirty && <span className="badge badge-accent shrink-0">未保存</span>}
         </div>
 
@@ -268,10 +268,10 @@ export default function PresetEditor() {
           </button>
         </div>
       </header>
-      {!nameValid && <p id="preset-name-error" className="text-xs text-red-400" role="alert">预设名称不能为空，且不能超过 200 个字符。</p>}
-      {restored && dirty && <p className="text-xs text-ui-dim">已恢复本机草稿（包括上次保存期间继续编辑的内容）。</p>}
-      {draftError && <p className="error-banner !mt-0">{draftError}</p>}
-      {discarding && <Dialog title="放弃未保存的修改" onClose={() => setDiscarding(false)}><p className="text-sm leading-7 text-ui-dim">将恢复到当前已保存版本，草稿中的名称、开关、排序、内容与参数修改会被移除。</p><div className="dialog-actions"><button className="btn" onClick={() => setDiscarding(false)}>继续编辑</button><button className="btn danger" onClick={() => { setDraft(structuredClone(savedSpec!)); setOverrides({}); setDiscarding(false); }}>放弃修改</button></div></Dialog>}
+      {!nameValid && <p id="preset-name-error" className="editor-notice is-danger" role="alert">预设名称不能为空，且不能超过 200 个字符。</p>}
+      {restored && dirty && <p className="editor-notice">已恢复本机草稿（包括上次保存期间继续编辑的内容）。</p>}
+      {draftError && <p className="error-banner">{draftError}</p>}
+      {discarding && <Dialog title="放弃未保存的修改" onClose={() => setDiscarding(false)}><p className="form-note">将恢复到当前已保存版本，草稿中的名称、开关、排序、内容与参数修改会被移除。</p><div className="dialog-actions"><button className="btn" onClick={() => setDiscarding(false)}>继续编辑</button><button className="btn danger" onClick={() => { setDraft(structuredClone(savedSpec!)); setOverrides({}); setDiscarding(false); }}>放弃修改</button></div></Dialog>}
 
       {showDiff ? (
         <Dialog title="对比预设版本" wide onClose={() => setShowDiff(false)}>
@@ -279,17 +279,18 @@ export default function PresetEditor() {
         </Dialog>
       ) : null}
 
-      {save.error ? <p className="text-xs text-red-400">{String(save.error)}</p> : null}
+      {save.error ? <p className="editor-notice is-danger" role="alert">{String(save.error)}</p> : null}
       {(duplicate.error || exportError) && <p className="error-banner">{duplicate.error?.message || exportError}</p>}
+      {fields.error && <p className="error-banner">字段列表加载失败：{fields.error.message}<button className="text-button" onClick={() => void fields.refetch()}>重试</button></p>}
 
       {warnings.length > 0 ? (
-        <div className="rounded border border-yellow-800 bg-yellow-950/40 p-2 text-xs text-yellow-300">
+        <div className="editor-notice is-warning">
           {warnings.join("；")}
         </div>
       ) : null}
 
       {Object.keys(unknown).length > 0 ? (
-        <div className="rounded border border-red-800 bg-red-950/40 p-2 text-xs text-red-300 max-h-24 overflow-auto">
+        <div className={`editor-notice ${draft.macro_mode === "strict" ? "is-danger" : "is-warning"}`}>
           未知宏 {Object.keys(unknown).length} 种：
           {Object.entries(unknown)
             .map(([raw, times]) => `${raw} ×${times}`)
@@ -312,29 +313,30 @@ export default function PresetEditor() {
 
       <footer className="editor-statusbar" aria-label="预设状态栏">
         <div className="editor-statusbar-left">
-          <span className={dirty ? "text-ui-accent font-medium" : ""}>
-            {dirty ? "● 草稿未保存（本机已暂存）" : "✓ 已保存版本"}
+          <span className={`editor-save-state ${dirty ? "is-dirty" : ""}`}>
+            {dirty ? "草稿未保存（本机已暂存）" : "已保存版本"}
           </span>
           {dirty && (
-            <button type="button" className="text-button !py-0.5 !text-[11px]" disabled={save.isPending} onClick={() => setDiscarding(true)}>
+            <button type="button" className="text-button" disabled={save.isPending} onClick={() => setDiscarding(true)}>
               放弃草稿
             </button>
           )}
           <span className="statusbar-sep" aria-hidden="true" />
-          <span className="font-mono">{blockCount} 块 · {layerCount} 层</span>
+          <span>{blockCount} 块 · {layerCount} 层</span>
           <span className="statusbar-sep hidden md:inline-block" aria-hidden="true" />
           <span className="hidden md:inline">
             {draft.protocol === "classic_chat" ? "经典多轮" : "工具上下文"} · {draft.stream === false ? "非流式" : "流式"} · 宏{draft.macro_mode === "strict" ? "严格" : "宽松"}
           </span>
-          <span className="hidden xl:inline font-mono">
-            · temp {String(draft.params?.temperature ?? "—")} / max {String(draft.params?.max_tokens ?? "—")}
+          <span className="statusbar-sep hidden xl:inline-block" aria-hidden="true" />
+          <span className="hidden xl:inline">
+            温度 {String(draft.params?.temperature ?? "默认")} · 最大输出 {String(draft.params?.max_tokens ?? "默认")}
           </span>
-          {draft.prefill?.enabled && draft.prefill?.text && <span className="hidden lg:inline badge !py-0 !px-1.5 text-[10px]">Prefill</span>}
+          {draft.prefill?.enabled && draft.prefill?.text && <span className="hidden lg:inline badge">预填充</span>}
         </div>
         <div className="editor-statusbar-right">
           {preview.data && (
-            <span className="font-mono hidden sm:inline" title="完整装配消息数与约计 Token 数">
-              {preview.data.messages.length} msg · ≈ {(preview.data.approx_tokens ?? 0).toLocaleString()} tok
+            <span className="hidden sm:inline" title="完整装配消息数与约计 Token 数">
+              {preview.data.messages.length} 条消息 · 约 {(preview.data.approx_tokens ?? 0).toLocaleString()} tokens
             </span>
           )}
           <label className="editor-seed-inline" title="预览随机宏的固定种子（保存仅影响后续新对话）">
@@ -349,13 +351,12 @@ export default function PresetEditor() {
         </div>
       </footer>
 
-      {fields.error && <p className="error-banner">字段列表加载失败：{fields.error.message}<button className="text-button" onClick={() => void fields.refetch()}>重试</button></p>}
       {adding && effectiveDraft && <PresetNodeDialog kind={adding.kind} initialTarget={adding.target} spec={effectiveDraft} fields={fields.data?.items ?? []} onClose={() => setAdding(null)}
         onAdd={(name, field, target, frozen) => { setDraft(addPresetNode(effectiveDraft, adding.kind, name, field, target, fields.data?.items.find((item) => item.value === field)?.default_content ?? "", frozen)); setOverrides({}); setRevision((value) => value + 1); }} />}
 
       {settingsOpen && <Dialog title="预设设置" drawer onClose={() => setSettingsOpen(false)}>
         <aside className="preset-settings">
-          <div className="segmented-tabs w-full mb-3" role="tablist" aria-label="预设设置分组">
+          <div className="segmented-tabs w-full" role="tablist" aria-label="预设设置分组">
             {(
               [
                 ["stats", "统计"],
@@ -377,71 +378,80 @@ export default function PresetEditor() {
             ))}
           </div>
 
-          <div className="flex-1 overflow-auto py-2 text-xs">
-            {tab === "stats" ? (
-              <>
-                <dl className="space-y-1 font-mono">
-                  {["emitted", "skipped", "empty"].map((key) => (
-                    <div key={key} className="flex justify-between">
-                      <dt>{key}</dt>
+          {tab === "stats" ? (
+            <>
+              <section className="form-section">
+                <h3 className="form-section-title">装配结果</h3>
+                <dl className="detail-list">
+                  {([
+                    ["emitted", "已装配的层"],
+                    ["skipped", "已跳过的层"],
+                    ["empty", "求值后为空的层"],
+                  ] as const).map(([key, label]) => (
+                    <div key={key}>
+                      <dt>{label}</dt>
                       <dd>{counts?.[key] ?? 0}</dd>
                     </div>
                   ))}
-                  <div className="flex justify-between">
-                    <dt>messages</dt>
+                  <div>
+                    <dt>发送的消息</dt>
                     <dd>{preview.data?.messages.length ?? 0}</dd>
                   </div>
-                  <div className="flex justify-between">
-                    <dt>traces</dt>
+                  <div>
+                    <dt>宏求值次数</dt>
                     <dd>{traces.length}</dd>
                   </div>
                 </dl>
+              </section>
 
-                <h3 className="mt-4 mb-1 font-semibold uppercase tracking-wide text-ui-dim">
-                  宏计数
-                </h3>
-                <dl className="space-y-1 font-mono">
-                  {Object.entries(preview.data?.report.stats ?? {}).map(([key, value]) => (
-                    <div key={key} className="flex justify-between">
-                      <dt>{key}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </>
-            ) : null}
-
-            {tab === "vars" ? (
-              <>
-                <h3 className="mb-1 font-semibold uppercase tracking-wide text-ui-dim">变量</h3>
-                {Object.keys(draft.vars ?? {}).length === 0 ? (
-                  <p className="text-ui-dim">没有变量（ST 预设本身不带 vars）。</p>
+              <section className="form-section">
+                <h3 className="form-section-title">宏计数</h3>
+                {Object.keys(preview.data?.report.stats ?? {}).length === 0 ? (
+                  <p className="form-note">这份草稿还没有用到宏。</p>
                 ) : (
-                  <dl className="space-y-1 font-mono">
-                    {Object.entries(draft.vars ?? {}).map(([key, value]) => (
-                      <div key={key} className="break-all">
-                        <dt className="text-ui-dim">{key}</dt>
+                  <dl className="detail-list">
+                    {Object.entries(preview.data?.report.stats ?? {}).map(([key, value]) => (
+                      <div key={key}>
+                        <dt className="font-mono">{key}</dt>
                         <dd>{value}</dd>
                       </div>
                     ))}
                   </dl>
                 )}
+              </section>
+            </>
+          ) : null}
 
-                <h3 className="mt-4 mb-1 font-semibold uppercase tracking-wide text-ui-dim">
-                  宏表（本预设）
-                </h3>
-                {Object.keys(draft.macros ?? {}).length === 0 ? (
-                  <p className="text-ui-dim">宏表为空。</p>
+          {tab === "vars" ? (
+            <>
+              <section className="form-section">
+                <h3 className="form-section-title">变量</h3>
+                {Object.keys(draft.vars ?? {}).length === 0 ? (
+                  <p className="form-note">没有变量（ST 预设本身不带 vars）。</p>
                 ) : (
-                  <ul className="space-y-1">
+                  <dl className="detail-list">
+                    {Object.entries(draft.vars ?? {}).map(([key, value]) => (
+                      <div key={key}>
+                        <dt className="font-mono">{key}</dt>
+                        <dd className="font-mono">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </section>
+
+              <section className="form-section">
+                <h3 className="form-section-title">宏表（本预设）</h3>
+                {Object.keys(draft.macros ?? {}).length === 0 ? (
+                  <p className="form-note">宏表为空。</p>
+                ) : (
+                  <ul className="macro-rows">
                     {Object.entries(draft.macros ?? {}).map(([key, value]) => (
-                      <li key={key} className="flex items-center gap-2">
-                        <span className="w-28 shrink-0 truncate font-mono text-ui-dim">
-                          {`{{${key}}}`}
-                        </span>
+                      <li key={key}>
+                        <code className="truncate" title={`{{${key}}}`}>{`{{${key}}}`}</code>
                         <input
                           aria-label={`本预设宏 ${key}`}
-                          className="ui-input min-w-0 flex-1 !py-1.5 !px-2.5 font-mono text-[11.5px]"
+                          className="ui-input"
                           value={value}
                           onChange={(event) => {
                             setDraft({
@@ -453,7 +463,7 @@ export default function PresetEditor() {
                         />
                         <button
                           type="button"
-                          className="btn danger btn-sm shrink-0"
+                          className="btn subtle btn-sm is-destructive"
                           onClick={() => {
                             const next = { ...(draft.macros ?? {}) };
                             delete next[key];
@@ -467,62 +477,60 @@ export default function PresetEditor() {
                     ))}
                   </ul>
                 )}
+              </section>
 
-                <h3 className="mt-4 mb-1 font-semibold uppercase tracking-wide text-ui-dim">
-                  未知宏
-                </h3>
+              <section className="form-section">
+                <h3 className="form-section-title">未知宏</h3>
                 {Object.keys(unknown).length === 0 ? (
-                  <p className="text-ui-dim">没有未识别的宏。</p>
+                  <p className="form-note">没有未识别的宏。</p>
                 ) : (
-                  <ul className="space-y-1">
+                  <ul className="macro-rows">
                     {Object.entries(unknown).map(([raw, times]) => {
                       const name = raw.replace(/^\{\{|\}\}$/g, "").split("::")[0].trim();
                       const hint = hintMap[name];
                       return (
-                        <li key={raw} className="rounded-xl border border-ui-line bg-ui-inset px-2.5 py-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-28 shrink-0 truncate font-mono text-[11px] text-red-300">
-                              {raw}
-                            </span>
-                            <span className="shrink-0 text-[10px] text-ui-dim">×{times}</span>
-                            <input
-                              className="ui-input min-w-0 flex-1 !py-1 !px-2 text-[11.5px]"
-                              placeholder="填入值后加入宏表"
-                              value={macroInputs[name] ?? ""}
-                              onChange={(event) =>
-                                setMacroInputs((current) => ({
-                                  ...current,
-                                  [name]: event.target.value,
-                                }))
-                              }
-                            />
-                            <button
-                              type="button"
-                              className="btn btn-sm shrink-0"
-                              onClick={() => {
-                                setDraft({
-                                  ...draft,
-                                  macros: {
-                                    ...(draft.macros ?? {}),
-                                    [name]: macroInputs[name] ?? "",
-                                  },
-                                });
-                                setRevision((value) => value + 1);
-                              }}
-                            >
-                              加入
-                            </button>
-                          </div>
+                        <li key={raw}>
+                          <span className="flex min-w-0 items-baseline gap-1.5">
+                            <code className="macro-unresolved truncate" title={raw}>{raw}</code>
+                            <small className="shrink-0 text-ui-dim">×{times}</small>
+                          </span>
+                          <input
+                            className="ui-input"
+                            placeholder="填入值后加入宏表"
+                            value={macroInputs[name] ?? ""}
+                            onChange={(event) =>
+                              setMacroInputs((current) => ({
+                                ...current,
+                                [name]: event.target.value,
+                              }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => {
+                              setDraft({
+                                ...draft,
+                                macros: {
+                                  ...(draft.macros ?? {}),
+                                  [name]: macroInputs[name] ?? "",
+                                },
+                              });
+                              setRevision((value) => value + 1);
+                            }}
+                          >
+                            加入
+                          </button>
 
                           {hint ? (
-                            <p className="mt-0.5 text-[10px] text-ui-dim">
+                            <p className="form-note col-span-full">
                               {hint.description}
                               {hint.example ? (
                                 <>
                                   {" · 示例 "}
                                   <button
                                     type="button"
-                                    className="underline hover:text-ui-ink"
+                                    className="text-link font-mono"
                                     onClick={() =>
                                       setMacroInputs((current) => ({
                                         ...current,
@@ -541,147 +549,167 @@ export default function PresetEditor() {
                     })}
                   </ul>
                 )}
-              </>
-            ) : null}
+              </section>
+            </>
+          ) : null}
 
-            {tab === "tools" ? (
-              <div className="space-y-4">
-                <div>
-                  <h3 className="mb-2 font-semibold text-ui-dim">对话协议与运行模式</h3>
-                  <div className="space-y-2.5">
+          {tab === "tools" ? (
+            <>
+              <section className="form-section">
+                <h3 className="form-section-title">对话协议与运行模式</h3>
+                <label className="field">
+                  对话协议
+                  <Select
+                    label="对话协议"
+                    value={draft.protocol ?? "tool_context"}
+                    onChange={(val) => {
+                      setDraft({ ...draft, protocol: val as "tool_context" | "classic_chat" });
+                      setRevision((c) => c + 1);
+                    }}
+                    options={[
+                      { value: "classic_chat", label: "经典多轮（classic_chat · 推荐酒馆预设）", description: "原生 user/assistant 多轮历史 + @D 深度 + Assistant Prefill" },
+                      { value: "tool_context", label: "工具上下文（tool_context）", description: "conversation_context + submit_reply 工具模式" },
+                    ]}
+                  />
+                </label>
+                {draft.protocol !== "classic_chat" && (
+                  <div className="space-y-2">
                     <label className="field">
-                      对话协议
-                      <Select
-                        label="对话协议"
-                        value={draft.protocol ?? "tool_context"}
-                        onChange={(val) => {
-                          setDraft({ ...draft, protocol: val as "tool_context" | "classic_chat" });
-                          setRevision((c) => c + 1);
-                        }}
-                        options={[
-                          { value: "classic_chat", label: "经典多轮（classic_chat · 推荐酒馆预设）", description: "原生 user/assistant 多轮历史 + @D 深度 + Assistant Prefill" },
-                          { value: "tool_context", label: "工具上下文（tool_context）", description: "conversation_context + submit_reply 工具模式" },
-                        ]}
-                      />
+                      工具通道（tool_context）
+                      <Select label="工具协议" value={tools.mode === "simulated" ? "simulated" : "native"} onChange={(mode) => patchTools({ mode })}
+                        options={[{ value: "native", label: "原生工具（默认）" }, { value: "simulated", label: "文本工具协议" }]} />
                     </label>
-                    <label className="field">
-                      宏冻结策略
-                      <Select
-                        label="宏冻结策略"
-                        value={draft.macro_mode ?? "lenient"}
-                        onChange={(val) => {
-                          setDraft({ ...draft, macro_mode: val as "lenient" | "strict" });
-                          setRevision((c) => c + 1);
-                        }}
-                        options={[
-                          { value: "lenient", label: "宽松模式（默认 · 未知宏提示并原样保留）" },
-                          { value: "strict", label: "严格模式（未定义宏阻断会话创建）" },
-                        ]}
-                      />
-                    </label>
-                    <label className="setting-toggle-row !py-2.5 !px-3 !min-h-0">
-                      <span className="text-xs text-ui-ink">默认开启流式输出（关闭可适配非流式代理或反代）</span>
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        className="ui-switch"
-                        checked={draft.stream !== false}
-                        onChange={(event) => {
-                          setDraft({ ...draft, stream: event.target.checked });
-                          setRevision((c) => c + 1);
-                        }}
-                      />
-                    </label>
+                    <p className="form-note">OpenAI / Anthropic / Gemini 现已全部支持原生工具；也可手动切换文本工具协议。</p>
                   </div>
+                )}
+                <label className="field">
+                  宏冻结策略
+                  <Select
+                    label="宏冻结策略"
+                    value={draft.macro_mode ?? "lenient"}
+                    onChange={(val) => {
+                      setDraft({ ...draft, macro_mode: val as "lenient" | "strict" });
+                      setRevision((c) => c + 1);
+                    }}
+                    options={[
+                      { value: "lenient", label: "宽松模式（默认 · 未知宏提示并原样保留）" },
+                      { value: "strict", label: "严格模式（未定义宏阻断会话创建）" },
+                    ]}
+                  />
+                </label>
+                <div className="space-y-2">
+                  <label className="field">
+                    系统消息
+                    <Select label="系统消息" value={draft.system_mode ?? "keep"} onChange={setSystemMode}
+                      options={[{ value: "keep", label: "保持分散（默认）" }, { value: "merge", label: "合并成一条" }]} />
+                  </label>
+                  <p className="form-note">保持分散会保留各层的位置；合并仅在上下文层的同一侧进行，始终保留上下文插入位置。</p>
                 </div>
-
-                <div className="rounded-xl border border-ui-line bg-ui-inset p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-semibold text-ui-ink">助手预填充（Assistant Prefill）</h3>
-                    <label className="flex items-center gap-2 text-[11.5px] text-ui-dim cursor-pointer">
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        className="ui-switch"
-                        checked={Boolean(draft.prefill?.enabled)}
-                        onChange={(event) => {
-                          setDraft({
-                            ...draft,
-                            prefill: {
-                              role: draft.prefill?.role ?? "assistant",
-                              text: draft.prefill?.text ?? "",
-                              enabled: event.target.checked,
-                            },
-                          });
-                          setRevision((c) => c + 1);
-                        }}
-                      />
-                      <span>{draft.prefill?.enabled ? "已启用" : "停用"}</span>
-                    </label>
-                  </div>
-                  <p className="text-[11px] text-ui-dim leading-5">
-                    仅在「经典多轮」模式且供应商支持预填充时生效；发送时作为末尾 assistant 消息引导模型续写，并自动拼接到最终回复开头。
-                  </p>
-                  <textarea
-                    rows={3}
-                    className="ui-textarea font-mono text-[11.5px]"
-                    placeholder="填写助手预填充开头文本（支持宏，如 <think> 或角色台词起手式）…"
-                    value={draft.prefill?.text ?? ""}
+                <label className="setting-toggle-row">
+                  <span>
+                    <strong>默认开启流式输出</strong>
+                    <small>关闭可适配非流式代理或反代</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="ui-switch"
+                    aria-label="默认开启流式输出（关闭可适配非流式代理或反代）"
+                    checked={draft.stream !== false}
                     onChange={(event) => {
-                      setDraft({
-                        ...draft,
-                        prefill: {
-                          role: draft.prefill?.role ?? "assistant",
-                          enabled: draft.prefill?.enabled ?? Boolean(event.target.value),
-                          text: event.target.value,
-                        },
-                      });
+                      setDraft({ ...draft, stream: event.target.checked });
                       setRevision((c) => c + 1);
                     }}
                   />
-                </div>
+                </label>
+              </section>
 
-                <div>
-                  <h3 className="mb-2 font-semibold text-ui-dim">生成参数</h3>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {([
-                      { key: "temperature", label: "温度", min: 0, max: 2, step: 0.05 },
-                      { key: "top_p", label: "Top P", min: 0, max: 1, step: 0.05 },
-                      { key: "max_tokens", label: "最大输出 tokens", min: 1, max: undefined, step: 1 },
-                      { key: "top_k", label: "Top K", min: 0, max: 10000, step: 1 },
-                      { key: "min_p", label: "Min P", min: 0, max: 1, step: 0.01 },
-                      { key: "top_a", label: "Top A", min: 0, max: 1, step: 0.01 },
-                      { key: "frequency_penalty", label: "频率惩罚", min: -2, max: 2, step: 0.05 },
-                      { key: "presence_penalty", label: "存在惩罚", min: -2, max: 2, step: 0.05 },
-                      { key: "repetition_penalty", label: "重复惩罚", min: 0, max: 5, step: 0.05 },
-                      { key: "thinking_budget", label: "思考预算 tokens", min: 0, max: 1000000, step: 256 },
-                    ] as const).map(({ key, label, min, max, step }) => (
-                      <label key={key} className="field">
-                        {label}
-                        <input
-                          type="number"
-                          min={min}
-                          max={max}
-                          step={step}
-                          value={String(draft.params?.[key] ?? "")}
-                          placeholder="默认"
-                          onChange={(event) => {
-                            const params = { ...draft.params };
-                            const value = event.target.value;
-                            if (value === "") delete params[key];
-                            else {
-                              const number = Number(value);
-                              if (!Number.isFinite(number) || number < min || (max !== undefined && number > max)) return;
-                              params[key] = number;
-                            }
-                            setDraft({ ...draft, params });
-                            setRevision((c) => c + 1);
-                          }}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                  <label className="field mt-2.5">
+              <section className="form-section">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="form-section-title">助手预填充（Assistant Prefill）</h3>
+                  <label className="flex shrink-0 cursor-pointer items-center gap-2 text-ui-dim">
+                    <span>{draft.prefill?.enabled ? "已启用" : "停用"}</span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="ui-switch"
+                      checked={Boolean(draft.prefill?.enabled)}
+                      onChange={(event) => {
+                        setDraft({
+                          ...draft,
+                          prefill: {
+                            role: draft.prefill?.role ?? "assistant",
+                            text: draft.prefill?.text ?? "",
+                            enabled: event.target.checked,
+                          },
+                        });
+                        setRevision((c) => c + 1);
+                      }}
+                    />
+                  </label>
+                </div>
+                <p className="form-note">
+                  仅在「经典多轮」模式且供应商支持预填充时生效；发送时作为末尾 assistant 消息引导模型续写，并自动拼接到最终回复开头。
+                </p>
+                <textarea
+                  rows={3}
+                  className="ui-textarea font-mono"
+                  placeholder="填写助手预填充开头文本（支持宏，如 <think> 或角色台词起手式）…"
+                  value={draft.prefill?.text ?? ""}
+                  onChange={(event) => {
+                    setDraft({
+                      ...draft,
+                      prefill: {
+                        role: draft.prefill?.role ?? "assistant",
+                        enabled: draft.prefill?.enabled ?? Boolean(event.target.value),
+                        text: event.target.value,
+                      },
+                    });
+                    setRevision((c) => c + 1);
+                  }}
+                />
+              </section>
+
+              <section className="form-section">
+                <h3 className="form-section-title">生成参数</h3>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
+                  {([
+                    { key: "temperature", label: "温度", min: 0, max: 2, step: 0.05 },
+                    { key: "top_p", label: "Top P", min: 0, max: 1, step: 0.05 },
+                    { key: "max_tokens", label: "最大输出 tokens", min: 1, max: undefined, step: 1 },
+                    { key: "top_k", label: "Top K", min: 0, max: 10000, step: 1 },
+                    { key: "min_p", label: "Min P", min: 0, max: 1, step: 0.01 },
+                    { key: "top_a", label: "Top A", min: 0, max: 1, step: 0.01 },
+                    { key: "frequency_penalty", label: "频率惩罚", min: -2, max: 2, step: 0.05 },
+                    { key: "presence_penalty", label: "存在惩罚", min: -2, max: 2, step: 0.05 },
+                    { key: "repetition_penalty", label: "重复惩罚", min: 0, max: 5, step: 0.05 },
+                    { key: "thinking_budget", label: "思考预算 tokens", min: 0, max: 1000000, step: 256 },
+                  ] as const).map(({ key, label, min, max, step }) => (
+                    <label key={key} className="field">
+                      {label}
+                      <input
+                        type="number"
+                        min={min}
+                        max={max}
+                        step={step}
+                        value={String(draft.params?.[key] ?? "")}
+                        placeholder="默认"
+                        onChange={(event) => {
+                          const params = { ...draft.params };
+                          const value = event.target.value;
+                          if (value === "") delete params[key];
+                          else {
+                            const number = Number(value);
+                            if (!Number.isFinite(number) || number < min || (max !== undefined && number > max)) return;
+                            params[key] = number;
+                          }
+                          setDraft({ ...draft, params });
+                          setRevision((c) => c + 1);
+                        }}
+                      />
+                    </label>
+                  ))}
+                  <label className="field col-span-2">
                     推理强度（Reasoning Effort）
                     <Select
                       label="预设推理强度"
@@ -703,202 +731,181 @@ export default function PresetEditor() {
                     />
                   </label>
                 </div>
+              </section>
+            </>
+          ) : null}
 
-                <div>
-                  <label className="mb-2 flex items-center justify-between gap-2">
-                    <span className="text-ui-dim">系统消息</span>
-                    <Select label="系统消息" className="select-compact" value={draft.system_mode ?? "keep"} onChange={setSystemMode}
-                      options={[{ value: "keep", label: "保持分散（默认）" }, { value: "merge", label: "合并成一条" }]} />
-                  </label>
-                  <p className="text-[11px] text-ui-dim">
-                    保持分散会保留各层的位置；合并仅在上下文层的同一侧进行，始终保留上下文插入位置。
-                  </p>
-                </div>
+          {tab === "post" ? (
+            <>
+              <section className="form-section">
+                <h3 className="form-section-title">发送时自动剥离标签（代码块保护）</h3>
+                <p className="form-note">
+                  填写需要从助手回复中剥离的 XML 标签名（逗号分隔，不含尖括号）。仅在组装对话上下文、摘要与改稿草稿发给模型时剥离，自动跳过 Markdown 代码块与转义，聊天窗口仍正常渲染。
+                </p>
+                <input
+                  className="ui-input font-mono"
+                  aria-label="发送时剥离的标签"
+                  placeholder="例如：pose, choices, status, thinking（留空则不剥离标签）"
+                  value={(draft.postprocess?.strip_tags ?? ["pose", "choices"]).join(", ")}
+                  onChange={(event) => {
+                    const tags = event.target.value
+                      .split(/[,，\s]+/)
+                      .map((item) => item.trim().replace(/^[<]+|[>]+$/g, ""))
+                      .filter(Boolean);
+                    setDraft({
+                      ...draft,
+                      postprocess: {
+                        ...(draft.postprocess ?? {}),
+                        strip_tags: tags,
+                        rules: draft.postprocess?.rules ?? [],
+                      },
+                    });
+                    setRevision((value) => value + 1);
+                  }}
+                />
+              </section>
 
-                {draft.protocol !== "classic_chat" && (
-                  <div>
-                    <h3 className="mb-1 font-semibold uppercase tracking-wide text-ui-dim">
-                      工具通道（tool_context）
-                    </h3>
-                    <Select label="工具协议" value={tools.mode === "simulated" ? "simulated" : "native"} onChange={(mode) => patchTools({ mode })}
-                      options={[{ value: "native", label: "原生工具（默认）" }, { value: "simulated", label: "文本工具协议" }]} />
-                    <p className="mt-2 text-xs text-ui-dim">OpenAI / Anthropic / Gemini 现已全部支持原生工具；也可手动切换文本工具协议。</p>
-                  </div>
-                )}
-              </div>
-            ) : null}
-
-            {tab === "post" ? (
-              <div className="space-y-4">
-                <div>
-                  <h3 className="mb-1 font-semibold uppercase tracking-wide text-ui-dim">
-                    1. 发送时自动剥离标签（代码块保护）
-                  </h3>
-                  <p className="mb-2 text-[11px] text-ui-dim leading-5">
-                    填写需要从助手回复中剥离的 XML 标签名（逗号分隔，不含尖括号）。仅在组装对话上下文、摘要与改稿草稿发给模型时剥离，自动跳过 Markdown 代码块与转义，聊天窗口仍正常渲染。
-                  </p>
-                  <input
-                    className="ui-input font-mono text-xs"
-                    placeholder="例如：pose, choices, status, thinking（留空则不剥离标签）"
-                    value={(draft.postprocess?.strip_tags ?? ["pose", "choices"]).join(", ")}
-                    onChange={(event) => {
-                      const tags = event.target.value
-                        .split(/[,，\s]+/)
-                        .map((item) => item.trim().replace(/^[<]+|[>]+$/g, ""))
-                        .filter(Boolean);
+              <section className="form-section">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="form-section-title">正则后处理规则</h3>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      const existing = draft.postprocess?.rules ?? [];
+                      const nextRule: SpecRule = {
+                        id: `rule_${Date.now().toString(36)}`,
+                        name: `规则 ${existing.length + 1}`,
+                        find: "/<status>[\\s\\S]*?<\\/status>/gi",
+                        replace: "",
+                        scope: "prompt",
+                        enabled: true,
+                        order: existing.length,
+                      };
                       setDraft({
                         ...draft,
                         postprocess: {
-                          ...(draft.postprocess ?? {}),
-                          strip_tags: tags,
-                          rules: draft.postprocess?.rules ?? [],
+                          strip_tags: draft.postprocess?.strip_tags ?? ["pose", "choices"],
+                          rules: [...existing, nextRule],
                         },
                       });
                       setRevision((value) => value + 1);
                     }}
+                  >
+                    <Plus size={14} />
+                    添加规则
+                  </button>
+                </div>
+                <p className="form-note">
+                  不改动数据库原文，可选择在「发送上下文」或「聊天界面展示」时动态替换（支持 <code>/正则/flags</code> 与 <code>$1</code> 捕获组）。
+                </p>
+
+                <ul className="rule-list">
+                  {(draft.postprocess?.rules ?? []).map((rule, index) => {
+                    const updateRule = (patch: Partial<SpecRule>) => {
+                      const rules = [...(draft.postprocess?.rules ?? [])];
+                      rules[index] = { ...rule, ...patch };
+                      setDraft({
+                        ...draft,
+                        postprocess: {
+                          strip_tags: draft.postprocess?.strip_tags ?? ["pose", "choices"],
+                          rules,
+                        },
+                      });
+                      setRevision((value) => value + 1);
+                    };
+                    return (
+                      <li key={rule.id || index} className="rule-card">
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            aria-label={`启用规则 ${rule.name || index + 1}`}
+                            checked={rule.enabled}
+                            onChange={(event) => updateRule({ enabled: event.target.checked })}
+                          />
+                          <input
+                            className="ui-input min-w-0 flex-1"
+                            aria-label="规则名称"
+                            placeholder="规则名称"
+                            value={rule.name}
+                            onChange={(event) => updateRule({ name: event.target.value })}
+                          />
+                          <button
+                            type="button"
+                            className="btn subtle btn-sm is-destructive"
+                            onClick={() => {
+                              const rules = (draft.postprocess?.rules ?? []).filter((_, idx) => idx !== index);
+                              setDraft({
+                                ...draft,
+                                postprocess: {
+                                  strip_tags: draft.postprocess?.strip_tags ?? ["pose", "choices"],
+                                  rules,
+                                },
+                              });
+                              setRevision((value) => value + 1);
+                            }}
+                          >
+                            删除
+                          </button>
+                        </div>
+                        <Select
+                          label="规则作用时机"
+                          value={rule.scope ?? "both"}
+                          options={[
+                            { value: "prompt", label: "仅发送上下文生效（省 Token）" },
+                            { value: "display", label: "仅聊天界面渲染生效（美化/隐藏）" },
+                            { value: "both", label: "发送上下文与界面渲染皆生效" },
+                          ]}
+                          onChange={(scope) => updateRule({ scope: scope as SpecRuleScope })}
+                        />
+                        <input
+                          className="ui-input font-mono"
+                          aria-label="查找正则"
+                          placeholder="查找正则，例如 /<status>[\s\S]*?<\/status>/gi"
+                          value={rule.find}
+                          onChange={(event) => updateRule({ find: event.target.value })}
+                        />
+                        <input
+                          className="ui-input font-mono"
+                          aria-label="替换为"
+                          placeholder="替换为（留空即删除，支持 $1 捕获组）"
+                          value={rule.replace}
+                          onChange={(event) => updateRule({ replace: event.target.value })}
+                        />
+                      </li>
+                    );
+                  })}
+                  {(draft.postprocess?.rules ?? []).length === 0 ? (
+                    <li className="form-note">暂无正则规则，可点右上角「添加规则」。</li>
+                  ) : null}
+                </ul>
+              </section>
+
+              <section className="form-section">
+                <h3 className="form-section-title">效果预览</h3>
+                <label className="field">
+                  示例文本（实时预览下方效果）
+                  <textarea
+                    className="font-mono"
+                    rows={3}
+                    value={sample}
+                    onChange={(event) => setSample(event.target.value)}
+                    placeholder="输入带标签或特殊格式的示例回复文本…"
                   />
-                </div>
-
-                <div>
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="font-semibold uppercase tracking-wide text-ui-dim">
-                      2. 正则后处理规则
-                    </h3>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => {
-                        const existing = draft.postprocess?.rules ?? [];
-                        const nextRule: SpecRule = {
-                          id: `rule_${Date.now().toString(36)}`,
-                          name: `规则 ${existing.length + 1}`,
-                          find: "/<status>[\\s\\S]*?<\\/status>/gi",
-                          replace: "",
-                          scope: "prompt",
-                          enabled: true,
-                          order: existing.length,
-                        };
-                        setDraft({
-                          ...draft,
-                          postprocess: {
-                            strip_tags: draft.postprocess?.strip_tags ?? ["pose", "choices"],
-                            rules: [...existing, nextRule],
-                          },
-                        });
-                        setRevision((value) => value + 1);
-                      }}
-                    >
-                      <Plus size={13} />
-                      添加规则
-                    </button>
+                </label>
+                <dl className="rule-preview">
+                  <div>
+                    <dt>发给模型（Prompt）</dt>
+                    <dd>{stripAssistantUiTags(sample, draft.postprocess) || "（空）"}</dd>
                   </div>
-                  <p className="mb-2 text-[11px] text-ui-dim leading-5">
-                    不改动数据库原文，可选择在「发送上下文」或「聊天界面展示」时动态替换（支持 <code>/正则/flags</code> 与 <code>$1</code> 捕获组）。
-                  </p>
-
-                  <label className="field mb-3">
-                    <span className="text-[11px]">示例文本（实时预览下方效果）</span>
-                    <textarea
-                      className="h-16 w-full resize-y rounded border border-ui-line bg-ui-bg p-1.5 font-mono text-[11px]"
-                      value={sample}
-                      onChange={(event) => setSample(event.target.value)}
-                      placeholder="输入带标签或特殊格式的示例回复文本…"
-                    />
-                  </label>
-                  <div className="mb-3 rounded border border-ui-line bg-ui-bg/60 p-2 text-[11px] space-y-1.5">
-                    <div>
-                      <span className="text-ui-dim">发给模型（Prompt）：</span>
-                      <span className="ml-1 font-mono break-words text-ui-ink">
-                        {stripAssistantUiTags(sample, draft.postprocess) || "（空）"}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-ui-dim">界面展示（Display）：</span>
-                      <span className="ml-1 font-mono break-words text-ui-ink">
-                        {applyPostprocessRules(sample, draft.postprocess, "display") || "（空）"}
-                      </span>
-                    </div>
+                  <div>
+                    <dt>界面展示（Display）</dt>
+                    <dd>{applyPostprocessRules(sample, draft.postprocess, "display") || "（空）"}</dd>
                   </div>
-
-                  <ul className="space-y-2.5">
-                    {(draft.postprocess?.rules ?? []).map((rule, index) => {
-                      const updateRule = (patch: Partial<SpecRule>) => {
-                        const rules = [...(draft.postprocess?.rules ?? [])];
-                        rules[index] = { ...rule, ...patch };
-                        setDraft({
-                          ...draft,
-                          postprocess: {
-                            strip_tags: draft.postprocess?.strip_tags ?? ["pose", "choices"],
-                            rules,
-                          },
-                        });
-                        setRevision((value) => value + 1);
-                      };
-                      return (
-                        <li key={rule.id || index} className="rounded-xl border border-ui-line bg-ui-inset p-3 space-y-2.5">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={rule.enabled}
-                              onChange={(event) => updateRule({ enabled: event.target.checked })}
-                            />
-                            <input
-                              className="ui-input min-w-0 flex-1 !py-1.5 !px-2.5 text-xs"
-                              placeholder="规则名称"
-                              value={rule.name}
-                              onChange={(event) => updateRule({ name: event.target.value })}
-                            />
-                            <button
-                              type="button"
-                              className="btn danger btn-sm"
-                              onClick={() => {
-                                const rules = (draft.postprocess?.rules ?? []).filter((_, idx) => idx !== index);
-                                setDraft({
-                                  ...draft,
-                                  postprocess: {
-                                    strip_tags: draft.postprocess?.strip_tags ?? ["pose", "choices"],
-                                    rules,
-                                  },
-                                });
-                                setRevision((value) => value + 1);
-                              }}
-                            >
-                              删除
-                            </button>
-                          </div>
-                          <Select
-                            label="规则作用时机"
-                            value={rule.scope ?? "both"}
-                            options={[
-                              { value: "prompt", label: "仅发送上下文生效（省 Token）" },
-                              { value: "display", label: "仅聊天界面渲染生效（美化/隐藏）" },
-                              { value: "both", label: "发送上下文与界面渲染皆生效" },
-                            ]}
-                            onChange={(scope) => updateRule({ scope: scope as SpecRuleScope })}
-                          />
-                          <input
-                            className="ui-input font-mono text-[11.5px]"
-                            placeholder="查找正则，例如 /<status>[\s\S]*?<\/status>/gi"
-                            value={rule.find}
-                            onChange={(event) => updateRule({ find: event.target.value })}
-                          />
-                          <input
-                            className="ui-input font-mono text-[11.5px]"
-                            placeholder="替换为（留空即删除，支持 $1 捕获组）"
-                            value={rule.replace}
-                            onChange={(event) => updateRule({ replace: event.target.value })}
-                          />
-                        </li>
-                      );
-                    })}
-                    {(draft.postprocess?.rules ?? []).length === 0 ? (
-                      <li className="text-xs text-ui-dim">暂无正则规则，可点右上角「添加规则」。</li>
-                    ) : null}
-                  </ul>
-                </div>
-              </div>
-            ) : null}
-          </div>
+                </dl>
+              </section>
+            </>
+          ) : null}
         </aside>
         <div className="preset-settings-footer"><p>修改已同步到草稿，保存新版本后生效。</p><button className="btn primary" onClick={() => setSettingsOpen(false)}>完成</button></div>
       </Dialog>}

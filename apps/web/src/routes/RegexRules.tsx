@@ -96,7 +96,7 @@ function formToPayload(form: RuleFormState): RegexRuleIn {
 function SafeHtmlPreview({ html, scopeId }: { html: string; scopeId: string }) {
   const sanitized = useMemo(() => sanitizeL1Html(html, scopeId, false), [html, scopeId]);
   return (
-    <div className="l1-html-block rounded border border-ui-line bg-ui-panel p-3" data-msg-scope={scopeId}>
+    <div className="l1-html-block rounded-xl border border-ui-line bg-ui-panel p-4" data-msg-scope={scopeId}>
       {sanitized.scopedCss && <style>{sanitized.scopedCss}</style>}
       <div dangerouslySetInnerHTML={{ __html: sanitized.html }} />
     </div>
@@ -265,20 +265,23 @@ export default function RegexRules() {
   };
 
   return (
-    <section className="mx-auto max-w-5xl space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title flex items-center gap-2"><Sparkles size={22} />正则规则引擎</h1>
-          <p className="mt-1 text-sm text-ui-dim">
+    <section className="page">
+      <header className="page-header">
+        <div className="page-heading">
+          <h1 className="page-title">正则规则</h1>
+          <p className="page-description">
             三层作用域（全局 → 预设 → 活跃角色），支持发送前改写、仅展示美化（状态栏 / HTML）、楼层深度区间与文件夹整组开关，完整兼容酒馆正则 JSON。
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="page-actions">
           <button type="button" className="btn subtle" onClick={() => { setTestOutput(null); setTesterOpen(true); }}>
-            <FlaskConical size={15} />在线测试台
+            <FlaskConical size={16} />在线测试台
           </button>
-          <button type="button" className="btn subtle" disabled={importRules.isPending} onClick={() => importInput.current?.click()}>
-            <Upload size={15} />{importRules.isPending ? "导入中…" : "导入酒馆正则"}
+          <a className="btn subtle" href={exportUrl} download>
+            <Download size={16} />导出 ST JSON
+          </a>
+          <button type="button" className="btn" disabled={importRules.isPending} onClick={() => importInput.current?.click()}>
+            <Upload size={16} />{importRules.isPending ? "导入中…" : "导入酒馆正则"}
           </button>
           <input
             ref={importInput}
@@ -292,16 +295,13 @@ export default function RegexRules() {
               if (file) importRules.mutate(file);
             }}
           />
-          <a className="btn subtle" href={exportUrl} download>
-            <Download size={15} />导出 ST JSON
-          </a>
           <button type="button" className="btn primary" onClick={() => openEditor("create")}>
-            <Plus size={15} />新建规则
+            <Plus size={16} />新建规则
           </button>
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="filter-row">
         <div className="segmented-tabs" role="tablist" aria-label="按作用域筛选正则规则">
           {[
             { id: "all", label: "全部规则" },
@@ -325,9 +325,9 @@ export default function RegexRules() {
           ))}
         </div>
         {paramOwnerId && (
-          <span className="badge badge-accent">
-            已筛选角色：{charNameById.get(paramOwnerId) || paramOwnerId}
-            <button type="button" className="ml-1.5 underline" onClick={() => { setOwnerFilter("all"); setSearchParams({}); }}>
+          <span className="flex items-center gap-1 text-[13px] text-ui-dim">
+            已筛选角色：<strong className="font-medium text-ui-ink">{charNameById.get(paramOwnerId) || paramOwnerId}</strong>
+            <button type="button" className="text-button" onClick={() => { setOwnerFilter("all"); setSearchParams({}); }}>
               清除
             </button>
           </span>
@@ -338,32 +338,33 @@ export default function RegexRules() {
       {rulesQuery.error && <p className="error-banner">正则列表加载失败：{rulesQuery.error.message}</p>}
 
       {rulesQuery.isLoading ? (
-        <p className="py-10 text-center text-sm text-ui-dim">加载中…</p>
+        <p className="page-state text-ui-dim" role="status">加载中…</p>
       ) : grouped.length === 0 ? (
-        <div className="rounded-xl border border-ui-line bg-ui-panel p-10 text-center text-sm text-ui-dim">
-          暂无正则规则。可点击右上角「新建规则」或直接导入 SillyTavern 正则 JSON。
+        <div className="empty-state">
+          <Sparkles size={28} strokeWidth={1.5} />
+          <strong>还没有正则规则</strong>
+          <p>可点击右上角「新建规则」或直接导入 SillyTavern 正则 JSON。</p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="mt-4 space-y-4">
           {grouped.map((group) => {
             const enabledCount = group.items.filter((r) => !r.disabled).length;
             const ownerLabel =
               group.ownerKind === "character"
                 ? `角色 · ${group.ownerId ? (charNameById.get(group.ownerId) || group.ownerId) : "未指定"}`
                 : "全局";
+            const groupName = group.folder || "默认分组";
             return (
-              <div key={`${group.ownerKind}:${group.ownerId ?? ""}:${group.folder}`} className="rounded-xl border border-ui-line bg-ui-panel p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ui-line pb-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Folder size={15} className="text-ui-dim" />
-                    <strong className="text-sm text-ui-ink">{group.folder || "默认分组"}</strong>
-                    <span className="badge">{ownerLabel}</span>
-                    <span className="text-xs text-ui-dim">{enabledCount} / {group.items.length} 条启用</span>
-                  </div>
-                  <div className="flex items-center gap-2">
+              <section key={`${group.ownerKind}:${group.ownerId ?? ""}:${group.folder}`} className="row-list" aria-label={`${groupName}（${ownerLabel}）`}>
+                <div className="row-list-header">
+                  <Folder size={16} className="text-ui-faint" />
+                  <h2>{groupName}</h2>
+                  <span className="badge">{ownerLabel}</span>
+                  <span className="row-list-count">{enabledCount} / {group.items.length} 条启用</span>
+                  <div className="ml-auto flex items-center gap-0.5">
                     <button
                       type="button"
-                      className="btn subtle text-xs !py-1"
+                      className="btn subtle btn-sm"
                       disabled={toggleFolder.isPending}
                       onClick={() => toggleFolder.mutate({ folder: group.folder, enabled: true, owner_kind: group.ownerKind, owner_id: group.ownerId })}
                     >
@@ -371,7 +372,7 @@ export default function RegexRules() {
                     </button>
                     <button
                       type="button"
-                      className="btn subtle text-xs !py-1"
+                      className="btn subtle btn-sm"
                       disabled={toggleFolder.isPending}
                       onClick={() => toggleFolder.mutate({ folder: group.folder, enabled: false, owner_kind: group.ownerKind, owner_id: group.ownerId })}
                     >
@@ -380,61 +381,56 @@ export default function RegexRules() {
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  {group.items.map((rule) => (
-                    <div
-                      key={rule.id}
-                      className={`rounded-lg border p-3 transition ${
-                        !rule.disabled ? "border-ui-line bg-ui-bg/60" : "border-ui-line/40 bg-ui-bg/20 opacity-60"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="checkbox"
-                          aria-label={`启用 ${rule.name}`}
-                          checked={!rule.disabled}
-                          onChange={(e) => toggleRule.mutate({ id: rule.id, enabled: e.target.checked })}
-                        />
-                        <strong className="text-sm text-ui-ink">{rule.name}</strong>
-                        <span className="badge">
-                          {rule.markdown_only ? "仅展示" : rule.prompt_only ? "仅发送前" : "发送 + 展示"}
+                {group.items.map((rule) => (
+                  <div key={rule.id} className={`row-item ${rule.disabled ? "is-off" : ""}`}>
+                    <input
+                      type="checkbox"
+                      aria-label={`启用 ${rule.name}`}
+                      checked={!rule.disabled}
+                      onChange={(e) => toggleRule.mutate({ id: rule.id, enabled: e.target.checked })}
+                    />
+                    <div className="row-item-body">
+                      <div className="row-item-title">
+                        <button type="button" className="row-item-open" onClick={() => openEditor("edit", rule)}>
+                          <strong>{rule.name}</strong>
+                        </button>
+                        <span className="row-item-facts">
+                          {[
+                            rule.markdown_only ? "仅展示" : rule.prompt_only ? "仅发送前" : "发送 + 展示",
+                            (rule.placement ?? [2]).map((p) => PLACEMENT_SHORT[p] ?? `P${p}`).join("、"),
+                            (rule.min_depth != null || rule.max_depth != null) && `深度 ${rule.min_depth ?? 0} 至 ${rule.max_depth ?? "∞"}`,
+                          ].filter(Boolean).join(" · ")}
                         </span>
-                        {(rule.placement ?? [2]).map((p) => (
-                          <span key={p} className="badge text-[10px]">{PLACEMENT_SHORT[p] ?? `P${p}`}</span>
-                        ))}
-                        {(rule.min_depth != null || rule.max_depth != null) && (
-                          <span className="badge font-mono text-[10px]">
-                            深度 {rule.min_depth ?? 0}..{rule.max_depth ?? "∞"}
-                          </span>
-                        )}
-                        <div className="ml-auto flex items-center gap-1.5">
-                          <button type="button" className="copy-button" onClick={() => openEditor("edit", rule)}>
-                            <Pencil size={13} />编辑
-                          </button>
-                          <button
-                            type="button"
-                            className="copy-button"
-                            disabled={duplicateRule.isPending}
-                            onClick={() => duplicateRule.mutate(rule)}
-                          >
-                            <Copy size={13} />复制
-                          </button>
-                          <button
-                            type="button"
-                            className="copy-button text-red-400"
-                            onClick={() => deleteRule.mutate(rule.id)}
-                          >
-                            <Trash2 size={13} />删除
-                          </button>
-                        </div>
                       </div>
-                      <p className="mt-1.5 truncate font-mono text-xs text-ui-dim">
-                        查找：{rule.find_regex}
-                      </p>
+                      <p className="row-item-code" title={rule.find_regex}>{rule.find_regex}</p>
                     </div>
-                  ))}
-                </div>
-              </div>
+                    <div className="row-item-actions">
+                      <button type="button" className="icon-button" aria-label={`编辑 ${rule.name}`} title="编辑" onClick={() => openEditor("edit", rule)}>
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`复制 ${rule.name}`}
+                        title="复制"
+                        disabled={duplicateRule.isPending}
+                        onClick={() => duplicateRule.mutate(rule)}
+                      >
+                        <Copy size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button is-destructive"
+                        aria-label={`删除 ${rule.name}`}
+                        title="删除"
+                        onClick={() => deleteRule.mutate(rule.id)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </section>
             );
           })}
         </div>
@@ -448,14 +444,14 @@ export default function RegexRules() {
           onClose={() => !saveRule.isPending && setEditing(null)}
         >
           <form
-            className="space-y-4"
+            className="space-y-5"
             onSubmit={(e) => {
               e.preventDefault();
               if (!form.name.trim() || !form.find_regex) return;
               saveRule.mutate({ id: editing.rule?.id, payload: formToPayload(form) });
             }}
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <label className="field">
                 规则名称
                 <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="例如：美化状态栏" />
@@ -466,7 +462,7 @@ export default function RegexRules() {
               </label>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <label className="field">
                 作用域
                 <Select
@@ -512,7 +508,7 @@ export default function RegexRules() {
               <span>替换为（replace_string，支持 <code>$1</code>、<code>$&amp;</code>、<code>{"{{match}}"}</code> 与 HTML）</span>
               <textarea
                 rows={5}
-                className="font-mono text-xs"
+                className="font-mono"
                 value={form.replace_string}
                 onChange={(e) => setForm({ ...form, replace_string: e.target.value })}
                 placeholder='<div class="status-card">$1</div>'
@@ -520,16 +516,14 @@ export default function RegexRules() {
             </label>
 
             <div className="space-y-2">
-              <span className="block text-xs font-medium text-ui-dim">作用位置（placement）</span>
-              <div className="flex flex-wrap gap-2 text-xs">
+              <span className="field-label block">作用位置（placement）</span>
+              <div className="flex flex-wrap gap-2">
                 {PLACEMENT_OPTIONS.map((opt) => {
                   const checked = form.placement.includes(opt.value);
                   return (
                     <label
                       key={opt.value}
-                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 cursor-pointer transition ${
-                        checked ? "border-ui-accent/50 bg-ui-accent/10 text-ui-ink" : "border-ui-line bg-ui-inset text-ui-dim hover:border-ui-line"
-                      }`}
+                      className="choice-chip"
                     >
                       <input
                         type="checkbox"
@@ -548,7 +542,7 @@ export default function RegexRules() {
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-3">
               <label className="field">
                 生效通道
                 <Select
@@ -577,15 +571,13 @@ export default function RegexRules() {
                   ]}
                 />
               </label>
-              <div className="flex items-end pb-1">
-                <label className="flex items-center gap-2.5 rounded-lg border border-ui-line bg-ui-inset px-3 py-2 text-xs text-ui-ink cursor-pointer w-full">
-                  <input type="checkbox" role="switch" className="ui-switch" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
-                  <span>{form.enabled ? "已启用规则" : "已停用规则"}</span>
-                </label>
-              </div>
+              <label className="flex min-h-[38px] cursor-pointer items-center gap-2.5 self-end text-[13px]">
+                <input type="checkbox" role="switch" className="ui-switch" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
+                <span>{form.enabled ? "已启用规则" : "已停用规则"}</span>
+              </label>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-3">
               <label className="field">
                 最小楼层深度（min_depth，0=最新）
                 <input type="number" min={0} value={form.min_depth} onChange={(e) => setForm({ ...form, min_depth: e.target.value })} placeholder="留空不限" />
@@ -604,7 +596,7 @@ export default function RegexRules() {
               <span>剔除子串（trim_strings，每行一条，作用于 <code>{"{{match}}"}</code>）</span>
               <textarea
                 rows={2}
-                className="font-mono text-xs"
+                className="font-mono"
                 value={form.trim_strings_text}
                 onChange={(e) => setForm({ ...form, trim_strings_text: e.target.value })}
                 placeholder="例如：<status>&#10;</status>"
@@ -612,14 +604,15 @@ export default function RegexRules() {
             </label>
 
             {/* Inline live tester for the rule currently being edited */}
-            <details className="ui-collapsible text-xs">
-              <summary className="font-medium text-ui-dim">
+            <details className="ui-collapsible">
+              <summary>
                 实时试跑当前编辑中的规则（保存前即时验证替换与 HTML 效果）
               </summary>
-              <div className="mt-3 space-y-2.5">
+              <div className="space-y-3 pt-3">
                 <textarea
                   rows={3}
-                  className="ui-textarea font-mono text-xs"
+                  aria-label="试跑样本文本"
+                  className="ui-textarea font-mono"
                   value={inlineSample}
                   onChange={(e) => setInlineSample(e.target.value)}
                   placeholder="粘贴样本文本测试当前正则…"
@@ -627,21 +620,22 @@ export default function RegexRules() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    className="btn subtle text-xs"
+                    className="btn btn-sm"
                     disabled={!form.find_regex || runInlineTest.isPending}
                     onClick={() => runInlineTest.mutate()}
                   >
-                    <FlaskConical size={13} />{runInlineTest.isPending ? "试跑中…" : "测试当前规则"}
+                    <FlaskConical size={14} />{runInlineTest.isPending ? "试跑中…" : "测试当前规则"}
                   </button>
                   {inlineResult && (
                     <>
-                      <span className="badge">{inlineResult.changed ? "命中并替换" : "未命中"}</span>
+                      <span className={`badge ${inlineResult.changed ? "badge-success" : ""}`}>{inlineResult.changed ? "命中并替换" : "未命中"}</span>
                       <button
                         type="button"
-                        className={`copy-button text-xs ${inlinePreviewHtml ? "composer-direction-active" : ""}`}
+                        className={`copy-button ${inlinePreviewHtml ? "composer-direction-active" : ""}`}
+                        aria-pressed={inlinePreviewHtml}
                         onClick={() => setInlinePreviewHtml((v) => !v)}
                       >
-                        <Eye size={12} />{inlinePreviewHtml ? "查看原始文本" : "L1 安全 HTML 预览"}
+                        <Eye size={14} />{inlinePreviewHtml ? "查看原始文本" : "L1 安全 HTML 预览"}
                       </button>
                     </>
                   )}
@@ -651,7 +645,7 @@ export default function RegexRules() {
                   inlinePreviewHtml ? (
                     <SafeHtmlPreview html={inlineResult.output} scopeId="rx_inline_preview" />
                   ) : (
-                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-ui-line bg-ui-bg p-2 font-mono text-[11px] text-ui-ink">
+                    <pre className="code-output !bg-ui-panel">
                       {inlineResult.output}
                     </pre>
                   )
@@ -682,7 +676,7 @@ export default function RegexRules() {
               输入测试文本
               <textarea rows={4} value={testText} onChange={(e) => setTestText(e.target.value)} placeholder="粘贴一段 AI 回复或用户输入，测试当前列表中的启用规则效果…" />
             </label>
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px_auto] items-end">
+            <div className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px_auto]">
               <label className="field">
                 作用位置
                 <Select
@@ -711,31 +705,32 @@ export default function RegexRules() {
                 <input type="number" min={0} value={testDepth} onChange={(e) => setTestDepth(Math.max(0, Number(e.target.value) || 0))} />
               </label>
               <button type="button" className="btn primary" disabled={runTest.isPending} onClick={() => runTest.mutate()}>
-                <FlaskConical size={14} />{runTest.isPending ? "测试中…" : "运行测试"}
+                <FlaskConical size={16} />{runTest.isPending ? "测试中…" : "运行测试"}
               </button>
             </div>
             {runTest.error && <p className="error-banner">{runTest.error.message}</p>}
             {testOutput && (
-              <div className="space-y-2 rounded-lg border border-ui-line bg-ui-bg p-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-semibold">输出结果</span>
-                  <span className="badge">{testOutput.changed ? "已发生替换" : "无变化"}</span>
+              <section className="space-y-3 border-t border-ui-line pt-5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="form-section-title">输出结果</h3>
+                  <span className={`badge ${testOutput.changed ? "badge-success" : ""}`}>{testOutput.changed ? "已发生替换" : "无变化"}</span>
                   <button
                     type="button"
-                    className={`copy-button ml-auto text-xs ${testPreviewHtml ? "composer-direction-active" : ""}`}
+                    className={`copy-button ml-auto ${testPreviewHtml ? "composer-direction-active" : ""}`}
+                    aria-pressed={testPreviewHtml}
                     onClick={() => setTestPreviewHtml((v) => !v)}
                   >
-                    <Eye size={12} />{testPreviewHtml ? "查看原始文本" : "L1 安全 HTML 预览"}
+                    <Eye size={14} />{testPreviewHtml ? "查看原始文本" : "L1 安全 HTML 预览"}
                   </button>
                 </div>
                 {testPreviewHtml ? (
                   <SafeHtmlPreview html={testOutput.output} scopeId="rx_global_preview" />
                 ) : (
-                  <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ui-ink">
+                  <pre className="code-output">
                     {testOutput.output}
                   </pre>
                 )}
-              </div>
+              </section>
             )}
           </div>
         </Dialog>

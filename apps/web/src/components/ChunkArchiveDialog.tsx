@@ -95,35 +95,37 @@ export function ChunkArchiveDialog({
           }
         }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ui-dim">
-          <span>
-            默认按<strong>一章一条（1:1）</strong>提取，可自由修改触发词与正文；也可让 AI 按主题拆成多条后逐条勾选入库。
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="space-y-3">
+          <p className="form-note">
+            默认按一章一条（1:1）提取，可自由修改触发词与正文；也可让 AI 按主题拆成多条后逐条勾选入库。
+          </p>
+          <div className="segmented-tabs" role="group" aria-label="提取方式">
             <button
               type="button"
-              className={`btn btn-sm ${!splitTopics ? "primary" : "subtle"}`}
+              aria-pressed={!splitTopics}
+              className={!splitTopics ? "is-active" : ""}
               disabled={busy}
               onClick={() => preview.mutate(false)}
             >
-              <BookOpen size={12} aria-hidden="true" />
+              <BookOpen size={14} aria-hidden="true" />
               <span>一章一条（1:1）</span>
             </button>
             <button
               type="button"
-              className={`btn btn-sm ${splitTopics ? "primary" : "subtle"}`}
+              aria-pressed={splitTopics}
+              className={splitTopics ? "is-active" : ""}
               disabled={busy}
               onClick={() => preview.mutate(true)}
             >
-              <Sparkles size={12} aria-hidden="true" />
+              <Sparkles size={14} aria-hidden="true" />
               <span>AI 按主题拆分为多条</span>
             </button>
           </div>
         </div>
 
         {preview.isPending && (
-          <div className="rounded-lg border border-ui-line bg-ui-bg px-3 py-6 flex items-center justify-center gap-2 text-xs text-ui-dim" role="status">
-            <LoaderCircle size={15} className="animate-spin text-ui-accent" aria-hidden="true" />
+          <div className="workbench-note flex items-center justify-center gap-2 py-10" role="status">
+            <LoaderCircle size={16} className="animate-spin text-ui-accent" aria-hidden="true" />
             <span>正在提取记忆世界书条目与触发词…</span>
           </div>
         )}
@@ -131,14 +133,14 @@ export function ChunkArchiveDialog({
         {preview.error && <p className="error-banner" role="alert">{preview.error.message}</p>}
 
         {!preview.isPending && drafts.length > 0 && (
-          <ul className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
+          <ul className="ctx-chunk-list">
             {drafts.map((entry, idx) => (
               <li
                 key={idx}
-                className={`rounded-lg border border-ui-line bg-ui-bg p-3 space-y-2.5 text-xs ${!entry.included ? "opacity-55" : ""}`}
+                className={`archive-draft ${!entry.included ? "is-off" : ""}`}
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-ui-ink">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <label className="check-row font-medium">
                     <input
                       type="checkbox"
                       checked={entry.included}
@@ -151,7 +153,7 @@ export function ChunkArchiveDialog({
                     />
                     <span>条目 #{idx + 1}</span>
                   </label>
-                  <label className="inline-flex items-center gap-1.5 ml-auto cursor-pointer text-ui-dim">
+                  <label className="check-row ml-auto text-ui-dim">
                     <input
                       type="checkbox"
                       checked={Boolean(entry.constant)}
@@ -167,17 +169,17 @@ export function ChunkArchiveDialog({
                   {drafts.length > 1 && (
                     <button
                       type="button"
-                      className="icon-button !w-6 !h-6 text-ui-dim hover:text-red-400"
+                      className="icon-button is-destructive"
                       disabled={busy}
                       aria-label={`移除草稿条目 ${idx + 1}`}
                       onClick={() => setDrafts((cur) => cur.filter((_, pos) => pos !== idx))}
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={15} />
                     </button>
                   )}
                 </div>
 
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="field">
                     <label htmlFor={`${idPrefix}-title-${idx}`}>条目标题</label>
                     <input
@@ -249,14 +251,14 @@ export function ChunkArchiveDialog({
                 ])
               }
             >
-              <Plus size={12} aria-hidden="true" />
+              <Plus size={14} aria-hidden="true" />
               <span>手动加一条</span>
             </button>
           </div>
         )}
 
-        <div className="border-t border-ui-line pt-3 space-y-2 text-xs">
-          <label className="flex items-center gap-2 cursor-pointer text-ui-ink">
+        <div className="border-t border-ui-line pt-4 space-y-2">
+          <label className="check-row">
             <input
               type="checkbox"
               checked={updateOutline}
@@ -265,7 +267,7 @@ export function ChunkArchiveDialog({
             />
             <span>同时凝练合并进 L2 主线大纲（常驻保大局）</span>
           </label>
-          <label className="flex items-center gap-2 cursor-pointer text-ui-ink">
+          <label className="check-row">
             <input
               type="checkbox"
               checked={markArchived}

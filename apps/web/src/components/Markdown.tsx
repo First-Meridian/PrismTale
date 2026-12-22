@@ -48,7 +48,7 @@ export const ReasoningBlock = memo(function ReasoningBlock({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>
-        {streaming ? <LoaderCircle size={13} className="animate-spin" /> : <Brain size={13} />}
+        {streaming ? <LoaderCircle size={14} className="animate-spin" /> : <Brain size={14} />}
         <span>{streaming ? "正在思考…" : "思考过程"}</span>
         {cleaned && <small>{cleaned.length.toLocaleString()} 字</small>}
         <span className="message-reasoning-hint">{open ? "收起" : "展开"}</span>
@@ -104,7 +104,7 @@ const MarkdownBody = memo(function MarkdownBody({
           ),
         );
         if (allowed) {
-          return <img src={safeSrc} alt={alt || ""} loading="lazy" className="my-2 max-w-full rounded-lg border border-ui-line" />;
+          return <img src={safeSrc} alt={alt || ""} loading="lazy" className="my-3 max-w-full rounded-xl" />;
         }
         return <span className="text-ui-dim">[图片：{alt || "未加载"}]</span>;
       },
@@ -338,12 +338,12 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
   if (!activated) {
     return (
       <div className="iframe-deferred-card">
-        <div className="flex items-center gap-2 text-xs text-ui-dim">
-          <Code2 size={14} />
+        <div className="flex items-center gap-2 text-[13px] text-ui-dim">
+          <Code2 size={15} />
           <span>交互式 HTML 沙盒卡片（较早楼层已自动休眠以保持性能）</span>
         </div>
-        <button type="button" className="btn subtle text-xs" onClick={() => setActivated(true)}>
-          <Play size={13} />点击激活此楼层交互卡片
+        <button type="button" className="btn btn-sm" onClick={() => setActivated(true)}>
+          <Play size={14} />点击激活此楼层交互卡片
         </button>
       </div>
     );
@@ -352,11 +352,11 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
   return (
     <div className="sandboxed-html-frame-wrap">
       <div className="sandboxed-html-bar">
-        <span className="flex items-center gap-1.5 text-[11px] text-ui-dim">
-          <Code2 size={12} />
+        <span className="flex items-center gap-1.5 text-xs">
+          <Code2 size={14} />
           <span>沙盒交互卡片 · TavernHelper</span>
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             className="sandboxed-html-btn"
@@ -374,13 +374,13 @@ const SandboxedHtmlFrame = memo(function SandboxedHtmlFrame({
                 setReloadNonce((n) => n + 1);
               }}
             >
-              <RotateCcw size={11} />重置
+              <RotateCcw size={13} />重置
             </button>
           )}
         </div>
       </div>
       {showSource ? (
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words bg-ui-bg p-3 font-mono text-[11px] leading-5 text-ui-dim">
+        <pre className="code-output !rounded-none">
           {html}
         </pre>
       ) : (
@@ -449,7 +449,7 @@ export const Markdown = memo(function Markdown({
         return <MarkdownBody key={part.start} text={segments[0].text} streaming={false} allowExternalMedia={effectivePrefs.allowExternalMedia} />;
       }
       return (
-        <div key={part.start} className="rich-segments space-y-2">
+        <div key={part.start} className="rich-segments">
           {segments.map((seg) => {
             if (seg.kind === "markdown") {
               return <MarkdownBody key={seg.start} text={seg.text} streaming={false} allowExternalMedia={effectivePrefs.allowExternalMedia} />;
@@ -499,13 +499,13 @@ export const Markdown = memo(function Markdown({
     </details>;
     if (part.kind === "var_update") {
       if (streaming && !part.closed) {
-        return <p key={part.start} className="mt-2 inline-flex items-center gap-1.5 text-xs text-ui-dim"><LoaderCircle size={12} className="animate-spin" />正在更新会话变量…</p>;
+        return <p key={part.start} className="inline-flex items-center gap-2 text-[13px] text-ui-dim"><LoaderCircle size={14} className="animate-spin" />正在更新会话变量…</p>;
       }
       const trimmedVar = part.text.trim();
       if (!trimmedVar) return null;
       return <details key={part.start} className="message-pose">
         <summary>会话变量更新 <span>点击查看原始指令</span></summary>
-        <div className="message-pose-content"><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-5 text-ui-dim">{trimmedVar}</pre></div>
+        <div className="message-pose-content"><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs text-ui-dim">{trimmedVar}</pre></div>
       </details>;
     }
     const { leadingText, choices } = parseChoices(part.text);

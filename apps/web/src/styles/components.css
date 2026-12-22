@@ -1,0 +1,1020 @@
+/* ============================================================
+   Page scaffold: every management page shares this header and width
+   ============================================================ */
+
+.page {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin-bottom: 24px;
+}
+
+.page-heading {
+  min-width: 0;
+}
+
+.page-title {
+  color: var(--ui-ink);
+  font-family: var(--ui-font-display);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.page-description {
+  max-width: 52em;
+  margin-top: 6px;
+  color: var(--ui-dim);
+  font-size: 13.5px;
+  line-height: 1.75;
+  text-wrap: pretty;
+}
+
+.page-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  padding-top: 3px;
+}
+
+.page-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  height: 100%;
+  min-height: 220px;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 56px 24px;
+  color: var(--ui-dim);
+  font-size: 13.5px;
+  line-height: 1.75;
+  text-align: center;
+}
+
+.empty-state > svg {
+  margin-bottom: 4px;
+  color: var(--ui-faint);
+}
+
+.empty-state strong {
+  color: var(--ui-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.empty-state p {
+  max-width: 38em;
+}
+
+@media (max-width: 767px) {
+  .page-header {
+    flex-direction: column;
+    margin-bottom: 20px;
+  }
+  .page-title {
+    font-size: 25px;
+  }
+  .page-actions {
+    flex-wrap: wrap;
+    padding-top: 0;
+  }
+}
+
+/* ============================================================
+   Buttons
+   ============================================================ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 14px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 9px;
+  background: var(--ui-panel);
+  color: var(--ui-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--ui-faint);
+}
+
+.btn:active:not(:disabled) {
+  background: var(--ui-soft);
+}
+
+.btn.primary {
+  border-color: transparent;
+  background: var(--ui-primary);
+  color: var(--ui-primary-ink);
+}
+
+.btn.primary:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--ui-primary-hover);
+}
+
+.btn.primary:active:not(:disabled) {
+  opacity: 0.86;
+}
+
+.btn.primary:disabled {
+  background: var(--ui-soft);
+  color: var(--ui-dim);
+  opacity: 0.75;
+}
+
+.btn.subtle {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-dim);
+}
+
+.btn.subtle:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--ui-hover);
+  color: var(--ui-ink);
+}
+
+.btn.danger {
+  border-color: var(--ui-danger-border);
+  background: transparent;
+  color: var(--ui-danger);
+}
+
+.btn.danger:hover:not(:disabled) {
+  border-color: var(--ui-danger);
+  background: var(--ui-danger-soft);
+}
+
+/* The confirm step of a destructive dialog is the one loud red button. */
+.dialog-actions .btn.danger:not(.is-quiet) {
+  border-color: transparent;
+  background: var(--ui-danger-solid);
+  color: #ffffff;
+}
+
+.dialog-actions .btn.danger:not(.is-quiet):hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--ui-danger-solid-hover);
+}
+
+.btn-sm {
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  gap: 5px;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: var(--ui-dim);
+}
+
+.text-button,
+.copy-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  color: var(--ui-dim);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.icon-button:hover:not(:disabled),
+.text-button:hover:not(:disabled),
+.copy-button:hover:not(:disabled) {
+  background: var(--ui-hover);
+  color: var(--ui-ink);
+}
+
+/* Destructive actions stay quiet until they are pointed at. */
+.is-destructive:hover:not(:disabled),
+.is-destructive:focus-visible {
+  background: var(--ui-danger-soft) !important;
+  color: var(--ui-danger) !important;
+}
+
+.text-link {
+  color: var(--ui-accent);
+  text-decoration: underline;
+  text-decoration-color: var(--ui-accent-border);
+  text-underline-offset: 3px;
+}
+
+.text-link:hover {
+  text-decoration-color: currentColor;
+}
+
+@media (pointer: coarse) {
+  .btn {
+    min-height: 40px;
+  }
+  .btn-sm,
+  .text-button,
+  .copy-button {
+    min-height: 34px;
+  }
+  .icon-button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+/* ============================================================
+   Fields
+   ============================================================ */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--ui-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.field input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+.field select,
+.field textarea,
+.search-field,
+.ui-input,
+.ui-textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 9px;
+  background: var(--ui-field);
+  color: var(--ui-ink);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.55;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.field textarea,
+.ui-textarea {
+  padding-block: 9px;
+  line-height: 1.75;
+}
+
+.field input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):hover:not(:disabled):not(:focus),
+.field select:hover:not(:disabled):not(:focus),
+.field textarea:hover:not(:disabled):not(:focus),
+.search-field:hover:not(:disabled):not(:focus),
+.ui-input:hover:not(:disabled):not(:focus),
+.ui-textarea:hover:not(:disabled):not(:focus) {
+  border-color: var(--ui-faint);
+}
+
+.field input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):focus,
+.field select:focus,
+.field textarea:focus,
+.search-field:focus,
+.ui-input:focus,
+.ui-textarea:focus {
+  outline: none;
+  border-color: var(--ui-focus);
+  box-shadow: 0 0 0 3px var(--ui-focus-ring);
+}
+
+.field input:disabled,
+.field select:disabled,
+.field textarea:disabled,
+.ui-input:disabled,
+.ui-textarea:disabled {
+  background: var(--ui-soft);
+  color: var(--ui-dim);
+}
+
+.field-label {
+  color: var(--ui-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.field small {
+  color: var(--ui-dim);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.7;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--ui-soft);
+  color: var(--ui-dim);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.badge-accent {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+.badge-success {
+  background: var(--ui-success-soft);
+  color: var(--ui-success);
+}
+
+.badge-warning {
+  background: var(--ui-warning-soft);
+  color: var(--ui-warning);
+}
+
+.badge-danger {
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+}
+
+/* Prompt roles keep one hue each wherever a message is listed. */
+[data-role] {
+  --role-hue: var(--ui-faint);
+}
+
+[data-role="system"] {
+  --role-hue: var(--ui-hue-violet);
+}
+
+[data-role="user"] {
+  --role-hue: var(--ui-hue-blue);
+}
+
+[data-role="assistant"] {
+  --role-hue: var(--ui-hue-teal);
+}
+
+[data-role="tool"] {
+  --role-hue: var(--ui-hue-amber);
+}
+
+.role-tag {
+  color: color-mix(in oklab, var(--role-hue) 68%, var(--ui-ink));
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ============================================================
+   Segmented tabs and setting rows
+   ============================================================ */
+
+.segmented-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--ui-soft);
+}
+
+.segmented-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 12px;
+  border-radius: 8px;
+  color: var(--ui-dim);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.segmented-tabs button:hover:not(:disabled):not(.is-active) {
+  color: var(--ui-ink);
+}
+
+.segmented-tabs button.is-active {
+  background: var(--ui-panel);
+  color: var(--ui-ink);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+:root:not([data-theme="light"]) .segmented-tabs button.is-active {
+  background: var(--ui-line-strong);
+}
+
+/* A second set of tabs in the same row steps back behind the first. */
+.segmented-tabs.is-quiet {
+  background: transparent;
+}
+
+.segmented-tabs.is-quiet button {
+  padding-inline: 10px;
+}
+
+.segmented-tabs.is-quiet button.is-active,
+:root:not([data-theme="light"]) .segmented-tabs.is-quiet button.is-active {
+  background: var(--ui-soft);
+  box-shadow: none;
+}
+
+.setting-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 56px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 14px;
+  background: var(--ui-panel);
+  cursor: pointer;
+}
+
+.setting-toggle-row:hover {
+  background: var(--ui-hover);
+}
+
+/* ============================================================
+   Banners
+   ============================================================ */
+
+.error-banner,
+.warning-banner,
+.replace-success-banner {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.warning-banner {
+  background: var(--ui-warning-soft);
+  color: var(--ui-warning);
+}
+
+/* Feedback between a page's header and its content */
+.error-banner.notice,
+.warning-banner.notice,
+.replace-success-banner.notice {
+  margin: 0 0 16px;
+}
+
+.replace-success-banner {
+  margin-top: 0;
+  background: var(--ui-success-soft);
+  color: var(--ui-success);
+}
+
+.error-banner .text-button,
+.warning-banner .text-button {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 30px 24px;
+  border: 1.5px dashed var(--ui-line-strong);
+  border-radius: 14px;
+  background: var(--ui-inset);
+  color: var(--ui-dim);
+  font-size: 12.5px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.drop-zone > svg {
+  margin-bottom: 6px;
+  color: var(--ui-faint);
+}
+
+.drop-zone strong {
+  color: var(--ui-ink);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.drop-zone:hover {
+  border-color: var(--ui-faint);
+}
+
+.drop-zone.is-over {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+
+/* ============================================================
+   Dialogs
+   ============================================================ */
+
+.ui-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: 86dvh;
+  padding: 0;
+  border: 1px solid var(--ui-line);
+  border-radius: 18px;
+  background: var(--ui-panel);
+  color: var(--ui-ink);
+  box-shadow: var(--ui-shadow-lg);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ui-ease);
+  transition-behavior: allow-discrete;
+}
+
+.ui-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.ui-dialog[open] {
+  opacity: 1;
+}
+
+@starting-style {
+  .ui-dialog[open] {
+    opacity: 0;
+  }
+}
+
+.ui-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(8, 9, 12, 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+.ui-dialog[open]::backdrop {
+  background-color: rgba(8, 9, 12, 0.6);
+}
+
+[data-theme="light"] .ui-dialog[open]::backdrop {
+  background-color: rgba(27, 29, 34, 0.36);
+}
+
+@starting-style {
+  .ui-dialog[open]::backdrop {
+    background-color: rgba(8, 9, 12, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-dialog {
+    transform: translateY(8px) scale(0.985);
+  }
+  .ui-dialog[open] {
+    transform: none;
+  }
+  @starting-style {
+    .ui-dialog[open] {
+      transform: translateY(10px) scale(0.985);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dialog,
+  .ui-dialog::backdrop {
+    transition-duration: 100ms;
+  }
+}
+
+.dialog-wide {
+  width: min(920px, calc(100vw - 32px));
+}
+
+.dialog-editor {
+  width: min(1040px, calc(100vw - 32px));
+  max-height: 92dvh;
+}
+
+.dialog-editor .document-editor textarea {
+  min-height: min(58dvh, 560px);
+  font-size: 15px;
+  line-height: 1.85;
+}
+
+.dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 12px 24px;
+  background: var(--ui-panel);
+}
+
+.dialog-header h2 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.dialog-body {
+  --dialog-pad: 24px;
+  padding: 8px var(--dialog-pad) var(--dialog-pad);
+}
+
+/* The action bar sits flush with the bottom edge. */
+.dialog-body:has(.dialog-actions) {
+  padding-bottom: 0;
+}
+
+.dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px calc(-1 * var(--dialog-pad)) 0;
+  padding: 14px var(--dialog-pad);
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-panel);
+}
+
+/* On phones dialogs rise from the bottom edge, within thumb reach. */
+@media (max-width: 560px) {
+  .ui-dialog:modal {
+    width: 100vw;
+    max-width: 100vw;
+    max-height: 92dvh;
+    margin-bottom: 0;
+    border-width: 1px 0 0;
+    border-radius: 20px 20px 0 0;
+  }
+  .dialog-header {
+    padding: 14px 10px 10px 18px;
+  }
+  .dialog-body {
+    --dialog-pad: 18px;
+  }
+  .dialog-actions {
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+  .dialog-actions > .btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 560px) and (prefers-reduced-motion: no-preference) {
+  .ui-dialog:modal {
+    transform: translateY(24px);
+  }
+  .ui-dialog[open]:modal {
+    transform: none;
+  }
+  @starting-style {
+    .ui-dialog[open]:modal {
+      transform: translateY(32px);
+    }
+  }
+}
+
+/* A drawer keeps the page beside it in view while settings change. */
+.ui-dialog.dialog-drawer {
+  width: min(560px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  border: 0;
+  border-left: 1px solid var(--ui-line);
+  border-radius: 18px 0 0 18px;
+}
+
+/* Fills the height, so a short form still ends at the bottom edge. */
+.ui-dialog.dialog-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-dialog.dialog-drawer > .dialog-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-dialog.dialog-drawer {
+    transform: translateX(32px);
+  }
+  .ui-dialog.dialog-drawer[open] {
+    transform: none;
+  }
+  @starting-style {
+    .ui-dialog.dialog-drawer[open] {
+      transform: translateX(32px);
+    }
+  }
+}
+
+@media (max-width: 560px) {
+  .ui-dialog.dialog-drawer {
+    border-radius: 0;
+  }
+}
+
+/* ============================================================
+   Dropdown menus
+   ============================================================ */
+
+.dropdown {
+  position: relative;
+}
+
+.dropdown summary {
+  list-style: none;
+}
+
+.dropdown summary::-webkit-details-marker {
+  display: none;
+}
+
+.dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 192px;
+  padding: 5px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-elevated);
+  box-shadow: var(--ui-shadow-md);
+  transform-origin: top right;
+}
+
+.dropdown-menu-left {
+  right: auto;
+  left: 0;
+  transform-origin: top left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dropdown[open] > .dropdown-menu {
+    animation: dropdown-pop 140ms var(--ui-ease) both;
+  }
+}
+
+@keyframes dropdown-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.dropdown-menu button,
+.dropdown-menu a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-ink);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.dropdown-menu button > svg,
+.dropdown-menu a > svg {
+  color: var(--ui-dim);
+}
+
+.dropdown-menu .text-ui-danger,
+.dropdown-menu .text-ui-danger > svg {
+  color: var(--ui-danger);
+}
+
+.dropdown-menu button:hover:not(:disabled),
+.dropdown-menu a:hover {
+  background: var(--ui-soft);
+}
+
+.dropdown-menu .text-ui-danger:hover:not(:disabled) {
+  background: var(--ui-danger-soft);
+}
+
+.dropdown-divider {
+  height: 1px;
+  margin: 5px 8px;
+  background: var(--ui-line);
+}
+
+/* ============================================================
+   Command palette
+   ============================================================ */
+
+.command-palette-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 28px));
+  max-height: min(76dvh, 560px);
+  margin-top: min(12vh, 110px);
+  margin-bottom: auto;
+  overflow: hidden;
+}
+
+.command-palette-dialog:not([open]) {
+  display: none;
+}
+
+.command-palette-input-row {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 12px;
+  height: 58px;
+  padding: 0 12px 0 20px;
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-dim);
+}
+
+.command-palette-input-row input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ui-ink);
+  font-size: 15px;
+}
+
+.command-palette-input-row input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.command-palette-list {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.command-palette-group + .command-palette-group {
+  margin-top: 10px;
+}
+
+.command-palette-group-title {
+  padding: 6px 12px 4px;
+  color: var(--ui-faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.command-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  color: var(--ui-ink);
+  text-align: left;
+}
+
+.command-palette-item.is-active {
+  --ui-faint: var(--ui-dim);
+  background: var(--ui-selected);
+}
+
+.command-palette-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  color: var(--ui-dim);
+}
+
+.command-palette-item.is-active .command-palette-icon {
+  color: var(--ui-ink);
+}
+
+.command-palette-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.command-palette-label,
+.command-palette-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-label {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.command-palette-desc {
+  color: var(--ui-faint);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.command-palette-empty {
+  padding: 48px 24px;
+  color: var(--ui-dim);
+  font-size: 13.5px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.command-palette-footer {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 18px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--ui-line);
+  color: var(--ui-dim);
+  font-size: 12px;
+}
+
+.command-palette-footer > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 560px) {
+  /* Keyboard hints; there is no keyboard to press. */
+  .command-palette-footer {
+    display: none;
+  }
+  .command-palette-dialog:modal {
+    width: calc(100vw - 20px);
+    max-height: 74dvh;
+    margin-top: 10px;
+    margin-bottom: auto;
+    border-width: 1px;
+    border-radius: 18px;
+  }
+  .command-palette-input-row input {
+    font-size: 16px;
+  }
+}

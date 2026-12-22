@@ -218,6 +218,23 @@ function CardEditorPane({
     value.name.trim() && (effectivePreviewText.trim() || structured.first_mes.trim() || structured.alternate_greetings.some((g) => g.trim())),
   );
   const greetingCount = (structured.first_mes.trim() ? 1 : 0) + structured.alternate_greetings.length;
+  const cardFacts = [
+    card?.card_spec && card.card_spec !== "native" && `${card.card_spec.replace("chara_card_", "CC").toUpperCase()} 角色卡`,
+    card?.has_embedded_worldbook && "含内嵌世界书",
+    (card?.embedded_regex_count ?? 0) > 0 && `含 ${card?.embedded_regex_count} 条内嵌正则`,
+  ].filter(Boolean).join(" · ");
+  const nameFields = (
+    <div className="fields-fit">
+      <label className="field">
+        名称
+        <input value={value.name} maxLength={200} disabled={save.isPending} onChange={(event) => draft.setValue({ ...value, name: event.target.value })} />
+      </label>
+      <label className="field">
+        标签（逗号分隔）
+        <input value={value.tags.join(", ")} disabled={save.isPending} placeholder="如：奇幻, 现代, 第一人称" onChange={(event) => draft.setValue({ ...value, tags: event.target.value.split(/[,，]/) })} />
+      </label>
+    </div>
+  );
 
   return (
     <form
@@ -229,21 +246,17 @@ function CardEditorPane({
     >
       <header className="materials-editor-header">
         <button type="button" className="icon-button materials-back-btn" aria-label="返回列表" onClick={onClose}>
-          <ArrowLeft size={16} />
+          <ArrowLeft size={18} />
         </button>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[15px] font-semibold text-ui-ink truncate">
-              {card ? value.name.trim() || card.name : `新建${meta.label}`}
-            </h2>
-            {card && <span className="badge font-mono">v{card.revision}</span>}
-            {draft.dirty && <span className="badge badge-accent">未保存</span>}
-          </div>
+        <div className="materials-editor-title">
+          <h2>{card ? value.name.trim() || card.name : `新建${meta.label}`}</h2>
+          {card && <span className="badge">v{card.revision}</span>}
+          {draft.dirty && <span className="badge badge-accent">未保存</span>}
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="materials-editor-actions">
           {card && onRequestDelete && (
-            <button type="button" className="btn subtle btn-sm text-red-400" disabled={save.isPending} onClick={() => onRequestDelete(card)}>
-              <Trash2 size={14} />
+            <button type="button" className="btn subtle btn-sm is-destructive" disabled={save.isPending} aria-label="删除" onClick={() => onRequestDelete(card)}>
+              <Trash2 size={15} />
               <span className="hidden sm:inline">删除</span>
             </button>
           )}
@@ -258,40 +271,38 @@ function CardEditorPane({
         </div>
       </header>
 
-      <div className="materials-editor-scroll space-y-4">
-        {isCharacter && (
-          <div className="flex flex-wrap items-center gap-4 rounded-xl border border-ui-line bg-ui-inset p-3.5">
+      <div className="materials-editor-scroll">
+        {draft.restored && <p className="warning-banner">已恢复未保存的草稿。</p>}
+        {(save.error || draft.storageError) && <p className="error-banner">{save.error?.message || draft.storageError}</p>}
+
+        {isCharacter ? (
+          <div className="character-identity">
             {avatarUrl ? (
               <img src={`${avatarUrl}?v=${avatarBust}`} alt={value.name || "角色头像"} className="character-avatar-preview" />
             ) : (
               <div className="character-avatar-placeholder"><Users size={26} /></div>
             )}
-            <div className="flex-1 min-w-[200px] space-y-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <strong className="text-sm">{value.name.trim() || "未命名角色"}</strong>
-                {card?.card_spec && card.card_spec !== "native" && <span className="badge">{card.card_spec.replace("chara_card_", "CC").toUpperCase()}</span>}
-                {card?.has_embedded_worldbook && <span className="badge">含内嵌世界书</span>}
-                {(card?.embedded_regex_count ?? 0) > 0 && <span className="badge">含 {card?.embedded_regex_count} 条内嵌正则</span>}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="character-identity-body">
+              {nameFields}
+              <div className="character-identity-actions">
                 {card ? (
                   <>
                     <button type="button" className="btn btn-sm" disabled={uploadAvatar.isPending} onClick={() => avatarInput.current?.click()}>
-                      <ImagePlus size={13} />{uploadAvatar.isPending ? "上传中…" : avatarUrl ? "更换头像" : "上传头像"}
+                      <ImagePlus size={14} />{uploadAvatar.isPending ? "上传中…" : avatarUrl ? "更换头像" : "上传头像"}
                     </button>
                     {avatarUrl && (
-                      <button type="button" className="btn subtle btn-sm" disabled={removeAvatar.isPending} onClick={() => removeAvatar.mutate()}>
-                        <Trash2 size={13} />移除头像
+                      <button type="button" className="btn subtle btn-sm is-destructive" disabled={removeAvatar.isPending} onClick={() => removeAvatar.mutate()}>
+                        <Trash2 size={14} />移除头像
                       </button>
                     )}
                     {linkedLoreId && (
                       <Link className="btn subtle btn-sm" to={`/lorebooks?book=${encodeURIComponent(linkedLoreId)}`}>
-                        <BookOpen size={13} />绑定世界书
+                        <BookOpen size={14} />绑定世界书
                       </Link>
                     )}
                     {linkedRxCount > 0 && (
                       <Link className="btn subtle btn-sm" to={`/regex?owner_kind=character&owner_id=${encodeURIComponent(card.id)}`}>
-                        <Sparkles size={13} />角色正则（{linkedRxCount}）
+                        <Sparkles size={14} />角色正则（{linkedRxCount}）
                       </Link>
                     )}
                     {(card.has_embedded_worldbook || (card.embedded_regex_count ?? 0) > 0) && (
@@ -301,12 +312,12 @@ function CardEditorPane({
                         disabled={unpackAssets.isPending}
                         onClick={() => unpackAssets.mutate(Boolean(linkedLoreId || linkedRxCount > 0))}
                       >
-                        <PackageOpen size={13} />
+                        <PackageOpen size={14} />
                         {unpackAssets.isPending ? "拆包中…" : linkedLoreId || linkedRxCount > 0 ? "重新拆包" : "拆包世界书与正则"}
                       </button>
                     )}
                     <details className="dropdown">
-                      <summary className="btn subtle btn-sm" aria-label={`导出 ${card.name}`}><Download size={13} />导出</summary>
+                      <summary className="btn subtle btn-sm" aria-label={`导出 ${card.name}`}><Download size={14} />导出</summary>
                       <div className="dropdown-menu">
                         <a href={`/api/characters/${card.id}/export?format=png`} download>导出 V3 PNG 角色卡</a>
                         <a href={`/api/characters/${card.id}/export?format=json`} download>导出 V3 JSON 角色卡</a>
@@ -326,30 +337,20 @@ function CardEditorPane({
                     />
                   </>
                 ) : (
-                  <span className="text-xs text-ui-dim">保存角色卡后可上传头像或导出为酒馆 CCv3 PNG / JSON 卡。</span>
+                  <span className="form-note">保存角色卡后可上传头像或导出为酒馆 CCv3 PNG / JSON 卡。</span>
                 )}
               </div>
-              {unpackNotice && <p className="text-xs text-green-400">{unpackNotice}</p>}
+              {cardFacts && <p className="materials-item-facts">{cardFacts}</p>}
+              {unpackNotice && <p className="text-[13px] text-ui-success" role="status">{unpackNotice}</p>}
               {(uploadAvatar.error || removeAvatar.error || unpackAssets.error) && (
-                <p className="text-xs text-red-400">{uploadAvatar.error?.message || removeAvatar.error?.message || unpackAssets.error?.message}</p>
+                <p className="text-[13px] text-ui-danger" role="alert">{uploadAvatar.error?.message || removeAvatar.error?.message || unpackAssets.error?.message}</p>
               )}
             </div>
           </div>
-        )}
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="field">
-            名称
-            <input value={value.name} maxLength={200} disabled={save.isPending} onChange={(event) => draft.setValue({ ...value, name: event.target.value })} />
-          </label>
-          <label className="field">
-            标签（逗号分隔）
-            <input value={value.tags.join(", ")} disabled={save.isPending} placeholder="如：奇幻, 现代, 第一人称" onChange={(event) => draft.setValue({ ...value, tags: event.target.value.split(/[,，]/) })} />
-          </label>
-        </div>
+        ) : nameFields}
 
         {isCharacter && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ui-line pb-2">
+          <div className="editor-mode-row">
             {editorMode === "structured" ? (
               <div className="segmented-tabs" role="tablist" aria-label="角色卡字段分组">
                 <button type="button" role="tab" aria-selected={charTab === "basic"} className={charTab === "basic" ? "is-active" : ""} onClick={() => setCharTab("basic")}>
@@ -363,9 +364,9 @@ function CardEditorPane({
                 </button>
               </div>
             ) : (
-              <span className="text-xs font-medium text-ui-dim">纯文本合并正文模式</span>
+              <span className="form-note">纯文本合并正文模式</span>
             )}
-            <div className="segmented-tabs" role="tablist" aria-label="角色卡编辑模式">
+            <div className="segmented-tabs is-quiet" role="tablist" aria-label="角色卡编辑模式">
               <button
                 type="button"
                 role="tab"
@@ -391,12 +392,12 @@ function CardEditorPane({
         {isCharacter && editorMode === "structured" ? (
           <>
             {charTab === "basic" && (
-              <div className="space-y-3.5">
+              <div className="space-y-4">
                 <label className="field">
                   角色描述（description）
                   <textarea rows={8} value={structured.description} disabled={save.isPending} onChange={(e) => updateStructured({ description: e.target.value })} placeholder="角色外貌、身份、背景设定，可使用 {{char}} 和 {{user}}" />
                 </label>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="fields-fit">
                   <label className="field">
                     性格摘要（personality）
                     <textarea rows={4} value={structured.personality} disabled={save.isPending} onChange={(e) => updateStructured({ personality: e.target.value })} placeholder="性格特征关键词或简述" />
@@ -410,30 +411,30 @@ function CardEditorPane({
             )}
 
             {charTab === "greetings" && (
-              <div className="space-y-3.5">
+              <div className="space-y-4">
                 <label className="field">
                   主开场白（first_mes · 创建会话时作为第 0 楼展示）
                   <textarea rows={6} value={structured.first_mes} disabled={save.isPending} onChange={(e) => updateStructured({ first_mes: e.target.value })} placeholder="角色的第一条开场白，可使用 {{char}} 和 {{user}}" />
                 </label>
-                <div className="space-y-2.5 rounded-xl border border-ui-line bg-ui-inset p-3.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-ui-ink">备用开场白（alternate_greetings · 共 {structured.alternate_greetings.length} 条）</span>
+                <div className="greeting-list pt-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="field-label">备用开场白（alternate_greetings · 共 {structured.alternate_greetings.length} 条）</span>
                     <button
                       type="button"
                       className="btn btn-sm"
                       disabled={save.isPending}
                       onClick={() => updateStructured({ alternate_greetings: [...structured.alternate_greetings, ""] })}
                     >
-                      <Plus size={13} />添加备用开场白
+                      <Plus size={14} />添加备用开场白
                     </button>
                   </div>
                   {structured.alternate_greetings.map((greeting, idx) => (
-                    <div key={idx} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs text-ui-dim">
+                    <div key={idx} className="greeting-item">
+                      <div className="greeting-item-head">
                         <span>备用开场白 #{idx + 1}</span>
                         <button
                           type="button"
-                          className="text-button text-red-400"
+                          className="text-button is-destructive"
                           disabled={save.isPending}
                           onClick={() => updateStructured({ alternate_greetings: structured.alternate_greetings.filter((_, i) => i !== idx) })}
                         >
@@ -442,7 +443,8 @@ function CardEditorPane({
                       </div>
                       <textarea
                         rows={4}
-                        className="ui-textarea text-xs"
+                        className="ui-textarea"
+                        aria-label={`备用开场白 ${idx + 1}`}
                         value={greeting}
                         disabled={save.isPending}
                         onChange={(e) => {
@@ -454,14 +456,14 @@ function CardEditorPane({
                     </div>
                   ))}
                   {structured.alternate_greetings.length === 0 && (
-                    <p className="text-xs text-ui-dim">暂无备用开场白。添加后可在新会话第 0 楼左右切换开场。</p>
+                    <p className="form-note">暂无备用开场白。添加后可在新会话第 0 楼左右切换开场。</p>
                   )}
                 </div>
               </div>
             )}
 
             {charTab === "advanced" && (
-              <div className="space-y-3.5">
+              <div className="space-y-4">
                 <label className="field">
                   对话示例（mes_example）
                   <textarea rows={5} value={structured.mes_example} disabled={save.isPending} onChange={(e) => updateStructured({ mes_example: e.target.value })} placeholder="<START>\n{{user}}: ...\n{{char}}: ..." />
@@ -474,7 +476,7 @@ function CardEditorPane({
                   历史后指令（post_history_instructions）
                   <textarea rows={3} value={structured.post_history_instructions} disabled={save.isPending} onChange={(e) => updateStructured({ post_history_instructions: e.target.value })} />
                 </label>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="fields-fit">
                   <label className="field">作者（creator）<input value={structured.creator} disabled={save.isPending} onChange={(e) => updateStructured({ creator: e.target.value })} /></label>
                   <label className="field">版本号（character_version）<input value={structured.character_version} disabled={save.isPending} onChange={(e) => updateStructured({ character_version: e.target.value })} /></label>
                 </div>
@@ -492,15 +494,12 @@ function CardEditorPane({
           </label>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-ui-line">
+        <div className="materials-editor-foot">
           <MessageStats text={effectivePreviewText} />
-          <p className="text-[11px] text-ui-dim">
+          <p>
             {kind === "guidance" ? "排在前面的指导词会优先展示在对话快捷栏。" : "保存到资料库后可在创建会话时选用；已有会话保持冻结快照。"}
           </p>
         </div>
-
-        {draft.restored && <p className="warning-banner !mt-2">已恢复未保存的草稿。</p>}
-        {(save.error || draft.storageError) && <p className="error-banner !mt-2">{save.error?.message || draft.storageError}</p>}
       </div>
     </form>
   );
@@ -607,32 +606,23 @@ export default function Materials({ kind = "character" }: { kind?: MaterialKind 
   const showingDetail = effectiveSelectedId === "new" || Boolean(activeCard);
 
   return (
-    <section className={`materials-page mx-auto max-w-6xl ${showingDetail ? "has-detail" : ""}`}>
-      <header className="materials-topbar">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="page-title">资料库</h1>
-            <nav className="material-tabs !mt-0" aria-label="资料分类">
-              {Object.entries(materialKinds).map(([value, item]) => (
-                <NavLink key={value} to={item.path} aria-disabled={importing} onClick={(event) => { if (importing) event.preventDefault(); }}>
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
-          </div>
-          <p className="mt-2 text-xs leading-5 text-ui-dim">
+    <section className={`page page-fill materials-page ${showingDetail ? "has-detail" : ""}`}>
+      <header className="page-header">
+        <div className="page-heading">
+          <h1 className="page-title">资料库</h1>
+          <p className="page-description">
             {meta.description}
             {kind === "guidance"
               ? "支持拖拽或排序按钮调整展示顺序，排在前面的指导词会优先展示在对话快捷栏。"
               : "创建会话时可直接填入预设槽位并冻结。"}
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="page-actions">
           <button type="button" className="btn" disabled={importing} onClick={() => input.current?.click()}>
-            <Upload size={15} />{importing ? "导入中…" : "导入资料"}
+            <Upload size={16} />{importing ? "导入中…" : "导入资料"}
           </button>
           <button type="button" className="btn primary" onClick={() => setSelectedId("new")}>
-            <Plus size={15} />新建{meta.label}
+            <Plus size={16} />新建{meta.label}
           </button>
         </div>
       </header>
@@ -650,24 +640,34 @@ export default function Materials({ kind = "character" }: { kind?: MaterialKind 
           if (files.length) void importFiles(files);
         }}
       />
-      {importResult && <p className="warning-banner whitespace-pre-wrap !mt-3" role="status">{importResult}</p>}
-      {cards.error && <p className="error-banner !mt-3">{cards.error.message}<button className="text-button" onClick={() => void cards.refetch()}>重试</button></p>}
-      {reorder.error && <p className="error-banner !mt-3">{reorder.error.message}</p>}
+      {importResult && <p className={`${importResult.includes("\n") ? "warning-banner" : "replace-success-banner"} notice whitespace-pre-wrap`} role="status">{importResult}</p>}
+      {cards.error && <p className="error-banner notice">{cards.error.message}<button className="text-button" onClick={() => void cards.refetch()}>重试</button></p>}
+      {reorder.error && <p className="error-banner notice">{reorder.error.message}</p>}
+
+      <nav className="material-tabs" aria-label="资料分类">
+        {Object.entries(materialKinds).map(([value, item]) => (
+          <NavLink key={value} to={item.path} aria-disabled={importing} onClick={(event) => { if (importing) event.preventDefault(); }}>
+            {item.label}
+          </NavLink>
+        ))}
+      </nav>
 
       <div className="materials-split">
         <aside className="materials-master" aria-label={`${meta.label}列表`}>
-          <div className="materials-master-search">
-            <Search size={15} />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={`搜索${meta.label}名称或标签…`}
-              aria-label="搜索资料"
-            />
-            <span className="text-[11px] text-ui-dim shrink-0">{items.length} 份</span>
+          <div className="materials-master-tools">
+            <div className="materials-master-search">
+              <Search size={15} />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={`搜索${meta.label}名称或标签…`}
+                aria-label="搜索资料"
+              />
+              <span>{items.length} 份</span>
+            </div>
           </div>
           {kind === "guidance" && trimmedQuery && (
-            <p className="px-3 py-1.5 text-[11px] text-ui-dim border-b border-ui-line">清空搜索后可拖拽或调整排序</p>
+            <p className="materials-master-note">清空搜索后可拖拽或调整排序</p>
           )}
 
           <ul className="materials-master-list">
@@ -722,46 +722,43 @@ export default function Materials({ kind = "character" }: { kind?: MaterialKind 
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <strong className="text-[13px] font-medium text-ui-ink truncate">{card.name}</strong>
-                        {kind === "character" && card.card_spec && card.card_spec !== "native" && (
-                          <span className="badge !py-0 !px-1.5 text-[10px] shrink-0">{card.card_spec.replace("chara_card_", "CC").toUpperCase()}</span>
-                        )}
+                      <div className="materials-item-title">
+                        <strong>{card.name}</strong>
+                        {kind !== "character" && <span className="materials-item-facts">v{card.revision}</span>}
                       </div>
-                      <p className="text-[11px] text-ui-dim truncate mt-0.5">
+                      <p className="materials-item-text">
                         {kind === "guidance"
                           ? card.content
                           : (card.tags ?? []).length > 0
                             ? (card.tags ?? []).join(" · ")
                             : card.content.replace(/\s+/g, " ").slice(0, 48) || "无正文"}
                       </p>
-                      <div className="flex flex-wrap items-center gap-1 mt-1">
-                        <span className="text-[10px] text-ui-dim font-mono">v{card.revision}</span>
-                        {kind === "character" && (card.greetings?.length ?? 0) > 0 && (
-                          <span className="badge !py-0 !px-1.5 text-[10px]">{card.greetings?.length} 开场白</span>
-                        )}
-                        {kind === "character" && (card.linked_lorebook_id || card.has_embedded_worldbook) && (
-                          <span className="badge !py-0 !px-1.5 text-[10px]">世界书</span>
-                        )}
-                        {kind === "character" && ((card.linked_regex_count ?? 0) > 0 || (card.embedded_regex_count ?? 0) > 0) && (
-                          <span className="badge !py-0 !px-1.5 text-[10px]">正则</span>
-                        )}
-                      </div>
+                      {kind === "character" && (
+                        <p className="materials-item-facts">
+                          {[
+                            card.card_spec && card.card_spec !== "native" && card.card_spec.replace("chara_card_", "CC").toUpperCase(),
+                            `v${card.revision}`,
+                            (card.greetings?.length ?? 0) > 0 && `${card.greetings?.length} 开场白`,
+                            (card.linked_lorebook_id || card.has_embedded_worldbook) && "世界书",
+                            ((card.linked_regex_count ?? 0) > 0 || (card.embedded_regex_count ?? 0) > 0) && "正则",
+                          ].filter(Boolean).join(" · ")}
+                        </p>
+                      )}
                     </div>
                   </button>
 
                   {kind === "guidance" && !trimmedQuery && allItems.length > 1 && (
                     <div className="materials-item-reorder">
-                      <button type="button" className="icon-button !w-6 !h-6" aria-label={`置顶 ${card.name}`} title="移到第一位" disabled={index === 0 || Boolean(reorder.isPending)} onClick={() => moveCard(index, 0)}><ChevronsUp size={13} /></button>
-                      <button type="button" className="icon-button !w-6 !h-6" aria-label={`上移 ${card.name}`} title="上移一位" disabled={index === 0 || Boolean(reorder.isPending)} onClick={() => moveCard(index, index - 1)}><ArrowUp size={13} /></button>
-                      <button type="button" className="icon-button !w-6 !h-6" aria-label={`下移 ${card.name}`} title="下移一位" disabled={index === items.length - 1 || Boolean(reorder.isPending)} onClick={() => moveCard(index, index + 1)}><ArrowDown size={13} /></button>
+                      <button type="button" className="icon-button" aria-label={`置顶 ${card.name}`} title="移到第一位" disabled={index === 0 || Boolean(reorder.isPending)} onClick={() => moveCard(index, 0)}><ChevronsUp size={15} /></button>
+                      <button type="button" className="icon-button" aria-label={`上移 ${card.name}`} title="上移一位" disabled={index === 0 || Boolean(reorder.isPending)} onClick={() => moveCard(index, index - 1)}><ArrowUp size={14} /></button>
+                      <button type="button" className="icon-button" aria-label={`下移 ${card.name}`} title="下移一位" disabled={index === items.length - 1 || Boolean(reorder.isPending)} onClick={() => moveCard(index, index + 1)}><ArrowDown size={14} /></button>
                     </div>
                   )}
                 </li>
               );
             })}
             {!cards.isLoading && !cards.error && items.length === 0 && (
-              <li className="px-4 py-12 text-center text-xs text-ui-dim">
+              <li className="form-note px-4 py-12 text-center">
                 还没有匹配的{meta.label}，可点击右上角新建或导入。
               </li>
             )}
@@ -787,15 +784,15 @@ export default function Materials({ kind = "character" }: { kind?: MaterialKind 
             />
           ) : (
             <div className="materials-detail-empty">
-              <FileText size={28} className="text-ui-dim opacity-60" />
-              <p className="text-sm font-medium text-ui-ink">选择左侧{meta.label}开始编辑</p>
-              <p className="text-xs text-ui-dim max-w-sm text-center leading-6">
+              <FileText size={28} strokeWidth={1.5} />
+              <strong>选择左侧{meta.label}开始编辑</strong>
+              <p>
                 {kind === "character"
                   ? "支持多选导入 SillyTavern CCv1/V2/V3 JSON 与 PNG 角色卡，自动提取头像、多开场白并支持一键拆包世界书与正则。"
                   : "支持多选 JSON、Markdown 或 TXT 文件，直接保存正文并用于对话装配。"}
               </p>
-              <button type="button" className="btn primary btn-sm" onClick={() => setSelectedId("new")}>
-                <Plus size={14} />新建{meta.label}
+              <button type="button" className="btn" onClick={() => setSelectedId("new")}>
+                <Plus size={16} />新建{meta.label}
               </button>
             </div>
           )}
@@ -804,7 +801,7 @@ export default function Materials({ kind = "character" }: { kind?: MaterialKind 
 
       {deleting && (
         <Dialog title="删除资料" onClose={() => { if (!remove.isPending) setDeleting(null); }}>
-          <p className="text-sm leading-7 text-ui-dim">
+          <p className="form-note">
             {kind === "guidance"
               ? `删除常用指导词「${deleting.name}」？已发送消息中的历史指导记录不受影响。`
               : `删除「${deleting.name}」？已创建会话中的资料快照会保留。`}

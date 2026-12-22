@@ -1,4 +1,4 @@
-import { Bell, RotateCcw, Square, Volume2, VolumeX } from "lucide-react";
+import { RotateCcw, Square, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useId, useState, type CSSProperties } from "react";
 import { Select } from "./Select";
 import {
@@ -112,20 +112,17 @@ export function SoundSettingsCard() {
 
   return (
     <div className="settings-card">
-      <div className="flex items-center justify-between text-xs text-ui-dim">
-        <span className="font-semibold uppercase tracking-wide flex items-center gap-2 text-ui-ink">
-          <Bell size={14} aria-hidden="true" />
-          消息提示音
-        </span>
-        <span className={`badge ${settings.enabled ? "badge-success" : ""}`}>{settings.enabled ? "已开启" : "已关闭"}</span>
-      </div>
+      <header className="settings-heading">
+        <h2>消息提示音</h2>
+        <p>当消息最终生成成功或发生失败时播放本地提示音，手动停止生成不会触发。提示音配置仅保存在当前浏览器，修改后立即生效。</p>
+      </header>
 
-      <p className="mt-3 mb-4 text-xs leading-6 text-ui-dim">
-        当消息最终生成成功或发生失败时播放本地提示音，手动停止生成不会触发。提示音配置仅保存在当前浏览器，修改后立即生效。
-      </p>
-
-      <div className="sound-settings-topbar">
-        <label className="sound-toggle-label">
+      <div className="settings-rows">
+        <label className="setting-toggle-row">
+          <span>
+            <strong>启用消息生成提示音</strong>
+            <small>{settings.enabled ? "回复完成或失败时提醒" : "自动提醒已关闭，仍可调整并试听"}</small>
+          </span>
           <input
             type="checkbox"
             role="switch"
@@ -137,41 +134,21 @@ export function SoundSettingsCard() {
               setNotice(null);
             }}
           />
-          <span>启用消息生成提示音</span>
         </label>
-        <div className="flex items-center gap-3">
-          {!settings.enabled && (
-            <span className="text-xs text-ui-dim">自动提醒已关闭，仍可调整并试听</span>
-          )}
-          <button
-            type="button"
-            className="text-button text-xs text-ui-dim inline-flex items-center gap-1"
-            disabled={isDefault}
-            onClick={() => {
-              stopActiveNotificationSound();
-              setPlayingOutcome(null);
-              reset();
-              setNotice({ kind: "info", text: "已恢复默认提示音配置。" });
-            }}
-          >
-            <RotateCcw size={12} aria-hidden="true" />
-            恢复默认
-          </button>
-        </div>
       </div>
 
-      <div className={`sound-settings-grid mt-4 ${!settings.enabled ? "sound-settings-muted" : ""}`}>
+      <div className={`sound-settings-grid ${!settings.enabled ? "sound-settings-muted" : ""}`}>
         <div className="sound-control-panel">
           <div className="sound-control-header">
             <span className="sound-control-title">生成成功音效</span>
             <button
               type="button"
-              className={`btn sound-inline-test ${playingOutcome === "success" ? "is-playing" : ""}`}
+              className={`btn subtle btn-sm sound-inline-test ${playingOutcome === "success" ? "is-playing" : ""}`}
               disabled={settings.successSound === "none"}
               onClick={() => void triggerPreview("success")}
               aria-label="试听生成成功音效"
             >
-              <Volume2 size={13} aria-hidden="true" />
+              <Volume2 size={14} aria-hidden="true" />
               试听
             </button>
           </div>
@@ -200,12 +177,12 @@ export function SoundSettingsCard() {
             <span className="sound-control-title">生成失败音效</span>
             <button
               type="button"
-              className={`btn sound-inline-test ${playingOutcome === "error" ? "is-playing" : ""}`}
+              className={`btn subtle btn-sm sound-inline-test ${playingOutcome === "error" ? "is-playing" : ""}`}
               disabled={settings.errorSound === "none"}
               onClick={() => void triggerPreview("error")}
               aria-label="试听生成失败音效"
             >
-              <Volume2 size={13} aria-hidden="true" />
+              <Volume2 size={14} aria-hidden="true" />
               试听
             </button>
           </div>
@@ -230,7 +207,7 @@ export function SoundSettingsCard() {
         </div>
       </div>
 
-      <div className={`sound-settings-grid mt-4 ${!settings.enabled ? "sound-settings-muted" : ""}`}>
+      <div className={`sound-settings-grid ${!settings.enabled ? "sound-settings-muted" : ""}`}>
         <div className="sound-control-panel">
           <div className="sound-slider-header">
             <label htmlFor={volumeId} className="sound-control-title">
@@ -239,7 +216,7 @@ export function SoundSettingsCard() {
             <output htmlFor={volumeId} className="sound-slider-value">
               {settings.volume === 0 ? (
                 <span className="inline-flex items-center gap-1">
-                  <VolumeX size={13} aria-hidden="true" />
+                  <VolumeX size={14} aria-hidden="true" />
                   0%（静音）
                 </span>
               ) : (
@@ -299,14 +276,14 @@ export function SoundSettingsCard() {
         </div>
       </div>
 
-      <div className="sound-test-bar mt-4">
+      <div className="sound-test-bar">
         <button
           type="button"
-          className={`btn primary ${playingOutcome === "success" ? "is-playing" : ""}`}
+          className={`btn ${playingOutcome === "success" ? "is-playing" : ""}`}
           disabled={settings.successSound === "none"}
           onClick={() => void triggerPreview("success")}
         >
-          <Volume2 size={14} aria-hidden="true" />
+          <Volume2 size={16} aria-hidden="true" />
           {playingOutcome === "success" ? "正在测试成功音量…" : "测试成功音量"}
         </button>
         <button
@@ -315,7 +292,7 @@ export function SoundSettingsCard() {
           disabled={settings.errorSound === "none"}
           onClick={() => void triggerPreview("error")}
         >
-          <Volume2 size={14} aria-hidden="true" />
+          <Volume2 size={16} aria-hidden="true" />
           {playingOutcome === "error" ? "正在测试失败音量…" : "测试失败音量"}
         </button>
         {playingOutcome && (
@@ -324,11 +301,25 @@ export function SoundSettingsCard() {
             停止试听
           </button>
         )}
+        <button
+          type="button"
+          className="btn subtle sm:ml-auto"
+          disabled={isDefault}
+          onClick={() => {
+            stopActiveNotificationSound();
+            setPlayingOutcome(null);
+            reset();
+            setNotice({ kind: "info", text: "已恢复默认提示音配置。" });
+          }}
+        >
+          <RotateCcw size={15} aria-hidden="true" />
+          恢复默认
+        </button>
       </div>
 
       {notice && (
         <p
-          className={`mt-3 text-xs ${notice.kind === "warn" ? "text-yellow-300" : "text-ui-dim"}`}
+          className={`form-note ${notice.kind === "warn" ? "!text-ui-warning" : ""}`}
           role="status"
         >
           {notice.text}

@@ -1,0 +1,404 @@
+/* ============================================================
+   Element defaults
+   ============================================================ */
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Slim, arrowless scrollbars. Blink ignores ::-webkit-scrollbar as soon as
+   scrollbar-color is set, so the standard properties are the fallback only. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-color: var(--scrollbar-thumb);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--ui-bg);
+  color: var(--ui-ink);
+  font-family: var(--ui-font);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--ui-focus-ring);
+  color: var(--ui-ink);
+}
+
+code,
+pre,
+kbd,
+.font-mono {
+  font-family: var(--ui-font-mono);
+}
+
+button,
+a,
+input,
+select,
+textarea,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+summary {
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+button:not(:disabled),
+summary {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--ui-faint);
+  opacity: 1;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+select {
+  text-overflow: ellipsis;
+}
+
+svg {
+  flex-shrink: 0;
+}
+
+small {
+  font-size: max(12px, 0.8em);
+}
+
+kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 5px;
+  background: var(--ui-panel);
+  color: var(--ui-dim);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+/* ============================================================
+   Checkbox, switch, radio
+   ============================================================ */
+
+input[type="checkbox"]:not(.ui-switch),
+input[type="radio"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  inline-size: 16px;
+  block-size: 16px;
+  flex-shrink: 0;
+  margin: 0;
+  border: 1.5px solid var(--ui-faint);
+  background: var(--ui-field);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+input[type="checkbox"]:not(.ui-switch) {
+  border-radius: 5px;
+}
+
+/* A 16px box is a small target: widen what can be hit, not what is drawn. */
+:where(input[type="checkbox"]:not(.ui-switch)) {
+  position: relative;
+}
+
+input[type="checkbox"]:not(.ui-switch)::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+input[type="radio"] {
+  border-radius: 50%;
+}
+
+input[type="checkbox"]:not(.ui-switch):hover:not(:disabled),
+input[type="radio"]:hover:not(:disabled) {
+  border-color: var(--ui-accent);
+}
+
+input[type="checkbox"]:not(.ui-switch)::before {
+  content: "";
+  inline-size: 10px;
+  block-size: 10px;
+  background-color: var(--ui-accent-ink);
+  -webkit-mask: var(--checkbox-icon, var(--icon-check)) no-repeat center / contain;
+  mask: var(--checkbox-icon, var(--icon-check)) no-repeat center / contain;
+  transform: scale(0);
+}
+
+input[type="radio"]::before {
+  content: "";
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--ui-accent-ink);
+  transform: scale(0);
+}
+
+input[type="checkbox"]:not(.ui-switch):checked,
+input[type="radio"]:checked {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+}
+
+input[type="checkbox"]:not(.ui-switch):indeterminate {
+  --checkbox-icon: var(--icon-dash);
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
+}
+
+input[type="checkbox"]:not(.ui-switch):checked::before,
+input[type="checkbox"]:not(.ui-switch):indeterminate::before,
+input[type="radio"]:checked::before {
+  transform: scale(1);
+}
+
+input[type="checkbox"].ui-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  inline-size: 36px;
+  block-size: 20px;
+  flex-shrink: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ui-line-strong);
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+
+input[type="checkbox"].ui-switch:hover:not(:disabled):not(:checked) {
+  background: var(--ui-faint);
+}
+
+input[type="checkbox"].ui-switch::before {
+  content: "";
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  transform: translateX(2px);
+}
+
+input[type="checkbox"].ui-switch:checked {
+  background: var(--ui-accent);
+}
+
+input[type="checkbox"].ui-switch:checked::before {
+  background: var(--ui-accent-ink);
+  transform: translateX(18px);
+}
+
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  input[type="checkbox"]:not(.ui-switch)::before,
+  input[type="radio"]::before {
+    transition: transform 140ms var(--ui-ease);
+  }
+  input[type="checkbox"].ui-switch::before {
+    transition: transform 180ms var(--ui-ease), background-color 180ms ease;
+  }
+}
+
+@media (forced-colors: active) {
+  input[type="checkbox"]:not(.ui-switch)::before,
+  input[type="radio"]::before,
+  input[type="checkbox"].ui-switch::before {
+    background-color: CanvasText;
+  }
+}
+
+/* ============================================================
+   <details> disclosures with a shared chevron
+   ============================================================ */
+
+details:not(.dropdown):not(.message-reasoning) > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  user-select: none;
+}
+
+details:not(.dropdown):not(.message-reasoning) > summary::-webkit-details-marker {
+  display: none;
+}
+
+details:not(.dropdown):not(.message-reasoning) > summary::before {
+  content: "";
+  inline-size: 14px;
+  block-size: 14px;
+  flex-shrink: 0;
+  background-color: currentColor;
+  opacity: 0.7;
+  -webkit-mask: var(--icon-chevron-down) no-repeat center / contain;
+  mask: var(--icon-chevron-down) no-repeat center / contain;
+  rotate: -90deg;
+}
+
+details:not(.dropdown):not(.message-reasoning)[open] > summary::before {
+  rotate: 0deg;
+}
+
+details:not(.dropdown)::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details:not(.dropdown):not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details:not(.dropdown):not(.message-reasoning) > summary::before {
+    transition: rotate 180ms ease;
+  }
+  details:not(.dropdown)::details-content {
+    transition-property: block-size, content-visibility, display;
+    transition-duration: 220ms;
+    transition-timing-function: ease;
+    transition-behavior: allow-discrete;
+  }
+}
+
+.ui-collapsible {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ui-inset);
+}
+
+.ui-collapsible > summary {
+  color: var(--ui-dim);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ui-collapsible > summary:hover,
+.ui-collapsible[open] > summary {
+  color: var(--ui-ink);
+}
+
+/* ============================================================
+   Shared motion
+   ============================================================ */
+
+@keyframes ui-beam {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -8,6 +8,6 @@ export function SessionMaterialSelect({ label, items, slot, value, disabled, onC
   return <div className="space-y-2"><label className="field">{label}<Select label={label} value={value} disabled={disabled || slot?.available === false} searchable
     options={[{ value: "", label: "不使用资料库内容" }, ...items.map((item) => ({ value: item.id, label: item.name, description: (item.tags ?? []).join(" · ") }))]}
     onChange={onChange} /></label>
-    {slot?.available === false && <p className="text-xs text-ui-dim">{slot.reason}</p>}
+    {slot?.available === false && <p className="form-note">{slot.reason}</p>}
   </div>;
 }

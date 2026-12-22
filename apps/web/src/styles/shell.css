@@ -1,0 +1,570 @@
+/* ============================================================
+   App shell: navigation dock (rail + conversation list) and workspace
+   ============================================================ */
+
+.app-shell {
+  display: flex;
+  height: 100%;
+  max-height: 100dvh;
+  overflow: hidden;
+  background: var(--ui-bg);
+}
+
+.brand-mark {
+  display: block;
+  flex-shrink: 0;
+}
+
+.brand-mark-page {
+  fill: var(--ui-ink);
+  stroke: var(--ui-ink);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ui-ink);
+}
+
+.brand-name {
+  font-family: var(--ui-font-display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Rail and list share one surface; a single hairline separates them from the page. */
+.app-nav-dock {
+  display: flex;
+  flex-shrink: 0;
+  height: 100%;
+  min-height: 0;
+  border-right: 1px solid var(--ui-line);
+  background: var(--ui-sidebar);
+}
+
+.app-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+  width: 64px;
+  padding: 12px 8px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.app-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.rail-brand {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 40px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+}
+
+.rail-brand:hover {
+  background: var(--ui-hover);
+}
+
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.rail-spacer {
+  flex: 1;
+}
+
+.rail-divider {
+  width: 24px;
+  height: 1px;
+  margin: 6px 0;
+  background: var(--ui-line-strong);
+}
+
+.rail-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 48px;
+  min-height: 48px;
+  padding: 6px 0 5px;
+  border-radius: 12px;
+  color: var(--ui-dim);
+}
+
+.rail-item:hover:not(:disabled) {
+  background: var(--ui-hover);
+  color: var(--ui-ink);
+}
+
+.rail-item.active {
+  background: var(--ui-selected);
+  color: var(--ui-ink);
+}
+
+.rail-label {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.rail-item.active .rail-label {
+  font-weight: 600;
+}
+
+/* ---------- Conversation list ---------- */
+
+.app-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 252px;
+  padding: 12px 12px 12px 4px;
+}
+
+.sidebar-collapsed .app-sidebar,
+.sidebar-scrim {
+  display: none;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  margin: 0 0 8px;
+  padding-left: 10px;
+}
+
+.sidebar-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.count {
+  color: var(--ui-faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.new-chat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  margin-bottom: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 10px;
+  background: var(--ui-panel);
+  color: var(--ui-ink);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.new-chat:hover {
+  border-color: var(--ui-faint);
+}
+
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin-bottom: 6px;
+  padding: 0 8px 0 11px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--ui-soft);
+  color: var(--ui-dim);
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.sidebar-search:focus-within {
+  border-color: var(--ui-focus);
+  background: var(--ui-field);
+  box-shadow: 0 0 0 3px var(--ui-focus-ring);
+}
+
+.sidebar-search input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ui-ink);
+  font-size: 13px;
+}
+
+.sidebar-kbd-btn {
+  display: inline-flex;
+  align-items: center;
+  /* As tall as the search field, so the key itself is not the whole target */
+  align-self: stretch;
+  flex-shrink: 0;
+  border-radius: 5px;
+}
+
+.sidebar-kbd-btn:hover kbd {
+  border-color: var(--ui-faint);
+  color: var(--ui-ink);
+}
+
+.session-list {
+  flex: 1;
+  min-height: 0;
+  margin-right: -12px;
+  padding-right: 2px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.session-group + .session-group {
+  margin-top: 6px;
+}
+
+.session-group-label {
+  padding: 10px 10px 4px;
+  color: var(--ui-faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.session-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  margin-bottom: 1px;
+  padding: 5px 6px 5px 10px;
+  border-radius: 10px;
+  transition: background-color 120ms ease;
+}
+
+.session-row:hover {
+  background: var(--ui-hover);
+}
+
+.session-row.active {
+  --ui-faint: var(--ui-dim);
+  background: var(--ui-selected);
+}
+
+.session-row a {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+}
+
+/* The whole row is the link; row buttons and checkboxes sit above it. */
+.session-row a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.session-row a:focus-visible::after {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+
+.session-row > input,
+.session-row > button,
+.session-row > .session-status {
+  position: relative;
+  z-index: 1;
+}
+
+.session-row > input {
+  margin-right: 6px;
+}
+
+.session-row a span,
+.session-row a small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-row a span {
+  color: var(--ui-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.session-row.active a span {
+  font-weight: 600;
+}
+
+.session-row-sub,
+.session-row-hit {
+  color: var(--ui-faint);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.session-row-hit {
+  color: var(--ui-dim);
+}
+
+.session-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.session-status-loading {
+  width: 18px;
+  height: 18px;
+  color: var(--ui-accent);
+}
+
+.session-status-done {
+  width: 7px;
+  height: 7px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--ui-success);
+}
+
+.session-delete,
+.session-pin {
+  display: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+.session-pin.pinned {
+  display: inline-flex;
+  color: var(--ui-faint);
+}
+
+.session-row:hover .session-delete,
+.session-row:focus-within .session-delete,
+.session-row:hover .session-pin,
+.session-row:focus-within .session-pin {
+  display: inline-flex;
+}
+
+@media (hover: none) {
+  .session-delete,
+  .session-pin {
+    display: inline-flex;
+  }
+}
+
+.selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ui-soft);
+  color: var(--ui-ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.sidebar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 36px 16px;
+  color: var(--ui-dim);
+  font-size: 13px;
+  text-align: center;
+}
+
+.sidebar-empty small {
+  color: var(--ui-faint);
+  font-size: 12px;
+}
+
+/* ---------- Workspace ---------- */
+
+.workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.workspace-bar {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-bg);
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.main-page {
+  --page-pad-top: 36px;
+  --page-pad-bottom: 72px;
+  overflow: auto;
+  padding: var(--page-pad-top) clamp(20px, 4vw, 48px) var(--page-pad-bottom);
+}
+
+.main-workspace {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .main-page > section,
+  .main-workspace > section {
+    animation: ui-fade-in 160ms ease backwards;
+  }
+}
+
+/* ---------- Boot and access screens ---------- */
+
+.gate-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+  background: var(--ui-bg);
+}
+
+.gate-boot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  color: var(--ui-dim);
+  font-size: 13px;
+}
+
+.gate-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: min(380px, 100%);
+}
+
+.gate-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gate-heading h1 {
+  font-family: var(--ui-font-display);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.gate-heading p {
+  color: var(--ui-dim);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+
+/* Prism hairline: the shared "light is passing through" progress mark */
+.beam-line {
+  width: 120px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--ui-spectrum);
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .beam-line {
+    animation: ui-beam 2.4s linear infinite;
+  }
+}
+
+/* ---------- Narrow screens: the dock becomes a drawer ---------- */
+
+@media (max-width: 767px) {
+  .app-nav-dock {
+    display: none;
+  }
+
+  .sidebar-mobile-open .app-nav-dock {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    height: 100dvh;
+    border-right: 0;
+    box-shadow: var(--ui-shadow-lg);
+  }
+
+  .sidebar-mobile-open .app-sidebar {
+    display: flex;
+    width: min(252px, calc(100vw - 88px));
+  }
+
+  .sidebar-mobile-open .sidebar-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: rgba(8, 9, 12, 0.5);
+  }
+
+  .workspace-bar {
+    display: flex;
+  }
+
+  /* A keyboard hint means nothing on a phone; the dock has the same command. */
+  .sidebar-kbd-btn {
+    display: none;
+  }
+
+  .main-page {
+    --page-pad-top: 24px;
+    --page-pad-bottom: 48px;
+    padding-inline: 16px;
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .sidebar-mobile-open .app-nav-dock {
+    animation: dock-in 220ms var(--ui-ease);
+  }
+  .sidebar-mobile-open .sidebar-scrim {
+    animation: ui-fade-in 160ms ease;
+  }
+}
+
+@keyframes dock-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}

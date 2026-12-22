@@ -279,17 +279,17 @@ export function CommandPalette({
 
   const renderIcon = (kind: PaletteItem["icon"]) => {
     switch (kind) {
-      case "pin": return <Pin size={14} />;
-      case "plus": return <Plus size={14} />;
-      case "import": return <Upload size={14} />;
-      case "theme": return theme === "dark" ? <Sun size={14} /> : <Moon size={14} />;
-      case "preset": return <Layers size={14} />;
-      case "character": return <Users size={14} />;
-      case "lorebook": return <BookOpen size={14} />;
-      case "regex": return <Sparkles size={14} />;
-      case "provider": return <Plug size={14} />;
-      case "settings": return <SettingsIcon size={14} />;
-      default: return <MessageSquare size={14} />;
+      case "pin": return <Pin size={16} strokeWidth={1.75} />;
+      case "plus": return <Plus size={16} strokeWidth={1.75} />;
+      case "import": return <Upload size={16} strokeWidth={1.75} />;
+      case "theme": return theme === "dark" ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />;
+      case "preset": return <Layers size={16} strokeWidth={1.75} />;
+      case "character": return <Users size={16} strokeWidth={1.75} />;
+      case "lorebook": return <BookOpen size={16} strokeWidth={1.75} />;
+      case "regex": return <Sparkles size={16} strokeWidth={1.75} />;
+      case "provider": return <Plug size={16} strokeWidth={1.75} />;
+      case "settings": return <SettingsIcon size={16} strokeWidth={1.75} />;
+      default: return <MessageSquare size={16} strokeWidth={1.75} />;
     }
   };
 
@@ -308,7 +308,7 @@ export function CommandPalette({
       }}
     >
       <div className="command-palette-input-row">
-        <Search size={16} className="text-ui-dim shrink-0" />
+        <Search size={18} className="text-ui-faint shrink-0" />
         <input
           ref={inputRef}
           type="search"
@@ -332,9 +332,9 @@ export function CommandPalette({
             }
           }}
         />
-        {searchHits.isFetching && <LoaderCircle size={14} className="animate-spin text-ui-dim shrink-0" />}
-        <button type="button" className="icon-button !w-7 !h-7" aria-label="关闭命令面板" onClick={onClose}>
-          <X size={15} />
+        {searchHits.isFetching && <LoaderCircle size={16} className="animate-spin text-ui-dim shrink-0" />}
+        <button type="button" className="icon-button" aria-label="关闭命令面板" onClick={onClose}>
+          <X size={16} />
         </button>
       </div>
 
@@ -360,15 +360,15 @@ export function CommandPalette({
                     <span className="command-palette-label">{item.label}</span>
                     {item.description && <span className="command-palette-desc">{item.description}</span>}
                   </span>
-                  {item.badge && <span className="badge text-[10px] shrink-0">{item.badge}</span>}
-                  {active && <CornerDownLeft size={13} className="text-ui-dim shrink-0" />}
+                  {item.badge && <span className="badge shrink-0">{item.badge}</span>}
+                  {active && <CornerDownLeft size={14} className="text-ui-faint shrink-0" />}
                 </button>
               );
             })}
           </div>
         ))}
         {items.length === 0 && (
-          <div className="py-10 text-center text-xs text-ui-dim">
+          <div className="command-palette-empty">
             未找到匹配「{query}」的会话、资源或操作
           </div>
         )}

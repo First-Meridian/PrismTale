@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, Check, Layers, LoaderCircle, MessageSquare, Pin, Play, SlidersHorizontal, Sparkles, UserRound, Users, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, Layers, LoaderCircle, MessageSquare, Pin, Play, SlidersHorizontal, Sparkles, UserRound, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, lorebooksApi, presetsApi } from "../lib/api";
+import { BrandMark } from "../components/BrandMark";
 import { Dialog } from "../components/Dialog";
 import { GuidanceSnippetBar } from "../components/GuidanceSnippetBar";
 import { Select } from "../components/Select";
@@ -193,27 +194,27 @@ export default function Home() {
         <button type="button" className="btn subtle btn-sm" title="全部会话选项（协议、流式、世界书、开场白、随机种子）" aria-label="对话选项" onClick={() => setOptionsOpen(true)}>
           <SlidersHorizontal size={15} />
           <span className="hidden sm:inline">高级选项</span>
-          {advancedCount > 0 && <span className="badge badge-accent text-[10px] !py-0 !px-1.5">{advancedCount}</span>}
+          {advancedCount > 0 && <span className="badge badge-accent">{advancedCount}</span>}
         </button>
       </header>
       <div className="new-conversation-center">
-        <div className="new-conversation-content home-studio-content">
+        <div className="new-conversation-content">
           <div className="home-hero-heading">
-            <span className="home-hero-badge" aria-hidden="true"><Layers size={21} strokeWidth={1.9} /></span>
-            <h1>有什么可以帮你？</h1>
+            <BrandMark size={48} />
+            <h1>今天从哪一页写起？</h1>
             <p className="home-hero-sub">
               {selectedPreset
                 ? `已选预设「${selectedPreset.name}」${selectedCharacters.length ? ` · ${selectedCharacters.length} 位出场角色` : ""}`
                 : selectedCharacters.length
                   ? `已选 ${selectedCharacters.map((c) => c.name).join("、")}${resolvedGreeting ? " · 可直接携带开场白开聊" : ""}`
-                  : "快速选择预设与角色卡，或直接输入开始自由对话"}
+                  : "选一位角色开场，或直接写下第一句话。"}
             </p>
           </div>
 
           <form className="composer home-composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
             {selectedCharacters.length > 0 && (
               <div className="home-selected-strip" aria-label="已选出场角色">
-                <span className="text-[11px] text-ui-dim inline-flex items-center gap-1 shrink-0"><Users size={12} />出场：</span>
+                <span className="home-selected-label">出场</span>
                 {selectedCharacters.map((card) => (
                   <span key={card.id} className="home-selected-chip">
                     {card.avatar_url && <img src={card.avatar_url} alt="" className="home-chip-avatar" />}
@@ -223,14 +224,14 @@ export default function Home() {
                       aria-label={`移除角色 ${card.name}`}
                       onClick={() => toggleCharacterCard(card.id)}
                     >
-                      <X size={11} />
+                      <X size={12} />
                     </button>
                   </span>
                 ))}
                 {resolvedGreeting && (
                   <button
                     type="button"
-                    className="btn primary btn-sm ml-auto !py-1 !px-2.5 !text-[11.5px]"
+                    className="btn primary btn-sm ml-auto"
                     disabled={!ready}
                     onClick={() => create.mutate({ text: "" })}
                   >
@@ -275,7 +276,7 @@ export default function Home() {
             <div className="composer-bottom">
               <div className="home-inline-pills">
                 <div className="home-pill-select" title="选择会话预设">
-                  <Layers size={13} className="text-ui-dim shrink-0" />
+                  <Layers size={15} strokeWidth={1.75} />
                   <Select
                     label="预设"
                     variant="ghost"
@@ -295,7 +296,7 @@ export default function Home() {
                 </div>
                 {(cards.data?.items ?? []).length > 0 && canPickUser && (
                   <div className="home-pill-select" title="选择你的用户人设卡">
-                    <UserRound size={13} className="text-ui-dim shrink-0" />
+                    <UserRound size={15} strokeWidth={1.75} />
                     <Select
                       label="用户人设"
                       variant="ghost"
@@ -313,7 +314,7 @@ export default function Home() {
                   </div>
                 )}
                 {(worlds.data?.items ?? []).length > 0 && canPickWorld && (
-                  <div className="home-pill-select hidden sm:inline-flex" title="选择世界观设定">
+                  <div className="home-pill-select max-sm:!hidden" title="选择世界观设定">
                     <Select
                       label="世界观"
                       variant="ghost"
@@ -328,7 +329,7 @@ export default function Home() {
                   </div>
                 )}
                 {(styles.data?.items ?? []).length > 0 && canPickStyle && (
-                  <div className="home-pill-select hidden md:inline-flex" title="选择文风设定">
+                  <div className="home-pill-select max-md:!hidden" title="选择文风设定">
                     <Select
                       label="文风"
                       variant="ghost"
@@ -343,11 +344,11 @@ export default function Home() {
                   </div>
                 )}
                 <button type="button" className={`copy-button ${direction.trim() ? "composer-direction-active" : ""}`} aria-expanded={directionOpen} onClick={() => setDirectionOpen((open) => !open)}>
-                  <Sparkles size={13} />
+                  <Sparkles size={15} strokeWidth={1.75} />
                   <span>{direction.trim() ? "已设指导" : "本轮指导"}</span>
                 </button>
                 <button type="button" className="copy-button" onClick={() => setOptionsOpen(true)} title="打开完整对话选项（协议、世界书、开场白、随机种子）">
-                  <SlidersHorizontal size={13} />
+                  <SlidersHorizontal size={15} strokeWidth={1.75} />
                   <span>更多</span>
                 </button>
               </div>
@@ -356,7 +357,7 @@ export default function Home() {
           </form>
 
           {providers.error && <p className="error-banner">供应商加载失败：{providers.error.message}<button className="text-button" onClick={() => void providers.refetch()}>重试</button></p>}
-          {providers.data && !providerList.length && <p className="setup-hint">连接模型后即可开始。<Link to="/providers">添加供应商</Link></p>}
+          {providers.data && !providerList.length && <p className="setup-hint">连接模型后即可开始。<Link className="btn primary btn-sm" to="/providers">添加供应商</Link></p>}
           {!validSeed && <p className="error-banner">随机种子必须为整数。<button className="text-button" onClick={() => setOptionsOpen(true)}>修改选项</button></p>}
           {!validCards && <p className="error-banner">所选资料或填充位置不可用。<button className="text-button" onClick={() => setOptionsOpen(true)}>修改资料选择</button></p>}
           {create.error && <p className="error-banner" role="alert">{create.error.message}</p>}
@@ -393,7 +394,7 @@ export default function Home() {
                             <span>{monogram}</span>
                           )}
                           {isPicked && (
-                            <span className="home-char-check" aria-hidden="true"><Check size={11} /></span>
+                            <span className="home-char-check" aria-hidden="true"><Check size={14} strokeWidth={2.5} /></span>
                           )}
                         </div>
                         <div className="home-char-meta">
@@ -403,12 +404,12 @@ export default function Home() {
                               ? card.tags!.slice(0, 2).join(" · ")
                               : card.content.replace(/\s+/g, " ").slice(0, 36) || "角色设定卡"}
                           </div>
+                          <div className="home-char-greetings">
+                            {greetingCount > 0 ? `${greetingCount} 条开场白` : "点击加入出场"}
+                          </div>
                         </div>
                       </button>
                       <div className="home-char-foot">
-                        <span className="text-[11px] text-ui-dim">
-                          {greetingCount > 0 ? `${greetingCount} 条开场白` : "点击加入出场"}
-                        </span>
                         {greetingCount > 0 && (
                           <button
                             type="button"
@@ -417,7 +418,7 @@ export default function Home() {
                             title={`使用「${card.name}」的开场白立即开始新对话`}
                             onClick={() => quickLaunchCharacter(card)}
                           >
-                            <Play size={10} fill="currentColor" />
+                            <Play size={11} fill="currentColor" />
                             <span>开聊</span>
                           </button>
                         )}
@@ -439,13 +440,12 @@ export default function Home() {
                 {recentSessions.map((item) => (
                   <Link key={item.id} to={`/chat/${item.id}`} className="home-recent-card">
                     <span className="home-recent-icon">
-                      {item.pinned ? <Pin size={13} /> : <MessageSquare size={13} />}
+                      {item.pinned ? <Pin size={15} strokeWidth={1.75} /> : <MessageSquare size={15} strokeWidth={1.75} />}
                     </span>
                     <span className="home-recent-copy">
                       <span className="home-recent-title">{item.title || "未命名会话"}</span>
                       <span className="home-recent-model">{item.model.split("/").pop() || item.model}</span>
                     </span>
-                    <ArrowRight size={13} className="text-ui-dim shrink-0" />
                   </Link>
                 ))}
               </div>
@@ -485,7 +485,7 @@ export default function Home() {
           <SessionCharacters cards={cards.data?.items ?? []} slots={slots} disabled={create.isPending || cards.isLoading || Boolean(presetId && !preset.data)}
             userId={userCardId} participantIds={characterIds} onUser={setUserCardId} onParticipants={(ids) => { setCharacterIds(ids); if (greetingChoice !== "none") setGreetingChoice("auto"); }} />
           {availableGreetings.length > 0 && (
-            <div className="space-y-2 rounded-lg border border-ui-line bg-ui-bg/60 p-3">
+            <div className="space-y-2">
               <label className="field">角色开场白（第 0 楼）
                 <Select
                   label="角色开场白"
@@ -503,7 +503,7 @@ export default function Home() {
                 />
               </label>
               {resolvedGreeting && (
-                <p className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded border border-ui-line bg-ui-panel p-2 text-xs leading-6 text-ui-dim">
+                <p className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-[10px] bg-ui-inset px-3.5 py-2.5 text-[13px] leading-7 text-ui-dim">
                   {resolvedGreeting.text}
                 </p>
               )}
@@ -515,21 +515,16 @@ export default function Home() {
           <SessionMaterialSelect label="文风及示例" items={styles.data?.items ?? []} slot={slots?.writing_style} value={styleCardId}
             disabled={create.isPending || styles.isLoading || Boolean(presetId && !preset.data)} onChange={setStyleCardId} />
           {(lorebooksQuery.data?.items ?? []).filter((b) => b.scope === "session").length > 0 && (
-            <div className="space-y-2 rounded-lg border border-ui-line bg-ui-bg/50 p-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-ui-dim">额外绑定会话私用世界书（全局与角色世界书自动生效）</span>
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-3 text-[13px]">
+                <span className="font-medium text-ui-ink">额外绑定会话私用世界书<small className="block text-xs font-normal text-ui-dim">全局与角色世界书自动生效</small></span>
                 <Link to="/lorebooks" className="text-button">管理世界书</Link>
               </div>
               <div className="flex flex-wrap gap-2">
                 {(lorebooksQuery.data?.items ?? []).filter((b) => b.scope === "session").map((book) => {
                   const checked = lorebookIds.includes(book.id);
                   return (
-                    <label
-                      key={book.id}
-                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs cursor-pointer transition ${
-                        checked ? "border-ui-accent/50 bg-ui-accent/10 text-ui-ink" : "border-ui-line bg-ui-panel text-ui-dim hover:border-ui-line"
-                      }`}
-                    >
+                    <label key={book.id} className="choice-chip">
                       <input
                         type="checkbox"
                         checked={checked}
@@ -541,7 +536,7 @@ export default function Home() {
                         }
                       />
                       <span>{book.name}</span>
-                      <small className="text-ui-dim">({book.enabled_entry_count ?? 0})</small>
+                      <small>{book.enabled_entry_count ?? 0} 条</small>
                     </label>
                   );
                 })}
@@ -549,10 +544,10 @@ export default function Home() {
             </div>
           )}
           {(worlds.error || styles.error) && <p className="error-banner">资料库加载失败：{worlds.error?.message || styles.error?.message}<button className="text-button" onClick={() => { void worlds.refetch(); void styles.refetch(); }}>重试</button></p>}
-          <p className="text-xs text-ui-dim">世界观和文风各选一份，在<Link to="/materials/world" className="text-button">资料库</Link>管理正文和示例。</p>
+          <p className="form-note">世界观和文风各选一份，在<Link to="/materials/world" className="text-link">资料库</Link>管理正文和示例。</p>
           {!validCards && <p className="error-banner">所选资料或填充位置已不可用，请重新选择资料或预设。</p>}
           {Boolean(userCardId || characterIds.length || worldCardId || styleCardId) && <button className="text-button" disabled={create.isPending} onClick={() => { setUserCardId(""); setCharacterIds([]); setWorldCardId(""); setStyleCardId(""); setGreetingChoice("auto"); }}>清空资料选择</button>}
-          {presetId && <p className="text-sm leading-6 text-ui-dim">创建时会将静态宏展开并冻结到本对话，未定义宏在宽松模式下将原样保留并提示。动态宏（如最新消息）按轮求值。</p>}
+          {presetId && <p className="form-note">创建时会将静态宏展开并冻结到本对话，未定义宏在宽松模式下将原样保留并提示。动态宏（如最新消息）按轮求值。</p>}
           <label className="field">冻结时的随机种子<input type="number" step="1" value={seed} disabled={create.isPending || !presetId} onChange={(event) => setSeed(event.target.value)} /><small>随机宏只在创建时求值一次。留空会生成并保存一个随机种子。</small></label>
           {!validSeed && <p className="error-banner">请填写整数，或留空。</p>}
           {create.error && <p className="error-banner">{create.error.message}</p>}

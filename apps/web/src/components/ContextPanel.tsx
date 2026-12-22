@@ -690,8 +690,8 @@ export function ContextPanel({
 
         <div className="ctx-modal-pane" role="tabpanel">
           {hasRemoteUpdate && (
-            <div className="warning-banner !mt-0 mb-4 flex flex-wrap items-center justify-between gap-2" role="status">
-              <span className="text-xs">服务端配置或摘要已更新，你当前有未保存草稿。</span>
+            <div className="warning-banner !mt-0 mb-5 flex flex-wrap items-center justify-between gap-2" role="status">
+              <span>服务端配置或摘要已更新，你当前有未保存草稿。</span>
               <button
                 type="button"
                 className="ctx-tool-btn"
@@ -707,7 +707,7 @@ export function ContextPanel({
           )}
 
           {!valid && (
-            <p className="error-banner !mt-0 mb-4" role="alert">
+            <p className="error-banner !mt-0 mb-5" role="alert">
               请检查高亮输入框的数值范围：轮数与预留输出需为正整数；上下文上限 ≥ 128 且大于预留输出；切片 1–200、参考卡 0–20、活跃上限 1–50、记忆预算 0–50000、重试 0–10；深度 0–999；输出上限 128–32768、温度 0–2。
             </p>
           )}
@@ -720,7 +720,7 @@ export function ContextPanel({
                   <p className="ctx-pane-desc">管理当前会话的上下文预算、摘要模式与常驻大纲正文。</p>
                 </div>
                 {estimate && (
-                  <span className={`ctx-pill font-mono ${estimate.exceeds_limit ? "is-warn" : ""}`}>
+                  <span className={`ctx-pill ${estimate.exceeds_limit ? "is-warn" : ""}`}>
                     ≈ {estimate.input_tokens_estimate.toLocaleString()} + {estimate.output_reserve.toLocaleString()} tok
                   </span>
                 )}
@@ -728,7 +728,7 @@ export function ContextPanel({
 
               <div className="ctx-group">
                 <div className="ctx-group-heading">上下文预算</div>
-                <div className="grid gap-3.5 sm:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <div className="field">
                     <div className="ctx-field-label-row">
                       <label htmlFor={`${idPrefix}-max-turns`}>最近轮数</label>
@@ -855,7 +855,7 @@ export function ContextPanel({
               <div className="ctx-group">
                 <div className="ctx-group-heading">
                   <span>{showLayeredUI ? "主线大纲（L2 常驻摘要）" : "较早历史摘要"}</span>
-                  <span className="font-mono font-normal">{settings.summary.length} 字</span>
+                  <span className="ctx-field-hint">{settings.summary.length} 字</span>
                 </div>
                 {!showLayeredUI && (
                   <div className="field">
@@ -913,7 +913,7 @@ export function ContextPanel({
 
               <div className="ctx-group">
                 <div className="ctx-group-heading">分层切片与记忆世界书</div>
-                <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="field">
                     <div className="ctx-field-label-row">
                       <label htmlFor={`${idPrefix}-chunk-turns`}>每片轮数</label>
@@ -1045,7 +1045,7 @@ export function ContextPanel({
                   )}
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="field">
                     <div className="ctx-field-label-row">
                       <label htmlFor={`${idPrefix}-keep-turns`}>保留最近原文</label>
@@ -1210,7 +1210,7 @@ export function ContextPanel({
                   </div>
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-2 items-end">
+                <div className="grid gap-4 sm:grid-cols-2 items-end">
                   <div className="field">
                     <div className="ctx-field-label-row">
                       <label>注入角色</label>
@@ -1321,7 +1321,7 @@ export function ContextPanel({
               </header>
 
               <div className="ctx-group">
-                <div className="ctx-setting-row !pt-0">
+                <div className="ctx-setting-row">
                   <div className="ctx-setting-copy">
                     <span className="ctx-setting-title">摘要调用协议</span>
                     <span className="ctx-setting-sub">工具协议强结构化校验；若遇极简模型可切回纯文本</span>
@@ -1354,7 +1354,7 @@ export function ContextPanel({
                   </div>
                 </div>
 
-                <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="field">
                     <div className="ctx-field-label-row">
                       <label htmlFor={`${idPrefix}-sum-provider`}>摘要供应商</label>
@@ -1463,12 +1463,12 @@ export function ContextPanel({
               <div className="ctx-group">
                 <div className="ctx-group-heading">
                   <span>摘要系统提示词</span>
-                  <div className="flex flex-wrap items-center gap-1.5 font-normal">
+                  <div className="flex flex-wrap items-center gap-0.5 font-normal">
                     {SUMMARY_TEMPLATE_META.map((tpl) => (
                       <button
                         key={tpl.key}
                         type="button"
-                        className="ctx-tool-btn !h-6 !px-2 !text-[11px]"
+                        className="ctx-tool-btn"
                         disabled={updating}
                         title={tpl.description}
                         onClick={() => {
@@ -1485,7 +1485,7 @@ export function ContextPanel({
                     {settings.summary_prompt.trim() && (
                       <button
                         type="button"
-                        className="ctx-tool-btn !h-6 !px-2 !text-[11px]"
+                        className="ctx-tool-btn"
                         disabled={updating}
                         onClick={() => {
                           setStatusNotice("");
@@ -1523,15 +1523,13 @@ export function ContextPanel({
                   <h3 className="ctx-pane-title">历史摘要版本</h3>
                   <p className="ctx-pane-desc">修改、失效或重新生成前的旧摘要会自动备份至此，可随时恢复。</p>
                 </div>
-                <span className="ctx-pill font-mono">{summaryHistory.length} 条</span>
+                <span className="ctx-pill">{summaryHistory.length} 条</span>
               </header>
 
               {summaryHistory.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-ui-line py-12 text-center text-xs text-ui-dim">
-                  暂无历史摘要快照
-                </div>
+                <p className="workbench-note py-12 text-center">暂无历史摘要快照</p>
               ) : (
-                <ul className="space-y-2.5">
+                <ul className="ctx-chunk-list">
                   {summaryHistory.map((snap) => {
                     const reasonLabel = SUMMARY_SNAPSHOT_REASON_LABELS[snap.reason ?? ""] || snap.reason || "历史备份";
                     const turnIdx = snap.summary_through_seq
@@ -1543,35 +1541,31 @@ export function ContextPanel({
                         : `原覆盖至 seq #${snap.summary_through_seq}（轮次已变更）`
                       : "仅补充背景";
                     return (
-                      <li key={snap.id} className="ctx-history-item text-xs">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="ctx-pill">{reasonLabel}</span>
-                          <span className="text-[11px] text-ui-dim">{rangeLabel}</span>
-                          <span className="ml-auto font-mono text-[10.5px] text-ui-dim">
-                            {formatSnapshotTime(snap.created_at)}
-                          </span>
+                      <li key={snap.id} className="ctx-history-item">
+                        <div className="ctx-history-head">
+                          <strong>{reasonLabel}</strong>
+                          <span>{rangeLabel}</span>
+                          <time>{formatSnapshotTime(snap.created_at)}</time>
                         </div>
-                        <p className="text-ui-ink/90 whitespace-pre-wrap break-words leading-6">
-                          {snap.summary}
-                        </p>
-                        <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-ui-line/70">
+                        <p className="whitespace-pre-wrap break-words">{snap.summary}</p>
+                        <div className="ctx-chunk-actions">
                           <button
                             type="button"
                             className="ctx-tool-btn"
                             disabled={updating}
                             onClick={() => restoreSnapshot.mutate(snap.id)}
                           >
-                            <RotateCcw size={11} aria-hidden="true" />
+                            <RotateCcw size={13} aria-hidden="true" />
                             <span>恢复此版本</span>
                           </button>
                           <button
                             type="button"
-                            className="ctx-tool-btn ctx-tone-danger"
+                            className="ctx-tool-btn is-destructive"
                             disabled={updating}
                             aria-label={`删除 ${reasonLabel} 快照`}
                             onClick={() => deleteSnapshot.mutate(snap.id)}
                           >
-                            <Trash2 size={11} aria-hidden="true" />
+                            <Trash2 size={13} aria-hidden="true" />
                             <span>删除</span>
                           </button>
                         </div>
@@ -1595,7 +1589,7 @@ export function ContextPanel({
               <span>有未保存修改</span>
               <button
                 type="button"
-                className="text-button text-xs ml-1"
+                className="text-button"
                 disabled={updating}
                 onClick={() => {
                   setSettings(serverEditable);
@@ -1717,7 +1711,7 @@ export function ContextPanel({
 
   return (
     <>
-      <div className="space-y-3">
+      <div className="workbench-sections">
         {/* 1. Hero Overview & Control Card */}
         <section className="ctx-hero-card" aria-label="上下文与摘要概览">
           <div className="ctx-hero-top">
@@ -1768,7 +1762,7 @@ export function ContextPanel({
                 title={settings.summary_locked ? "摘要已锁定（点击立即解锁）" : "锁定摘要（点击立即暂停自动更新）"}
                 onClick={() => toggleLock.mutate()}
               >
-                {settings.summary_locked ? <Lock size={13} aria-hidden="true" /> : <LockOpen size={13} aria-hidden="true" />}
+                {settings.summary_locked ? <Lock size={14} aria-hidden="true" /> : <LockOpen size={14} aria-hidden="true" />}
               </button>
               <button
                 type="button"
@@ -1776,7 +1770,7 @@ export function ContextPanel({
                 title="打开窗口与摘要详细配置"
                 onClick={() => openModal("general")}
               >
-                <SlidersHorizontal size={12} aria-hidden="true" />
+                <SlidersHorizontal size={14} aria-hidden="true" />
                 <span>配置</span>
               </button>
             </div>
@@ -1852,12 +1846,12 @@ export function ContextPanel({
           </div>
 
           {/* Primary CTA / Catch-up row (or active background run progress bar) */}
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {summaryRun ? (
               <div className="ctx-run-bar" role="status">
                 <div className="ctx-run-bar-row">
                   <LoaderCircle size={14} className="animate-spin text-ui-accent shrink-0" aria-hidden="true" />
-                  <span className="flex-1 min-w-0 truncate text-xs font-medium text-ui-ink">
+                  <span className="flex-1 min-w-0 truncate text-[13px] font-medium">
                     {isBatchRun
                       ? `补齐小总结 ${batchCurrent}/${summaryRun.batch_total}…`
                       : (summaryRun.retry_attempt ?? 0) > 0
@@ -1872,7 +1866,7 @@ export function ContextPanel({
                     disabled={stopSummary.isPending || summaryRun.status === "stopping"}
                     onClick={() => stopSummary.mutate()}
                   >
-                    <Square size={10} fill="currentColor" aria-hidden="true" />
+                    <Square size={11} fill="currentColor" aria-hidden="true" />
                     <span>{summaryRun.status === "stopping" ? "停止中" : "停止"}</span>
                   </button>
                 </div>
@@ -1898,7 +1892,7 @@ export function ContextPanel({
                   }
                   onClick={() => summary.mutate("chunk")}
                 >
-                  <Sparkles size={13} aria-hidden="true" />
+                  <Sparkles size={14} aria-hidden="true" />
                   <span className="truncate">生成下张</span>
                   {canGenerate && (
                     <span className="ctx-cta-tag">{effectiveChunkTurns}轮</span>
@@ -1915,7 +1909,7 @@ export function ContextPanel({
                   }
                   onClick={() => summary.mutate("chunk_all")}
                 >
-                  <Layers size={13} aria-hidden="true" />
+                  <Layers size={14} aria-hidden="true" />
                   <span>补齐全部</span>
                   <span className="ctx-secondary-tag">{catchUpChunks}张</span>
                 </button>
@@ -1946,7 +1940,7 @@ export function ContextPanel({
               </button>
             )}
 
-            <p className="text-center text-[11px] text-ui-dim leading-4">
+            <p className="workbench-note text-center">
               {isBatchRun
                 ? "每完成一张立即入库，随时停止也会保留已完成卡片"
                 : settings.summary_locked
@@ -1964,45 +1958,41 @@ export function ContextPanel({
           </div>
 
           {!summaryRun && latestSummaryRun?.status === "error" && latestSummaryRun.error && (
-            <div className="warning-banner !mt-0 !py-2 !px-2.5 text-[11.5px]" role="status">
+            <div className="warning-banner !mt-0" role="status">
               {retryExhausted
                 ? `摘要失败（自动重试 ${latestSummaryRun.retry_attempt}/${latestSummaryRun.retry_limit} 已达上限）：${latestSummaryRun.error}`
                 : `最近摘要失败：${latestSummaryRun.error}`}
             </div>
           )}
 
-          {errorMessage && <p className="error-banner !mt-0 !py-2 !px-2.5 text-[11.5px]" role="alert">{errorMessage}</p>}
-          {statusNotice && !errorMessage && <p className="text-[11.5px] ctx-tone-success text-center" role="status">{statusNotice}</p>}
+          {errorMessage && <p className="error-banner !mt-0" role="alert">{errorMessage}</p>}
+          {statusNotice && !errorMessage && <p className="saved-note text-center" role="status">{statusNotice}</p>}
         </section>
 
         {/* 2. Layered L1 Summary Cards (Compact & Collapsible) */}
         {showLayeredUI && (
-          <section className="workbench-card space-y-2.5" aria-label="阶段小总结卡片">
-            <div className="workbench-card-title !mb-0">
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <span>阶段小总结</span>
-                <span className="ctx-pill">活跃 {activeChunkCount}/{effectiveActiveChunks}</span>
-                {archivedChunkCount > 0 && <span className="ctx-pill">归档 {archivedChunkCount}</span>}
-                {dirtyChunkCount > 0 && <span className="ctx-pill is-warn">待重算 {dirtyChunkCount}</span>}
-              </span>
+          <section aria-label="阶段小总结卡片">
+            <div className="workbench-card-title">
+              <span>阶段小总结</span>
               {memoryLorebookId && (
-                <Link
-                  to="/lorebooks"
-                  className="inline-flex items-center gap-1 text-[11px] font-normal text-ui-accent hover:underline shrink-0"
-                  title="查看本会话专属记忆世界书"
-                >
-                  <BookOpen size={11} aria-hidden="true" />
-                  <span>记忆书 →</span>
+                <Link to="/lorebooks" className="text-button shrink-0" title="查看本会话专属记忆世界书">
+                  <BookOpen size={14} aria-hidden="true" />
+                  <span>记忆书</span>
                 </Link>
               )}
             </div>
+            <p className="ctx-chunk-meta ctx-chunk-totals">
+              <span>活跃 {activeChunkCount}/{effectiveActiveChunks}</span>
+              {archivedChunkCount > 0 && <span>归档 {archivedChunkCount}</span>}
+              {dirtyChunkCount > 0 && <span className="ctx-tone-warn">待重算 {dirtyChunkCount}</span>}
+            </p>
 
             {summaryChunks.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-ui-line px-3 py-4 text-center text-[11.5px] text-ui-dim">
+              <p className="workbench-note">
                 暂无阶段小总结卡片，点上方「生成下张小总结」开始切片。
               </p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="ctx-chunk-list">
                 {summaryChunks.map((chunk, idx) => {
                   const isExpanded = Boolean(expandedChunks[chunk.id]);
                   const isArchived = chunk.status === "archived";
@@ -2010,78 +2000,58 @@ export function ContextPanel({
                   return (
                     <li
                       key={chunk.id}
-                      className={`ctx-chunk-card p-2.5 space-y-2 text-xs ${chunk.dirty ? "is-dirty" : ""} ${isArchived ? "is-archived" : ""}`}
+                      className={`ctx-chunk-card ${chunk.dirty ? "is-dirty" : ""} ${isArchived ? "is-archived" : ""}`}
                     >
                       <button
                         type="button"
-                        className="w-full text-left flex items-start gap-1.5"
+                        className="ctx-chunk-head"
                         aria-expanded={isExpanded}
                         onClick={() =>
                           setExpandedChunks((cur) => ({ ...cur, [chunk.id]: !cur[chunk.id] }))
                         }
                       >
-                        <span className="mt-0.5 text-ui-dim shrink-0">
-                          {isExpanded ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
-                        </span>
-                        <span className="min-w-0 flex-1 space-y-1">
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-medium text-ui-ink truncate">
-                              #{idx + 1} {chunk.title || `阶段 ${idx + 1}`}
-                            </span>
-                            <span className="text-[10.5px] text-ui-dim">{formatChunkRange(chunk)}</span>
-                          </span>
-                          <span className="flex flex-wrap items-center gap-1">
-                            <span className={`ctx-pill ${isArchived ? "" : "is-success"}`}>
-                              {isArchived ? "已归档" : "活跃"}
-                            </span>
-                            {chunk.dirty && (
-                              <span className="ctx-pill is-warn">需重算</span>
-                            )}
-                            {loreCount > 0 && (
-                              <span className="ctx-pill">世界书 {loreCount}</span>
-                            )}
-                          </span>
+                        {isExpanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+                        <span className="ctx-chunk-title">#{idx + 1} {chunk.title || `阶段 ${idx + 1}`}</span>
+                        <span className="ctx-chunk-meta">
+                          <span>{formatChunkRange(chunk)}</span>
+                          <span className={isArchived ? "" : "ctx-tone-success"}>{isArchived ? "已归档" : "活跃"}</span>
+                          {chunk.dirty && <span className="ctx-tone-warn">需重算</span>}
+                          {loreCount > 0 && <span>世界书 {loreCount}</span>}
                         </span>
                       </button>
 
-                      <p
-                        className={`pl-5 whitespace-pre-wrap break-words leading-5 text-ui-ink/85 text-[11.5px] ${
-                          isExpanded ? "" : "ctx-clamp-2"
-                        }`}
-                      >
-                        {chunk.summary}
-                      </p>
+                      <p className={`ctx-chunk-text ${isExpanded ? "" : "ctx-clamp-2"}`}>{chunk.summary}</p>
 
-                      <div className="flex items-center justify-between gap-1.5 pl-5 pt-1 border-t border-ui-line/50">
-                        <div className="flex items-center gap-1.5">
+                      <div className="ctx-chunk-actions">
+                        <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            className="btn subtle btn-sm !py-0.5 !px-2 !text-[11px]"
+                            className="ctx-tool-btn"
                             disabled={updating}
                             onClick={() => setArchivingChunk(chunk)}
                           >
-                            <BookOpen size={11} aria-hidden="true" />
+                            <BookOpen size={13} aria-hidden="true" />
                             <span>沉淀</span>
                           </button>
                           <button
                             type="button"
-                            className={`btn subtle btn-sm !py-0.5 !px-2 !text-[11px] ${chunk.dirty ? "ctx-tone-warn" : ""}`}
+                            className={`ctx-tool-btn ${chunk.dirty ? "ctx-tone-warn" : ""}`}
                             disabled={summaryRunning || updating || settings.summary_locked || !valid}
                             title={settings.summary_locked ? "摘要已锁定" : "仅重算本卡片覆盖区间"}
                             onClick={() => recomputeChunk.mutate(chunk.id)}
                           >
-                            <RefreshCw size={11} aria-hidden="true" />
+                            <RefreshCw size={13} aria-hidden="true" />
                             <span>重算</span>
                           </button>
                         </div>
 
                         <details className="dropdown">
                           <summary
-                            className="icon-button !w-6 !h-6"
+                            className="icon-button !w-7 !h-7"
                             aria-label={`更多操作 ${chunk.title || `阶段 ${idx + 1}`}`}
                             title="更多操作"
                           >
-                            <MoreHorizontal size={13} aria-hidden="true" />
+                            <MoreHorizontal size={15} aria-hidden="true" />
                           </summary>
                           <div className="dropdown-menu !min-w-[136px]">
                             <button
@@ -2094,7 +2064,7 @@ export function ContextPanel({
                                 setEditingBody(chunk.summary || "");
                               }}
                             >
-                              <Pencil size={12} aria-hidden="true" />
+                              <Pencil size={14} aria-hidden="true" />
                               <span>编辑卡片</span>
                             </button>
                             <button
@@ -2108,19 +2078,19 @@ export function ContextPanel({
                                 });
                               }}
                             >
-                              <Archive size={12} aria-hidden="true" />
+                              <Archive size={14} aria-hidden="true" />
                               <span>{isArchived ? "恢复活跃" : "设为归档"}</span>
                             </button>
                             <button
                               type="button"
-                              className="ctx-tone-danger"
+                              className="text-ui-danger"
                               disabled={updating}
                               onClick={(event) => {
                                 closeClosestDropdown(event);
                                 deleteChunk.mutate(chunk.id);
                               }}
                             >
-                              <Trash2 size={12} aria-hidden="true" />
+                              <Trash2 size={14} aria-hidden="true" />
                               <span>删除卡片</span>
                             </button>
                           </div>
@@ -2135,51 +2105,45 @@ export function ContextPanel({
         )}
 
         {/* 3. L2 Macro Outline / Rolling Summary Read Card */}
-        <section className="workbench-card space-y-2" aria-label={showLayeredUI ? "主线大纲" : "较早历史摘要"}>
-          <div className="workbench-card-title !mb-0">
-            <span className="inline-flex items-center gap-1.5 min-w-0">
+        <section aria-label={showLayeredUI ? "主线大纲" : "较早历史摘要"}>
+          <div className="workbench-card-title">
+            <span className="inline-flex items-center gap-2 min-w-0">
               <span>{showLayeredUI ? "主线大纲（L2）" : "较早历史摘要"}</span>
               {!showLayeredUI && (
                 <span className="ctx-pill">{rollingThroughLabel}</span>
               )}
             </span>
-            <span className="inline-flex items-center gap-1.5 shrink-0">
+            <span className="inline-flex items-center gap-1 shrink-0">
               {summaryHistory.length > 0 && (
                 <button
                   type="button"
-                  className="ctx-tool-btn !h-6 !px-2 !text-[11px]"
+                  className="ctx-tool-btn"
                   title="查看并恢复历史摘要快照"
                   onClick={() => openModal("history")}
                 >
-                  <History size={11} aria-hidden="true" />
+                  <History size={13} aria-hidden="true" />
                   <span>{summaryHistory.length}</span>
                 </button>
               )}
               <button
                 type="button"
-                className="ctx-tool-btn !h-6 !px-2 !text-[11px]"
+                className="ctx-tool-btn"
                 title="在宽窗口中编辑摘要正文与覆盖范围"
                 onClick={() => openModal("general")}
               >
-                <Pencil size={11} aria-hidden="true" />
+                <Pencil size={13} aria-hidden="true" />
                 <span>编辑</span>
               </button>
             </span>
           </div>
 
           {settings.summary.trim() ? (
-            <div className="space-y-1.5">
-              <p
-                className={`whitespace-pre-wrap break-words text-xs leading-6 text-ui-ink/90 ${
-                  outlineExpanded ? "" : "ctx-clamp-5"
-                }`}
-              >
-                {settings.summary}
-              </p>
+            <div>
+              <p className={`ctx-outline-text ${outlineExpanded ? "" : "ctx-clamp-5"}`}>{settings.summary}</p>
               {settings.summary.length > 160 && (
                 <button
                   type="button"
-                  className="text-button text-[11px]"
+                  className="text-button -ml-2 mt-1"
                   onClick={() => setOutlineExpanded((v) => !v)}
                 >
                   {outlineExpanded ? "收起全文" : `展开全文（${settings.summary.length} 字）`}
@@ -2187,7 +2151,7 @@ export function ContextPanel({
               )}
             </div>
           ) : (
-            <p className="text-[11.5px] leading-5 text-ui-dim">
+            <p className="workbench-note">
               {showLayeredUI
                 ? "尚无主线大纲。沉淀卡片时会自动凝练，也可点击右上角「编辑」手动撰写。"
                 : "尚无较早历史摘要。点击上方「生成较早摘要」或右上角「编辑」填写背景。"}

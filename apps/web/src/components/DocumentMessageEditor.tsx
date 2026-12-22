@@ -80,7 +80,7 @@ export function DocumentMessageEditor({ sessionId, messageId, content, disabled,
         <span>检测到未闭合标签：{unclosedTags.map((tag) => `<${tag}>`).join("、")}</span>
         <button
           type="button"
-          className="btn subtle text-xs"
+          className="btn btn-sm"
           disabled={disabled || save.isPending}
           onClick={() => {
             setDraft({ ...draft, content: repairUnclosedTags(draft.content) });
@@ -91,9 +91,8 @@ export function DocumentMessageEditor({ sessionId, messageId, content, disabled,
         </button>
       </div>
     )}
-    <p className="text-xs text-ui-dim">保存后同步更新聊天窗口与后续发送上下文；助手消息中的 &lt;pose&gt; 与 &lt;choices&gt; 会保留在界面，但发送给模型时自动剥离。</p>
-    <p className="text-xs text-ui-dim">草稿自动保存在当前浏览器，暂存关闭后可再次打开继续编辑（Ctrl + Enter 保存）。</p>
-    {disabled && <p className="text-xs text-ui-dim">本轮执行结束后可以保存修改。</p>}
+    <p className="form-note">保存后同步更新聊天窗口与后续发送上下文；助手消息中的 &lt;pose&gt; 与 &lt;choices&gt; 会保留在界面，但发送给模型时自动剥离。草稿自动保存在当前浏览器，暂存关闭后可再次打开继续编辑（Ctrl + Enter 保存）。</p>
+    {disabled && <p className="form-note">本轮执行结束后可以保存修改。</p>}
     {stale && <p className="error-banner">上下文已有更新。草稿已保留，请复制需要的内容后放弃此草稿，再重新编辑。</p>}
     {save.error && <p className="error-banner" role="alert">{save.error.message}</p>}
     {draftError && <p className="error-banner">{draftError}</p>}

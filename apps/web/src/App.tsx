@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CheckCircle2, Command, FileUp, Layers, LoaderCircle, LockKeyhole, LogOut, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Pin, Plus, Plug, Search, Settings as SettingsIcon, Sparkles, Sun, Trash2, Upload, Users } from "lucide-react";
+import { BookOpen, CheckCircle2, Command, FileUp, Layers, LoaderCircle, LogOut, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Pin, Plus, Plug, Search, Settings as SettingsIcon, Sparkles, Sun, Trash2, Upload, Users } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrandMark } from "./components/BrandMark";
 import { CommandPalette } from "./components/CommandPalette";
 import { Dialog } from "./components/Dialog";
 import { api, authApi, importApi, type ImportInspectOut } from "./lib/api";
@@ -323,31 +324,33 @@ export default function App() {
 
   if (authStatus.isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-ui-bg text-ui-dim gap-2 text-sm">
-        <LoaderCircle size={16} className="animate-spin" />
-        <span>正在连接 PrismTale…</span>
+      <div className="gate-screen">
+        <div className="gate-boot" role="status">
+          <BrandMark size={44} />
+          <span>正在连接 PrismTale…</span>
+          <span className="beam-line" aria-hidden="true" />
+        </div>
       </div>
     );
   }
 
   if (authBlocked) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-ui-bg p-6" style={{ backgroundImage: "radial-gradient(ellipse 65% 45% at 50% 20%, var(--ui-accent-soft), transparent 70%)" }}>
+      <div className="gate-screen">
         <form
-          className="w-full max-w-sm rounded-2xl border border-ui-line bg-ui-panel p-7 shadow-2xl space-y-5"
+          className="gate-card"
           onSubmit={(event) => {
             event.preventDefault();
             if (loginPassword && !loginMutation.isPending) loginMutation.mutate(loginPassword);
           }}
         >
-          <div className="flex items-center gap-2.5">
-            <span className="brand-mark"><Layers size={15} strokeWidth={2} /></span>
-            <h1 className="text-base font-semibold text-ui-ink">PrismTale</h1>
-            <span className="badge badge-accent ml-auto"><LockKeyhole size={11} />访问保护</span>
+          <div className="gate-heading">
+            <BrandMark size={44} />
+            <h1>PrismTale</h1>
+            <p>
+              服务端已配置访问密码（<code>APP_AUTH_PASSWORD</code>）。请输入密码以解锁本工作区。
+            </p>
           </div>
-          <p className="text-xs leading-6 text-ui-dim">
-            服务端已配置访问密码（<code>APP_AUTH_PASSWORD</code>）。请输入密码以解锁本工作区。
-          </p>
           <label className="field">
             访问密码
             <input
@@ -374,7 +377,7 @@ export default function App() {
     <div className="app-nav-dock">
       <nav className="app-rail" aria-label="模块导航">
         <Link className="rail-brand" to="/" title="PrismTale 首页" aria-label="PrismTale 首页" onClick={() => setMobileOpen(false)}>
-          <span className="brand-mark"><Layers size={15} strokeWidth={2} /></span>
+          <BrandMark size={28} />
         </Link>
         <div className="rail-group">
           <button
@@ -418,7 +421,7 @@ export default function App() {
 
         <div className="rail-spacer" />
 
-        <div className="rail-group rail-bottom">
+        <div className="rail-group">
           <button
             type="button"
             className="rail-item"
@@ -480,22 +483,22 @@ export default function App() {
       </nav>
 
       <aside className="app-sidebar" aria-label="会话列表">
-        <div className="brand-row !mb-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[14px] font-semibold tracking-tight text-ui-ink">对话</span>
+        <div className="brand-row">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <span className="sidebar-title">对话</span>
             <span className="count">{all.length}</span>
           </div>
           <div className="flex items-center gap-0.5">
             <button
               type="button"
-              className="text-button !text-[11.5px]"
+              className="text-button"
               onClick={() => { setSelecting(!selecting); setSelected(new Set()); }}
             >
               {selecting ? "完成" : "管理"}
             </button>
             <button
               type="button"
-              className="icon-button sidebar-hide"
+              className="icon-button"
               title="收起会话列表"
               aria-label="收起会话列表"
               onClick={() => { setCollapsed(true); setMobileOpen(false); }}
@@ -504,12 +507,10 @@ export default function App() {
             </button>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 mb-2">
-          <Link to="/" className="new-chat flex-1 !mb-0" onClick={() => setMobileOpen(false)}>
-            <Plus size={15} />
-            <span>新建对话</span>
-          </Link>
-        </div>
+        <Link to="/" className="new-chat" onClick={() => setMobileOpen(false)}>
+          <Plus size={16} />
+          <span>新建对话</span>
+        </Link>
         <div className="sidebar-search">
           <Search size={14} />
           <input
@@ -555,7 +556,7 @@ export default function App() {
                     <NavLink to={targetHref} title={`${session.title || "未命名会话"} · ${session.model}`}>
                       <span>{session.title || "未命名会话"}</span>
                       {searchHit?.snippet ? (
-                        <small className="text-[10px] text-ui-dim mt-0.5">{searchHit.snippet}</small>
+                        <small className="session-row-hit">{searchHit.snippet}</small>
                       ) : (
                         <small className="session-row-sub">{session.model.split("/").pop() || session.model}</small>
                       )}
@@ -580,7 +581,7 @@ export default function App() {
                         >
                           <Pin size={13} />
                         </button>
-                        <button className="icon-button session-delete" aria-label={`删除 ${session.title}`} title="删除会话" onClick={() => { remove.reset(); setDeleting([session.id]); }}><Trash2 size={14} /></button>
+                        <button className="icon-button session-delete is-destructive" aria-label={`删除 ${session.title}`} title="删除会话" onClick={() => { remove.reset(); setDeleting([session.id]); }}><Trash2 size={14} /></button>
                       </>
                     )}
                   </div>
@@ -606,7 +607,7 @@ export default function App() {
     <div className="workspace">
       <div className="workspace-bar">
         <button className="icon-button" aria-label="展开导航" title="展开导航" onClick={() => { setCollapsed(false); setMobileOpen(true); }}><PanelLeftOpen size={18} /></button>
-        <Link to="/" className="brand"><span className="brand-mark"><Layers size={13} strokeWidth={2} /></span><span>PrismTale</span></Link>
+        <Link to="/" className="brand"><BrandMark size={22} /><span className="brand-name">PrismTale</span></Link>
         <button type="button" className="icon-button ml-auto" aria-label="搜索与命令" title="打开命令面板" onClick={() => setPaletteOpen(true)}><Search size={17} /></button>
         <Link to="/" className="icon-button" title="新建对话" aria-label="新建对话"><Plus size={18} /></Link>
       </div>
@@ -631,13 +632,13 @@ export default function App() {
     {smartImportOpen && (
       <Dialog title="统一智能导入（自动识别格式）" wide onClose={() => { if (!importBusy) { setSmartImportOpen(false); resetSmartImport(); } }}>
         <div className="space-y-4">
-          <p className="text-xs leading-6 text-ui-dim">
+          <p className="form-note">
             支持拖拽或选择任意 SillyTavern / PrismTale 文件：角色卡（<code>.png</code> / <code>.charx</code> / CCv1–v3 <code>.json</code>）、预设、世界书、正则脚本、快捷回复（Quick Replies）、酒馆聊天记录（<code>.jsonl</code>）或 PrismTale 对话备份，系统将自动识别并预览兼容性报告。
           </p>
           <div
             role="button"
             tabIndex={0}
-            className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors cursor-pointer ${dragOver ? "border-ui-accent bg-ui-soft" : "border-ui-line bg-ui-bg/60 hover:border-ui-dim"}`}
+            className={`drop-zone ${dragOver ? "is-over" : ""}`}
             onClick={() => importInput.current?.click()}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); importInput.current?.click(); } }}
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
@@ -649,11 +650,11 @@ export default function App() {
               if (file) void inspectSmartFile(file);
             }}
           >
-            <FileUp size={26} className="mx-auto mb-2 text-ui-dim" />
-            <p className="text-sm font-medium text-ui-ink">
+            <FileUp size={26} strokeWidth={1.5} />
+            <strong>
               {importFile ? `已选择：${importFile.name}（${(importFile.size / 1024).toFixed(1)} KB）` : "点击选择或将文件拖拽到此区域"}
-            </p>
-            <p className="mt-1 text-xs text-ui-dim">支持 .png / .charx / .json / .jsonl · 最大 25 MB</p>
+            </strong>
+            <span>支持 .png / .charx / .json / .jsonl · 最大 25 MB</span>
           </div>
           <input
             ref={importInput}
@@ -668,13 +669,13 @@ export default function App() {
             }}
           />
           {importBusy && !importInspect && (
-            <p className="flex items-center gap-2 text-xs text-ui-dim"><LoaderCircle size={14} className="animate-spin" />正在解析文件结构与兼容性…</p>
+            <p className="flex items-center gap-2 text-ui-dim" role="status"><LoaderCircle size={15} className="animate-spin" />正在解析文件结构与兼容性…</p>
           )}
           {importError && <p className="error-banner !mt-0 whitespace-pre-wrap">{importError}</p>}
           {importInspect && (
-            <div className="rounded-lg border border-ui-line bg-ui-bg p-4 space-y-3 text-xs">
+            <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
-                <CheckCircle2 size={15} className="text-green-400" />
+                <CheckCircle2 size={17} className="text-ui-success" />
                 <span className="font-semibold text-sm text-ui-ink">{importInspect.label}</span>
                 <span className="badge font-mono">{importInspect.kind}</span>
               </div>
@@ -695,12 +696,12 @@ export default function App() {
                 </div>
               )}
               {(importInspect.compatibility ?? []).length > 0 && (
-                <ul className="space-y-1 text-ui-dim list-disc pl-4">
+                <ul className="space-y-1 text-[13px] text-ui-dim list-disc pl-5">
                   {(importInspect.compatibility ?? []).map((item, idx) => <li key={idx}>{item}</li>)}
                 </ul>
               )}
               {(importInspect.warnings ?? []).length > 0 && (
-                <div className="warning-banner !mt-0 text-xs">
+                <div className="warning-banner !mt-0">
                   {(importInspect.warnings ?? []).map((w, idx) => <p key={idx}>· {w}</p>)}
                 </div>
               )}
@@ -734,6 +735,6 @@ export default function App() {
       onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
       onOpenImport={() => { resetSmartImport(); setSmartImportOpen(true); }}
     />
-    {deleting.length > 0 && <Dialog title="删除会话" onClose={() => { if (!remove.isPending) setDeleting([]); }}><p className="text-sm leading-7 text-ui-dim">确认删除 {deleting.length === 1 ? `「${all.find((item) => item.id === deleting[0])?.title || "未命名会话"}」` : `这 ${deleting.length} 个会话`}？消息和请求记录将一并删除，无法恢复。</p>{remove.error && <p className="error-banner">{String(remove.error)}</p>}<div className="dialog-actions"><button className="btn" disabled={remove.isPending} onClick={() => setDeleting([])}>取消</button><button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting)}><Trash2 size={16} />{remove.isPending ? "删除中…" : "确认删除"}</button></div></Dialog>}
+    {deleting.length > 0 && <Dialog title="删除会话" onClose={() => { if (!remove.isPending) setDeleting([]); }}><p className="text-sm text-ui-dim">确认删除 {deleting.length === 1 ? `「${all.find((item) => item.id === deleting[0])?.title || "未命名会话"}」` : `这 ${deleting.length} 个会话`}？消息和请求记录将一并删除，无法恢复。</p>{remove.error && <p className="error-banner">{String(remove.error)}</p>}<div className="dialog-actions"><button className="btn" disabled={remove.isPending} onClick={() => setDeleting([])}>取消</button><button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting)}><Trash2 size={16} />{remove.isPending ? "删除中…" : "确认删除"}</button></div></Dialog>}
   </div>;
 }

@@ -40,7 +40,7 @@ function StructureFragment({ fragment, layer, selected, query, onSelect, onToggl
       aria-label={`编辑层 ${layer.name} / ${fragment.name}`} onClick={() => onSelect(fragment.id)} title={fragment.name}>
       <span className={!fragment.enabled || (!layer.enabled && !fragment.locked) ? "text-ui-dim line-through" : ""}>{fragment.name || "未命名层"}</span>
       {!isFragmentFrozen(fragment, layer.fill_field) && <small title="非冻结层 · 修改可同步至已有对话">可同步</small>}
-      <small>{fragment.role}</small>{fragment.locked && <LockKeyhole size={11} />}
+      <small data-role={fragment.role}>{fragment.role}</small>{fragment.locked && <LockKeyhole size={12} />}
     </button>
   </li>;
 }
@@ -64,9 +64,9 @@ function StructureLayer({ layer, selectedId, query, onSelect, onToggle, onRemove
       <button {...attributes} {...listeners} className="structure-drag" disabled={Boolean(query)} aria-label={`排序块 ${layer.name}`} title={query ? "清空搜索后排序" : "拖动或用键盘排序"}><GripVertical size={14} /></button>
       <input type="checkbox" aria-label={`启用块 ${layer.name}`} checked={layer.enabled} onChange={() => onToggle(layer.id, layer.enabled)} />
       <button onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed || Boolean(query)} title={layer.name}>{collapsed && !query ? <ChevronRight size={13} /> : <ChevronDown size={13} />}<span>{layer.name}</span><small>{layer.fragments.length}</small></button>
-      <button type="button" className="icon-button" aria-label={`编辑块 ${layer.name}`} onClick={onEdit}><Pencil size={12} /></button>
-      <button type="button" className="icon-button" aria-label={`在块 ${layer.name} 中新增层`} onClick={() => { setCollapsed(false); onAdd(); }}><Plus size={12} /></button>
-      <button type="button" className="icon-button" aria-label={`删除块 ${layer.name}`} onClick={onRemove}><Trash2 size={12} /></button>
+      <button type="button" className="icon-button" aria-label={`编辑块 ${layer.name}`} onClick={onEdit}><Pencil size={13} /></button>
+      <button type="button" className="icon-button" aria-label={`在块 ${layer.name} 中新增层`} onClick={() => { setCollapsed(false); onAdd(); }}><Plus size={14} /></button>
+      <button type="button" className="icon-button is-destructive" aria-label={`删除块 ${layer.name}`} onClick={onRemove}><Trash2 size={13} /></button>
     </div>
     {(!collapsed || query) && <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onFragmentDragEnd}
       accessibility={{ screenReaderInstructions: { draggable: "按空格开始排序层，使用上下方向键调整块内顺序，再按空格确认，按 Escape 取消。" } }}>
@@ -237,8 +237,8 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
         <h2>预设结构</h2>
         <button className="structure-close icon-button" aria-label="收起预设结构" onClick={() => setStructureOpen(false)}><X size={16} /></button>
         <span>{layers.length} 块 · {layers.reduce((sum, layer) => sum + layer.fragments.length, 0)} 层</span>
-        <button type="button" className="icon-button workspace-pane-toggle !w-7 !h-7" title="收起左侧结构树" aria-label="收起左侧结构树" onClick={() => setStructureCollapsed(true)}>
-          <PanelLeftClose size={14} />
+        <button type="button" className="icon-button workspace-pane-toggle" title="收起左侧结构树" aria-label="收起左侧结构树" onClick={() => setStructureCollapsed(true)}>
+          <PanelLeftClose size={16} />
         </button>
       </div>
       <div className="structure-search"><Search size={14} /><input aria-label="搜索块或层" placeholder="搜索名称或正文" value={query} onChange={(event) => setQuery(event.target.value)} />{query && <button aria-label="清空结构搜索" onClick={() => setQuery("")}><X size={13} /></button>}</div>
@@ -262,26 +262,33 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
       <section ref={sourcePanel} className="preset-source" aria-label="原文编辑">
         <div className="workspace-panel-title">
           {structureCollapsed && (
-            <button type="button" className="icon-button workspace-pane-toggle !w-7 !h-7" title="展开左侧结构树" aria-label="展开左侧结构树" onClick={() => setStructureCollapsed(false)}>
-              <PanelLeftOpen size={14} />
+            <button type="button" className="icon-button workspace-pane-toggle" title="展开左侧结构树" aria-label="展开左侧结构树" onClick={() => setStructureCollapsed(false)}>
+              <PanelLeftOpen size={16} />
             </button>
           )}
           <h2>原文编辑</h2>
           <span>模板</span>
           <button
             type="button"
-            className="icon-button workspace-pane-toggle !w-7 !h-7"
+            className="icon-button workspace-pane-toggle"
             title={previewCollapsed ? "展开右侧装配预览" : "收起右侧预览（专注写作）"}
             aria-label={previewCollapsed ? "展开右侧装配预览" : "收起右侧预览"}
             onClick={() => setPreviewCollapsed((prev) => !prev)}
           >
-            {previewCollapsed ? <PanelRightOpen size={14} /> : <PanelRightClose size={14} />}
+            {previewCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
           </button>
         </div>
       {selected ? <>
         <div className="fragment-properties">
-          <p className="fragment-breadcrumb">块：{selected.layer.name} <ChevronRight size={12} /> 层：{selected.fragment.name}</p>
+          <div className="fragment-tools">
+            <p className="fragment-breadcrumb">块：{selected.layer.name} <ChevronRight size={12} /> 层：{selected.fragment.name}</p>
+            <button className="icon-button" aria-label="上移" title="上移" disabled={ownIndex <= 0} onClick={() => { setSelectedId(id); onMoveFragment(id, -1); }}><ArrowUp size={15} /></button>
+            <button className="icon-button" aria-label="下移" title="下移" disabled={ownIndex >= ownFragments.length - 1} onClick={() => { setSelectedId(id); onMoveFragment(id, 1); }}><ArrowDown size={15} /></button>
+            <button className="icon-button is-destructive" aria-label="删除层" title="删除层" onClick={() => setRemoving({ kind: "layer", id, name: selected.fragment.name })}><Trash2 size={15} /></button>
+          </div>
+          <div className="fragment-grid">
           <label className="field">层名称<input aria-label="层名称" value={selected.fragment.name} onChange={(event) => onPatchFragment(id, { name: event.target.value })} /></label>
+          <label className="field">消息角色<Select label="层消息角色" disabled={contextSlot} value={selected.fragment.role} options={[{value:"system",label:contextSlot ? "由工具协议决定" : "System · 系统"},{value:"user",label:"User · 用户"},{value:"assistant",label:"Assistant · 助手"}]} onChange={(role) => onPatchFragment(id, { role })} /></label>
           <label className="field">所属块<Select label="层所属块" value={selected.layer.id} options={layers.map((block) => ({ value: block.id, label: block.name }))}
             onChange={(target) => { setSelectedId(id); onTransferLayer(id, target); }} /></label>
           <label className="field">层填充字段<Select label="层填充字段" value={selectedField}
@@ -295,7 +302,8 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
                 ...(fill_field === "turn_direction" || fill_field === "reply_revision" ? { role: "user" } : {}),
               });
             }} /></label>
-          {Boolean(selectedField) && <p className="text-xs text-ui-dim">{contextSlot
+          </div>
+          {Boolean(selectedField) && <p className="form-note">{contextSlot
             ? "动态上下文层：每轮填入有效历史和本轮用户消息，展开为相邻的工具调用记录与结果。正文保持留空。"
             : replyInstruction
               ? "可直接编辑回复提交引导，也可调整位置或停用；后端按本层正文发送，不会额外追加默认引导。提交工具和必要的协议衔接仍然生效。"
@@ -306,7 +314,7 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
                   : selected.fragment.content.trim()
                     ? "已有手写正文，创建会话时不能用资料库覆盖。"
                     : "留空即可在创建会话时选择对应资料填充。"}</p>}
-          {!contextSlot && <label className="flex items-center gap-2 text-xs text-ui-dim">
+          {!contextSlot && <label className="check-row">
             <input
               type="checkbox"
               aria-label="随会话冻结"
@@ -317,24 +325,20 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
                 onPatchFragment(id, { frozen: next === defaultFrozen ? null : next });
               }}
             />
-            <span>随会话冻结（取消勾选后，后续修改可在已有对话中点击「同步预设」应用）</span>
+            <span>随会话冻结<span className="text-ui-dim">（取消勾选后，后续修改可在已有对话中点击「同步预设」应用）</span></span>
           </label>}
-          <div className="flex flex-wrap gap-2"><button className="copy-button" disabled={ownIndex <= 0} onClick={() => { setSelectedId(id); onMoveFragment(id, -1); }}><ArrowUp size={12} />上移</button>
-            <button className="copy-button" disabled={ownIndex >= ownFragments.length - 1} onClick={() => { setSelectedId(id); onMoveFragment(id, 1); }}><ArrowDown size={12} />下移</button>
-            <button className="copy-button" onClick={() => setRemoving({ kind: "layer", id, name: selected.fragment.name })}><Trash2 size={12} />删除层</button></div>
-          <div className="fragment-property-row"><label className="field">消息角色<Select label="层消息角色" disabled={contextSlot} value={selected.fragment.role} options={[{value:"system",label:contextSlot ? "由工具协议决定" : "System · 系统"},{value:"user",label:"User · 用户"},{value:"assistant",label:"Assistant · 助手"}]} onChange={(role) => onPatchFragment(id, { role })} /></label><span className="fragment-length">{contextSlot ? "动态内容" : `${selected.fragment.content.length.toLocaleString()} 字`}</span></div>
-          <details className="fragment-advanced"><summary>层插入位置与属性 · {positionOf(selected.layer, selected.fragment)}</summary><div className="space-y-3"><p>以下设置仅作用于当前层，同一块中的其他层可独立设置。</p>
+          <details className="fragment-advanced"><summary>层插入位置与属性 · {positionOf(selected.layer, selected.fragment)}</summary><div className="space-y-4"><p>以下设置仅作用于当前层，同一块中的其他层可独立设置。</p>
             <label className="field">插入位置<Select label="层插入位置" value={!selected.fragment.injection ? "inherit" : injection!.mode === "depth" ? "depth" : injection!.mode === "ordered" ? "ordered" : injection!.anchor} options={[{value:"inherit",label:`随所属块顺序（${positionOf(selected.layer)}）`},{value:"ordered",label:"按层顺序 · 历史之前"}, ...Object.entries(ANCHORS).map(([value,label]) => ({value,label})),{value:"depth",label:"从消息末尾指定位置"}]} onChange={(value) => onPatchFragment(id, { injection: value === "inherit" ? null : { mode: value === "depth" || value === "ordered" ? value : "anchor", anchor: value === "depth" || value === "ordered" ? "" : value, depth: injection!.depth || 0 } })} /></label>
             {injection!.mode === "depth" && <div className="grid gap-3 sm:grid-cols-2">
               <label className="field">距末尾消息数（@D 深度）<input aria-label="距末尾消息数" type="number" min={0} step={1} value={injection!.depth} onChange={(event) => onPatchFragment(id, { injection: { ...injection!, depth: Math.max(0, Math.floor(Number(event.target.value) || 0)) } })} /></label>
               <label className="field">同深度排序权重（越小越靠前）<input aria-label="同深度排序权重" type="number" step={1} value={injection!.order ?? 100} onChange={(event) => onPatchFragment(id, { injection: { ...injection!, order: Math.floor(Number(event.target.value) || 0) } })} /></label>
             </div>}
             <label className="field">相邻消息合并<Select label="层消息合并" value={selected.fragment.collapse ?? selected.layer.collapse} options={[{value:"system",label:"合并相邻同角色消息"},{value:"auto",label:"仅合并同一块内的同角色消息"},{value:"never",label:"保持独立消息"}]} onChange={(collapse) => onPatchFragment(id, {collapse})} /></label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={selected.fragment.locked} onChange={(event) => onPatchFragment(id, {locked:event.target.checked})} />关闭所属块时仍保留此层</label>
+            <label className="check-row"><input type="checkbox" checked={selected.fragment.locked} onChange={(event) => onPatchFragment(id, {locked:event.target.checked})} />关闭所属块时仍保留此层</label>
           </div></details>
         </div>
         {blocked && <p className="workspace-notice">此层已停用，可继续编辑；启用后才会参与装配。</p>}
-        <div className="source-text-area"><label htmlFor="preset-content-source">内容原文 <span>{contextSlot ? "后端每轮填充，可调整此层位置" : "保留宏表达式，右侧检查求值结果"}</span></label><textarea id="preset-content-source" ref={editor} aria-label="内容原文" readOnly={contextSlot && !selected.fragment.content} placeholder={contextSlot ? "有效历史 + 本轮用户消息" : ""} spellCheck={false} value={selected.fragment.content} onChange={(event) => onPatchFragment(id, {content:event.target.value})} onScroll={(event) => { scrollPositions.current[id] = event.currentTarget.scrollTop; }} /></div>
+        <div className="source-text-area"><label htmlFor="preset-content-source">内容原文 <span>{contextSlot ? "后端每轮填充，可调整此层位置" : "保留宏表达式，右侧检查求值结果"}</span><span className="fragment-length">{contextSlot ? "动态内容" : `${selected.fragment.content.length.toLocaleString()} 字`}</span></label><textarea id="preset-content-source" ref={editor} aria-label="内容原文" readOnly={contextSlot && !selected.fragment.content} placeholder={contextSlot ? "有效历史 + 本轮用户消息" : ""} spellCheck={false} value={selected.fragment.content} onChange={(event) => onPatchFragment(id, {content:event.target.value})} onScroll={(event) => { scrollPositions.current[id] = event.currentTarget.scrollTop; }} /></div>
         <details className="fragment-macros" key={id}><summary>宏检查 <span>{stale ? "更新中" : `${ownTraces.length} 次求值`}</span></summary>
           <p className="workspace-footnote">按完整预设的执行顺序求值；创建对话时冻结结果。</p>
           <div className="macro-highlight"><MacroText raw={selected.fragment.content} traces={ownTraces} /></div>
@@ -360,12 +364,12 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
         <div className="workspace-panel-title">
           <h2>装配预览</h2>
           <span><LockKeyhole size={11} />只读</span>
-          <button type="button" className="icon-button workspace-pane-toggle !w-7 !h-7" title="收起右侧预览" aria-label="收起右侧预览" onClick={() => setPreviewCollapsed(true)}>
-            <PanelRightClose size={14} />
+          <button type="button" className="icon-button workspace-pane-toggle" title="收起右侧预览" aria-label="收起右侧预览" onClick={() => setPreviewCollapsed(true)}>
+            <PanelRightClose size={16} />
           </button>
         </div>
       <div className="preview-mode-tabs" aria-label="预览范围"><button aria-pressed={previewMode === "block"} className={previewMode === "block" ? "active" : ""} onClick={() => setPreviewMode("block")}>当前层</button><button aria-pressed={previewMode === "full"} className={previewMode === "full" ? "active" : ""} onClick={() => setPreviewMode("full")}>完整请求</button></div>
-      {onPreviewGuidanceChange && <label className="flex items-center gap-2 px-3 pt-2 text-xs text-ui-dim">
+      {onPreviewGuidanceChange && <label className="preview-options">
         <input type="checkbox" checked={previewGuidance} onChange={(event) => onPreviewGuidanceChange(event.target.checked)} />
         <span>预览指导与改稿层效果（填入示例指导与原稿）</span>
       </label>}
@@ -373,13 +377,13 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
       {(pending || stale) && <p className="workspace-notice" role="status">正在更新预览，以下为上次结果…</p>}
       {error && <p className="error-banner">预览失败：{error}</p>}
       <div className={`preview-scroll ${stale ? "preview-stale" : ""}`}>
-        {previewMode === "block" ? selected && <article className="preview-message"><header><span className="preview-role">{selected.fragment.role}</span><h3>{selected.fragment.name}</h3>{rendered !== undefined && <CopyButton text={rendered} />}</header>
+        {previewMode === "block" ? selected && <article className="preview-message"><header><span className="preview-role" data-role={selected.fragment.role}>{selected.fragment.role}</span><h3>{selected.fragment.name}</h3>{rendered !== undefined && <CopyButton text={rendered} />}</header>
           {contextSlot ? <pre>每轮在此插入 conversation_context 工具消息。切换到完整请求可查看位置。</pre> : blocked ? <p className="workspace-empty">此层不参与装配。</p> : rendered !== undefined ? <>
-            {guidanceSlot && !previewGuidance && <p className="workspace-notice mb-2">此层平时无指导或修改要求时不发送；勾选上方「预览指导与改稿层效果」可查看填入示例后的完整效果。</p>}
+            {guidanceSlot && !previewGuidance && <p className="workspace-notice">此层平时无指导或修改要求时不发送；勾选上方「预览指导与改稿层效果」可查看填入示例后的完整效果。</p>}
             <pre>{rendered || "（求值后为空，不发送正文）"}</pre>
           </> : <p className="workspace-empty">{error ? "暂时无法预览" : report?.state === "empty" ? "求值后为空" : "等待完整装配结果…"}</p>}
           <button className="source-link" onClick={() => select(id,true)}><CornerUpLeft size={13} />定位原文</button>
-        </article> : <>{(preview?.messages ?? []).map((message,index) => <article className="preview-message" key={index}><header><span className="preview-role">{message.role}</span><small>#{index + 1} · {previewText(message).length.toLocaleString()} 字</small><CopyButton text={previewText(message)} /></header>
+        </article> : <>{(preview?.messages ?? []).map((message,index) => <article className="preview-message" key={index}><header><span className="preview-role" data-role={message.role}>{message.role}</span><small>#{index + 1} · {previewText(message).length.toLocaleString()} 字</small><CopyButton text={previewText(message)} /></header>
           <div className="preview-sources">{message.source_ids?.map((sourceId,sourceIndex) => {
             const source = sources.get(sourceId);
             return source ? <button key={`${sourceId}-${sourceIndex}`} disabled={stale} className={sourceId === id ? "source-link selected" : "source-link"} title={`定位原文：${source.layer.name} / ${source.fragment.name}`} onClick={() => select(sourceId,true)}><CornerUpLeft size={12} />{source.layer.name} / {source.fragment.name}</button>
@@ -390,7 +394,7 @@ export function PresetWorkspace({ spec, preview, pending, stale, error, globals,
     </div>
     {editingBlock && <Dialog title="编辑块" onClose={() => setEditingBlock(null)}><form onSubmit={(event) => { event.preventDefault(); if (editingBlock.name.trim()) { onPatchLayer(editingBlock.id, { name: editingBlock.name.trim() }); setEditingBlock(null); } }}>
       <label className="field">块名称<input autoFocus maxLength={200} value={editingBlock.name} onChange={(event) => setEditingBlock({ ...editingBlock, name: event.target.value })} /></label>
-      <p className="text-sm text-ui-dim mt-3">块只收纳层。字段、正文和插入位置在各层中设置。</p>
+      <p className="form-note mt-3">块只收纳层。字段、正文和插入位置在各层中设置。</p>
       <div className="dialog-actions"><button type="button" className="btn" onClick={() => setEditingBlock(null)}>取消</button><button className="btn primary" disabled={!editingBlock.name.trim()}>保存</button></div>
     </form></Dialog>}
     {removing && <Dialog title={removing.kind === "block" ? "删除块" : "删除层"} onClose={() => setRemoving(null)}>

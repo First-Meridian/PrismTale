@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, BookOpen, Check, CopyPlus, Database, Download, Eye, EyeOff, FileText, Layers, LoaderCircle, MoreHorizontal, PanelRight, Pencil, Plus, RefreshCw, Replace, RotateCcw, ScanSearch, SlidersHorizontal, Square, Trash2, UserCog, Users, Wand2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CopyPlus, Database, Download, Eye, EyeOff, FileText, Layers, LoaderCircle, MoreHorizontal, PanelRight, Pencil, Plus, RefreshCw, Replace, RotateCcw, ScanSearch, SlidersHorizontal, Square, Trash2, Users, Wand2, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
@@ -599,7 +599,7 @@ export default function Chat() {
   };
   const runIssues = <>
     {!busy && issueRun && ["error", "cancelled", "interrupted", "blocked"].includes(issueRun.status) && <div className="warning-banner flex flex-wrap items-center justify-between gap-2.5"><span className="min-w-0 flex-1">{issueRun.error || "上一轮已停止"}</span>{issueRun.kind !== "summary" && <button className="btn btn-sm shrink-0" disabled={setting.isPending || savingContext || deletion.isPending} onClick={retry}>重试这一轮（不重复发送问题）</button>}</div>}
-    {turn.error && <div className="error-banner" role="alert"><p>{turn.error}</p><p className="mt-1 text-xs">已保存的消息仍保留在当前会话中。</p>{turn.failedInput && !hasPendingRun(sessionId) && <button className="btn mt-2" onClick={() => { setInput((current) => current ? `${current}\n\n${turn.failedInput}` : turn.failedInput); if (turn.failedDirection) { setDirection((current) => current ? `${current}\n${turn.failedDirection}` : turn.failedDirection!); setDirectionOpen(true); } useStreamStore.getState().patch(sessionId, { failedInput: "", failedDirection: "" }); }}>恢复输入内容</button>}</div>}
+    {turn.error && <div className="error-banner" role="alert"><p>{turn.error}</p><p>已保存的消息仍保留在当前会话中。</p>{turn.failedInput && !hasPendingRun(sessionId) && <button className="btn btn-sm mt-2" onClick={() => { setInput((current) => current ? `${current}\n\n${turn.failedInput}` : turn.failedInput); if (turn.failedDirection) { setDirection((current) => current ? `${current}\n${turn.failedDirection}` : turn.failedDirection!); setDirectionOpen(true); } useStreamStore.getState().patch(sessionId, { failedInput: "", failedDirection: "" }); }}>恢复输入内容</button>}</div>}
     {!busy && hasPendingRun(sessionId) && <div className="warning-banner flex flex-wrap items-center justify-between gap-2.5"><span className="min-w-0 flex-1">上次连接未确认完成。</span><button className="btn btn-sm shrink-0" onClick={() => void runChatTurn(queryClient, sessionId, { resendPending: true })}>重新连接原请求</button></div>}
   </>;
   const exportChat = async (format: "markdown" | "json" | "jsonl") => {
@@ -629,11 +629,11 @@ export default function Chat() {
     e?.currentTarget?.closest?.("details")?.removeAttribute("open");
   };
 
-  if (session.isLoading) return <div className="page-state"><LoaderCircle className="animate-spin" />正在打开对话…</div>;
-  if (session.error) return <div className="page-state"><p>无法打开这条会话</p><p className="text-sm text-ui-dim">{session.error.message}</p><Link className="btn" to="/">返回首页</Link></div>;
+  if (session.isLoading) return <div className="page-state text-ui-dim" role="status"><LoaderCircle size={20} className="animate-spin" />正在打开对话…</div>;
+  if (session.error) return <div className="page-state"><p className="text-base font-semibold">无法打开这条会话</p><p className="text-sm text-ui-dim">{session.error.message}</p><Link className="btn" to="/">返回首页</Link></div>;
 
   return <section className="chat-layout">
-    <header className="chat-header chat-header-slim">
+    <header className="chat-header">
       <div className="chat-title">
         <h1>{session.data?.title || "新对话"}</h1>
         <button className="icon-button" title="重命名会话" aria-label="重命名会话" onClick={() => { setTitle(session.data?.title || ""); rename.reset(); setRenaming(true); }}><Pencil size={14} /></button>
@@ -665,11 +665,11 @@ export default function Chat() {
             <span className="model-picker-divider hidden md:block" />
             <button
               type="button"
-              className="chat-header-pill-btn hidden md:inline-flex items-center gap-1"
+              className="chat-header-pill-btn max-md:!hidden"
               title={`冻结预设：${session.data.frozen_preset.name} v${session.data.frozen_preset.version}`}
               onClick={() => openWorkbench("audit", { auditSub: "preset" })}
             >
-              <Layers size={12} />
+              <Layers size={14} strokeWidth={1.75} />
               <span className="max-w-[140px] truncate">{session.data.frozen_preset.name}</span>
             </button>
           </>
@@ -677,11 +677,8 @@ export default function Chat() {
       </div>
       <div className="chat-header-actions">
         {currentSummaryRun && (
-          <div
-            className="inline-flex items-center gap-1.5 rounded-full border border-ui-accent-border bg-ui-accent-soft px-2.5 py-1 text-xs text-ui-ink"
-            role="status"
-          >
-            <LoaderCircle size={12} className="animate-spin text-ui-accent shrink-0" aria-hidden="true" />
+          <div className="summary-run-chip" role="status">
+            <LoaderCircle size={13} className="animate-spin text-ui-accent" aria-hidden="true" />
             <button
               type="button"
               className="text-left hover:underline"
@@ -696,7 +693,7 @@ export default function Chat() {
             </button>
             <button
               type="button"
-              className="text-button !text-[11px]"
+              className="text-button"
               disabled={stopSummary.isPending || currentSummaryRun.status === "stopping"}
               onClick={() => stopSummary.mutate()}
             >
@@ -712,13 +709,13 @@ export default function Chat() {
             onClick={() => { applySync.reset(); setSyncOpen(true); }}
             title="预设的非冻结层有新变化，点击查看并决定是否应用"
           >
-            <RefreshCw size={12} />
+            <RefreshCw size={13} />
             <span>可更新 ({(presetSync.data.changes ?? []).length})</span>
           </button>
         )}
         <button
           type="button"
-          className={`btn btn-sm ${workbenchTab ? "primary" : "subtle"}`}
+          className="btn btn-sm subtle workbench-toggle"
           aria-pressed={Boolean(workbenchTab)}
           aria-label="展开或收起会话工作台"
           title="会话工作台：场景角色、世界书、采样参数、上下文、变量与请求审计"
@@ -766,7 +763,7 @@ export default function Chat() {
             <div className="dropdown-divider" />
             <button
               type="button"
-              className="text-red-400"
+              className="text-ui-danger"
               aria-label="清空历史"
               disabled={busy || savingContext || copySession.isPending || deletion.isPending || clearHistory.isPending || items.length === 0 || messages.isError}
               onClick={(e) => { closeMenu(e); clearHistory.reset(); setClearOpen(true); }}
@@ -777,34 +774,34 @@ export default function Chat() {
         </details>
       </div>
     </header>
-    {session.data?.fork_origin && (
-      <p className="chat-origin">
-        {session.data.fork_origin.kind === "branch" ? "分支" : "副本"} · 来源于
-        <Link
-          className="chat-origin-link"
-          to={`/chat/${session.data.fork_origin.source_session_id}${session.data.fork_origin.source_message_id ? `?focus=${encodeURIComponent(session.data.fork_origin.source_message_id)}` : ""}`}
-        >
-          「{session.data.fork_origin.source_title}」
-        </Link>
-        · 点击可跳回原会话对应位置
-      </p>
-    )}
-    {copySession.error && <p className="error-banner mx-4" role="alert">创建会话失败：{copySession.error.message}</p>}
-    {patchMessage.error && <p className="error-banner mx-4">{patchMessage.error.message}</p>}
-    {session.data?.preset_freeze_error && <div className="error-banner mx-4" role="alert"><p>{session.data.preset_freeze_error}</p><div className="mt-2 flex flex-wrap gap-3"><Link className="text-button" to="/settings">补全全局宏</Link><button className="text-button" disabled={busy || freeze.isPending} onClick={() => freeze.mutate()}>{freeze.isPending ? "正在冻结…" : "重试冻结"}</button></div>{freeze.error && <p className="mt-2">{freeze.error.message}</p>}</div>}
-    {!session.data?.provider_id && <p className="warning-banner mx-4">供应商连接已移除，历史仍保留。在右侧「工作台 → 场景」选择新供应商后即可继续对话。</p>}
-    {(setting.error || stop.error || updateCharacters.error || updateMaterials.error || switchGreeting.error || impersonate.error || exportError) && <div className="error-banner mx-4" role="alert">{setting.error?.message || stop.error?.message || updateCharacters.error?.message || updateMaterials.error?.message || switchGreeting.error?.message || impersonate.error?.message || exportError}</div>}
-    {(session.data?.frozen_preset?.warnings?.length ?? 0) > 0 && <details className="warning-banner mx-4"><summary>冻结预设提示（{session.data?.frozen_preset?.warnings?.length} 条）· 点击查看</summary><p className="mt-2">{session.data?.frozen_preset?.warnings?.join("；")}</p></details>}
-    {turn.warnings.length > 0 && <details className="warning-banner mx-4"><summary>{turn.warnings.length} 条提示 · 点击查看</summary><p className="mt-2">{turn.warnings.join("；")}</p></details>}
 
     <div className="chat-workspace">
       <div className="chat-main">
+        {session.data?.fork_origin && (
+          <p className="chat-origin">
+            {session.data.fork_origin.kind === "branch" ? "分支" : "副本"} · 来源于
+            <Link
+              className="chat-origin-link"
+              to={`/chat/${session.data.fork_origin.source_session_id}${session.data.fork_origin.source_message_id ? `?focus=${encodeURIComponent(session.data.fork_origin.source_message_id)}` : ""}`}
+            >
+              「{session.data.fork_origin.source_title}」
+            </Link>
+            · 点击可跳回原会话对应位置
+          </p>
+        )}
+        {copySession.error && <p className="error-banner" role="alert">创建会话失败：{copySession.error.message}</p>}
+        {patchMessage.error && <p className="error-banner">{patchMessage.error.message}</p>}
+        {session.data?.preset_freeze_error && <div className="error-banner" role="alert"><p>{session.data.preset_freeze_error}</p><div className="mt-2 flex flex-wrap gap-3"><Link className="text-button" to="/settings">补全全局宏</Link><button className="text-button" disabled={busy || freeze.isPending} onClick={() => freeze.mutate()}>{freeze.isPending ? "正在冻结…" : "重试冻结"}</button></div>{freeze.error && <p className="mt-2">{freeze.error.message}</p>}</div>}
+        {!session.data?.provider_id && <p className="warning-banner">供应商连接已移除，历史仍保留。在右侧「工作台 → 场景」选择新供应商后即可继续对话。</p>}
+        {(setting.error || stop.error || updateCharacters.error || updateMaterials.error || switchGreeting.error || impersonate.error || exportError) && <div className="error-banner" role="alert">{setting.error?.message || stop.error?.message || updateCharacters.error?.message || updateMaterials.error?.message || switchGreeting.error?.message || impersonate.error?.message || exportError}</div>}
+        {(session.data?.frozen_preset?.warnings?.length ?? 0) > 0 && <details className="warning-banner"><summary>冻结预设提示（{session.data?.frozen_preset?.warnings?.length} 条）· 点击查看</summary><p className="mt-2">{session.data?.frozen_preset?.warnings?.join("；")}</p></details>}
+        {turn.warnings.length > 0 && <details className="warning-banner"><summary>{turn.warnings.length} 条提示 · 点击查看</summary><p className="mt-2">{turn.warnings.join("；")}</p></details>}
         <div className="chat-message-area">
           <div className="chat-scroll" ref={viewport} tabIndex={0} aria-label="聊天消息" onScroll={() => { const el = viewport.current; if (el) { const near = el.scrollHeight - el.scrollTop - el.clientHeight < 100 && !navigation.isPinned(); follow.current = near; setAtBottom(near); } }}>
             <div className="message-column">
               {messages.isLoading && <p className="text-center text-ui-dim">加载消息…</p>}
               {messages.error && <div className="error-banner">消息加载失败。<button className="text-button" onClick={() => void messages.refetch()}>重新加载</button></div>}
-              {!messages.isLoading && !messages.error && items.length === 0 && !busy && <div className="chat-empty"><h2>有什么可以帮你？</h2><p>发送消息，与 {session.data?.model.split("/").pop()} 开始对话。</p>{(session.data?.greeting_options?.length ?? 0) > 0 && <button type="button" className="btn subtle" disabled={switchGreeting.isPending} onClick={() => { const first = session.data?.greeting_options?.[0]; if (first) switchGreeting.mutate({ card_id: first.card_id, greeting_index: first.index }); }}>载入角色开场白（{session.data?.greeting_options?.length} 条可选）</button>}</div>}
+              {!messages.isLoading && !messages.error && items.length === 0 && !busy && <div className="chat-empty"><h2>这一页还是空白</h2><p>发送消息，与 {session.data?.model.split("/").pop()} 开始对话。</p>{(session.data?.greeting_options?.length ?? 0) > 0 && <button type="button" className="btn" disabled={switchGreeting.isPending} onClick={() => { const first = session.data?.greeting_options?.[0]; if (first) switchGreeting.mutate({ card_id: first.card_id, greeting_index: first.index }); }}>载入角色开场白（{session.data?.greeting_options?.length} 条可选）</button>}</div>}
               {indexed.visible.map((message, visibleIndex) => {
                 const actionBusy = busy || savingContext || patchMessage.isPending || setting.isPending || copySession.isPending || deletion.isPending || switchGreeting.isPending || impersonate.isPending;
                 const messageDepth = indexed.visible.length - 1 - visibleIndex;
@@ -833,7 +830,7 @@ export default function Chat() {
                   <div className="message-actions"><CopyButton text={message.content} /><button type="button" className="copy-button" disabled={actionBusy || !message.content}
                     onClick={() => startEdit(message)}><Pencil size={13} />编辑</button><button type="button" className="copy-button" disabled={actionBusy}
                     title={message.excluded ? "恢复该轮对话参与后续上下文" : "隐藏该轮对话，后续发送不纳入上下文（不删除记录）"}
-                    onClick={() => toggleExclude(message)}>{message.excluded ? <Eye size={13} /> : <EyeOff size={13} />}{message.excluded ? "恢复上下文" : "隐藏上下文"}</button><button type="button" className="copy-button" disabled={actionBusy}
+                    onClick={() => toggleExclude(message)}>{message.excluded ? <Eye size={13} /> : <EyeOff size={13} />}{message.excluded ? "恢复上下文" : "隐藏上下文"}</button><button type="button" className="copy-button is-destructive" disabled={actionBusy}
                     onClick={() => requestDelete(message)}><Trash2 size={13} />{message.role === "user" ? "删除这轮对话" : "删除消息"}</button></div>
                 </article>{message.role === "user" && <>
                   <TurnActivity sessionId={sessionId} userMessageId={message.id} recentRuns={recentRuns} onDocument={showDocument}
@@ -856,12 +853,12 @@ export default function Chat() {
 
         <footer className="chat-footer">
           {draftError && <p className="error-banner">{draftError}</p>}
-          {!atBottom && <button className="jump-bottom btn" onClick={jumpLatest}><ArrowDown size={16} />回到最新消息</button>}
+          {!atBottom && <button className="jump-bottom btn btn-sm" onClick={jumpLatest}><ArrowDown size={15} />回到最新消息</button>}
           <div className="composer">
             {sessionCharacters.length > 0 && (
               <div className="composer-character-bar" role="group" aria-label="出场角色开关">
                 <span className="composer-character-label">
-                  <Users size={12} />
+                  <Users size={13} />
                   <span>出场 {activeCharacterCount}/{sessionCharacters.length}</span>
                 </span>
                 <div className="composer-character-chips">
@@ -906,7 +903,7 @@ export default function Chat() {
                 snippets={guidanceSnippets}
                 ariaLabel="常用指导词选择"
                 onSelect={(content) => setDirection((current) => appendGuidanceSnippet(current, content))}
-              /> : <p className="text-[11px] text-ui-dim mb-1.5">暂无常用指导词，输入后可点右上角「存为常用」，或前往资料库集中维护。</p>}
+              /> : <p className="workbench-note mb-1.5">暂无常用指导词，输入后可点右上角「存为常用」，或前往资料库集中维护。</p>}
               <textarea
                 rows={2}
                 aria-label="本轮回复指导"
@@ -922,9 +919,9 @@ export default function Chat() {
               />
             </div>}
             <div className="composer-bottom">
-              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-0.5 min-w-0">
                 <button type="button" className={`copy-button ${direction.trim() ? "composer-direction-active" : ""}`} aria-expanded={directionOpen} onClick={() => setDirectionOpen((open) => !open)}>
-                  <SlidersHorizontal size={13} />
+                  <SlidersHorizontal size={15} strokeWidth={1.75} />
                   <span>{direction.trim() ? "已设指导" : "本轮指导"}</span>
                 </button>
                 <button
@@ -934,13 +931,13 @@ export default function Chat() {
                   title="按当前用户人设代写下一句发言草稿（不直接发送，可参考本轮指导方向）"
                   onClick={() => { impersonate.reset(); impersonate.mutate(direction.trim()); }}
                 >
-                  {impersonate.isPending ? <LoaderCircle size={13} className="animate-spin" /> : <Wand2 size={13} />}
+                  {impersonate.isPending ? <LoaderCircle size={15} className="animate-spin" /> : <Wand2 size={15} strokeWidth={1.75} />}
                   <span>{impersonate.isPending ? "代写中…" : "帮我写"}</span>
                 </button>
                 {preImpersonateDraft !== null && !impersonate.isPending && (
                   <button
                     type="button"
-                    className="text-button text-xs"
+                    className="text-button"
                     title="还原代写前的输入框内容"
                     onClick={() => {
                       setInput(preImpersonateDraft);
@@ -959,7 +956,7 @@ export default function Chat() {
                     title="在右侧工作台添加出场人物卡"
                     onClick={() => { updateCharacters.reset(); openWorkbench("scene"); }}
                   >
-                    <Users size={13} />
+                    <Users size={15} strokeWidth={1.75} />
                     <span>出场角色</span>
                   </button>
                 )}
@@ -1076,7 +1073,7 @@ export default function Chat() {
                   aria-selected={workbenchTab === "scene"}
                   onClick={() => openWorkbench("scene")}
                 >
-                  <SlidersHorizontal size={13} />
+                  <SlidersHorizontal size={15} strokeWidth={1.75} />
                   <span>场景</span>
                 </button>
                 <button
@@ -1085,7 +1082,7 @@ export default function Chat() {
                   aria-selected={workbenchTab === "context"}
                   onClick={() => openWorkbench("context")}
                 >
-                  <FileText size={13} />
+                  <FileText size={15} strokeWidth={1.75} />
                   <span>上下文</span>
                 </button>
                 <button
@@ -1094,7 +1091,7 @@ export default function Chat() {
                   aria-selected={workbenchTab === "audit"}
                   onClick={() => openWorkbench("audit")}
                 >
-                  <ScanSearch size={13} />
+                  <ScanSearch size={15} strokeWidth={1.75} />
                   <span>审计</span>
                 </button>
               </div>
@@ -1105,14 +1102,14 @@ export default function Chat() {
 
             <div className="workbench-body" role="tabpanel">
               {workbenchTab === "scene" && (
-                <div className="space-y-4">
+                <div className="workbench-sections">
                   {/* 1. Provider & Model */}
-                  <section className="workbench-card">
+                  <section>
                     <div className="workbench-card-title">
                       <span>模型连接</span>
-                      <span className="text-[11px] font-normal text-ui-dim">仅影响后续请求</span>
+                      <small>仅影响后续请求</small>
                     </div>
-                    <div className="space-y-2.5">
+                    <div className="space-y-3.5">
                       <label className="field">
                         供应商
                         <Select
@@ -1152,19 +1149,19 @@ export default function Chat() {
                   </section>
 
                   {/* 2. On-stage Characters */}
-                  <section className="workbench-card">
+                  <section>
                     <div className="workbench-card-title">
-                      <span className="inline-flex items-center gap-1.5"><Users size={13} />出场角色 ({activeCharacterCount}/{sessionCharacters.length})</span>
+                      <span>出场角色 <span className="count">{activeCharacterCount}/{sessionCharacters.length}</span></span>
                       {sessionCharacters.length > 0 && (
-                        <div className="flex items-center gap-1.5 font-normal">
-                          <button type="button" className="text-button !text-[11px]" disabled={busy || updateCharacters.isPending || activeCharacterCount === sessionCharacters.length} onClick={() => updateCharacters.mutate({ active_ids: sessionCharacters.map((i) => i.id) })}>全上场</button>
-                          <button type="button" className="text-button !text-[11px]" disabled={busy || updateCharacters.isPending || activeCharacterCount === 0} onClick={() => updateCharacters.mutate({ active_ids: [] })}>全退场</button>
-                          <button type="button" className="icon-button !w-6 !h-6" title="从资料库同步最新卡面" disabled={busy || updateCharacters.isPending} onClick={() => updateCharacters.mutate({ refresh_from_library: true })}><RefreshCw size={11} className={updateCharacters.isPending ? "animate-spin" : ""} /></button>
+                        <div className="flex items-center gap-0.5 font-normal">
+                          <button type="button" className="text-button" disabled={busy || updateCharacters.isPending || activeCharacterCount === sessionCharacters.length} onClick={() => updateCharacters.mutate({ active_ids: sessionCharacters.map((i) => i.id) })}>全上场</button>
+                          <button type="button" className="text-button" disabled={busy || updateCharacters.isPending || activeCharacterCount === 0} onClick={() => updateCharacters.mutate({ active_ids: [] })}>全退场</button>
+                          <button type="button" className="icon-button !w-7 !h-7" title="从资料库同步最新卡面" aria-label="从资料库同步最新卡面" disabled={busy || updateCharacters.isPending} onClick={() => updateCharacters.mutate({ refresh_from_library: true })}><RefreshCw size={14} className={updateCharacters.isPending ? "animate-spin" : ""} /></button>
                         </div>
                       )}
                     </div>
                     {sessionCharacters.length > 0 ? (
-                      <ul className="space-y-1.5">
+                      <ul className="workbench-list">
                         {sessionCharacters.map((char) => (
                           <li key={char.id} className={`character-roster-row ${char.active ? "is-active" : ""}`}>
                             <button
@@ -1177,60 +1174,60 @@ export default function Chat() {
                               <span className={`character-roster-check ${char.active ? "is-checked" : ""}`} aria-hidden="true">
                                 {char.active && <Check size={12} />}
                               </span>
-                              <span className="character-roster-name text-xs">{char.name}</span>
-                              <span className={`badge text-[10px] ${char.active ? "character-badge-active" : ""}`}>
+                              <span className="character-roster-name">{char.name}</span>
+                              <span className={`badge ${char.active ? "character-badge-active" : ""}`}>
                                 {char.active ? "在场" : "退场"}
                               </span>
                             </button>
                             <button
                               type="button"
-                              className="icon-button !w-6 !h-6 text-ui-dim hover:text-red-400"
+                              className="icon-button !w-7 !h-7 is-destructive"
                               disabled={busy || updateCharacters.isPending}
                               title="从本对话移出"
                               aria-label={`移出 ${char.name}`}
                               onClick={() => updateCharacters.mutate({ remove_card_ids: [char.id] })}
                             >
-                              <Trash2 size={12} />
+                              <Trash2 size={14} />
                             </button>
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="text-xs text-ui-dim">尚未加入参与角色。</p>
+                      <p className="workbench-note">尚未加入参与角色。</p>
                     )}
-                    <details className="ui-collapsible !p-2.5 text-xs">
-                      <summary className="text-ui-dim">从资料库添加角色</summary>
-                      <div className="mt-2.5 space-y-2">
+                    <details className="workbench-disclosure">
+                      <summary>从资料库添加角色</summary>
+                      <div className="space-y-2 pt-2">
                         {(characterLibrary.data?.items?.length ?? 0) > 4 && (
                           <input type="search" placeholder="搜索角色…" value={characterSearch} onChange={(e) => setCharacterSearch(e.target.value)} className="character-roster-search" />
                         )}
                         {characterLibrary.isLoading ? (
-                          <p className="text-ui-dim">加载中…</p>
+                          <p className="workbench-note">加载中…</p>
                         ) : libraryItems.length > 0 ? (
-                          <ul className="max-h-44 overflow-y-auto space-y-1.5">
+                          <ul className="workbench-list max-h-52 overflow-y-auto">
                             {libraryItems.map((card) => (
-                              <li key={card.id} className="flex items-center justify-between gap-2 rounded-lg border border-ui-line bg-ui-panel px-2.5 py-1.5">
-                                <span className="truncate font-medium text-ui-ink">{card.name}</span>
+                              <li key={card.id} className="workbench-row">
+                                <span className="min-w-0 flex-1 truncate">{card.name}</span>
                                 <button type="button" className="btn btn-sm shrink-0" disabled={busy || updateCharacters.isPending} onClick={() => updateCharacters.mutate({ add_card_ids: [card.id] })}>
-                                  <Plus size={12} />加入
+                                  <Plus size={14} />加入
                                 </button>
                               </li>
                             ))}
                           </ul>
                         ) : (
-                          <p className="text-ui-dim">没有更多可添加的角色卡。<Link className="text-button ml-1" to="/characters">去资料库</Link></p>
+                          <p className="workbench-note">没有更多可添加的角色卡。<Link className="text-link" to="/characters">去资料库</Link></p>
                         )}
                       </div>
                     </details>
                   </section>
 
                   {/* 3. Hot-swap Materials */}
-                  <section className="workbench-card">
+                  <section>
                     <div className="workbench-card-title">
-                      <span className="inline-flex items-center gap-1.5"><UserCog size={13} />人设与资料（热切换）</span>
+                      <span>人设与资料（热切换）</span>
                     </div>
                     <form
-                      className="space-y-2.5"
+                      className="space-y-3.5"
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (busy || updateMaterials.isPending) return;
@@ -1254,7 +1251,7 @@ export default function Chat() {
                         <Select label="文风指导" value={materialsDraft.style_card_id} disabled={updateMaterials.isPending} searchable options={styleOptions} onChange={(val) => setMaterialsDraft((d) => ({ ...d, style_card_id: val }))} />
                       </label>
                       <div className="flex items-center justify-end gap-2">
-                        {updateMaterials.isSuccess && <span className="text-xs text-green-400 mr-auto">已应用</span>}
+                        {updateMaterials.isSuccess && <span className="saved-note mr-auto" role="status">已应用</span>}
                         <button type="submit" className="btn primary btn-sm" disabled={busy || updateMaterials.isPending}>
                           {updateMaterials.isPending ? "应用中…" : "应用热切换"}
                         </button>
@@ -1263,18 +1260,18 @@ export default function Chat() {
                   </section>
 
                   {/* 4. Session Lorebooks */}
-                  <section className="workbench-card">
+                  <section>
                     <div className="workbench-card-title">
-                      <span className="inline-flex items-center gap-1.5"><BookOpen size={13} />生效世界书 ({session.data.active_lorebook_count ?? 0})</span>
-                      <Link className="text-button !text-[11px] font-normal" to="/lorebooks">管理</Link>
+                      <span>生效世界书 <span className="count">{session.data.active_lorebook_count ?? 0}</span></span>
+                      <Link className="text-button" to="/lorebooks">管理</Link>
                     </div>
                     {sessionLorebooksQuery.isLoading ? (
-                      <p className="text-xs text-ui-dim">加载中…</p>
+                      <p className="workbench-note">加载中…</p>
                     ) : currentLoreItems.length > 0 ? (
-                      <ul className="space-y-1.5">
+                      <ul className="workbench-list">
                         {currentLoreItems.map((book) => (
-                          <li key={book.id} className="flex items-center gap-2 rounded-lg border border-ui-line bg-ui-panel px-2.5 py-2 text-xs">
-                            <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                          <li key={book.id} className="workbench-row">
+                            <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
                               <input
                                 type="checkbox"
                                 role="switch"
@@ -1287,13 +1284,13 @@ export default function Chat() {
                                   updateSessionLorebooks.mutate(base);
                                 }}
                               />
-                              <span className="truncate font-medium text-ui-ink">{book.name}</span>
-                              <span className="badge text-[10px] shrink-0">{book.enabled_entry_count ?? 0}</span>
+                              <span className="truncate text-ui-ink">{book.name}</span>
+                              <span className="count shrink-0">{book.enabled_entry_count ?? 0} 条</span>
                             </label>
                             {book.source === "session" && (
                               <button
                                 type="button"
-                                className="text-button text-red-400 !text-[11px]"
+                                className="text-button is-destructive"
                                 disabled={busy || updateSessionLorebooks.isPending}
                                 onClick={() => updateSessionLorebooks.mutate(buildBaseBindings().filter((b) => b.lorebook_id !== book.id))}
                               >
@@ -1304,15 +1301,15 @@ export default function Chat() {
                         ))}
                       </ul>
                     ) : (
-                      <p className="text-xs text-ui-dim">暂无生效世界书。</p>
+                      <p className="workbench-note">暂无生效世界书。</p>
                     )}
                     {extraAttachable.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
+                      <div className="flex flex-wrap gap-1.5 pt-2.5">
                         {extraAttachable.map((book) => (
                           <button
                             key={book.id}
                             type="button"
-                            className="btn subtle btn-sm !text-[11px]"
+                            className="btn btn-sm"
                             disabled={busy || updateSessionLorebooks.isPending}
                             onClick={() => {
                               const base = buildBaseBindings().filter((b) => b.lorebook_id !== book.id);
@@ -1320,7 +1317,7 @@ export default function Chat() {
                               updateSessionLorebooks.mutate(base);
                             }}
                           >
-                            <Plus size={12} />{book.name}
+                            <Plus size={14} />{book.name}
                           </button>
                         ))}
                       </div>
@@ -1328,12 +1325,12 @@ export default function Chat() {
                   </section>
 
                   {/* 5. Protocol & Sampling Parameters */}
-                  <details className="ui-collapsible" open>
-                    <summary className="text-xs font-semibold text-ui-ink">
+                  <details className="workbench-disclosure" open>
+                    <summary>
                       协议与采样参数（{session.data.protocol === "classic_chat" ? "经典多轮" : "工具上下文"}）
                     </summary>
                     <form
-                      className="mt-3 space-y-3"
+                      className="mt-3 space-y-3.5"
                       onSubmit={(event) => {
                         event.preventDefault();
                         if (!validSampling || busy || setting.isPending) return;
@@ -1370,11 +1367,11 @@ export default function Chat() {
                           ]}
                         />
                       </label>
-                      <label className="setting-toggle-row !py-2 !px-3 !min-h-0">
-                        <span className="text-xs text-ui-ink">开启流式输出</span>
+                      <label className="flex items-center justify-between gap-3 py-1 text-[13px] font-medium cursor-pointer">
+                        <span>开启流式输出</span>
                         <input type="checkbox" role="switch" className="ui-switch" checked={samplingDraft.stream} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, stream: e.target.checked })} />
                       </label>
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-3.5">
                         <label className="field">温度 (0–2)<input type="number" min={0} max={2} step={0.05} placeholder="默认" value={samplingDraft.temperature} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, temperature: e.target.value })} /></label>
                         <label className="field">Top P (0–1)<input type="number" min={0} max={1} step={0.05} placeholder="默认" value={samplingDraft.top_p} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, top_p: e.target.value })} /></label>
                         <label className="field">Max Tokens<input type="number" min={1} step={1} placeholder="默认" value={samplingDraft.max_tokens} disabled={setting.isPending} onChange={(e) => setSamplingDraft({ ...samplingDraft, max_tokens: e.target.value })} /></label>
@@ -1410,7 +1407,7 @@ export default function Chat() {
                       <div className="flex items-center justify-between gap-2 pt-1">
                         <button
                           type="button"
-                          className="text-button text-xs"
+                          className="text-button -ml-2"
                           disabled={setting.isPending}
                           onClick={() => setting.mutate({
                             sampling: {
@@ -1432,7 +1429,7 @@ export default function Chat() {
               )}
 
               {workbenchTab === "context" && (
-                <div className="space-y-4">
+                <div className="workbench-stack">
                   <div className="segmented-tabs w-full" role="tablist" aria-label="上下文子视图">
                     <button type="button" role="tab" aria-selected={contextSubTab === "document"} className={`flex-1 ${contextSubTab === "document" ? "is-active" : ""}`} onClick={() => setContextSubTab("document")}>
                       有效历史
@@ -1459,7 +1456,7 @@ export default function Chat() {
               )}
 
               {workbenchTab === "audit" && (
-                <div className="space-y-4">
+                <div className="workbench-stack">
                   <div className="segmented-tabs w-full" role="tablist" aria-label="审计子视图">
                     <button type="button" role="tab" aria-selected={auditSubTab === "inspector"} className={`flex-1 ${auditSubTab === "inspector" ? "is-active" : ""}`} onClick={() => setAuditSubTab("inspector")}>
                       请求检查
@@ -1485,15 +1482,15 @@ export default function Chat() {
                   {auditSubTab === "inspector" && <Inspector sessionId={sessionId} />}
 
                   {auditSubTab === "variables" && (
-                    <div className="space-y-3">
-                      <p className="text-xs leading-6 text-ui-dim">
+                    <div className="space-y-3.5">
+                      <p className="workbench-note">
                         持久化会话变量（MVU / TavernHelper）。修改后自动应用于后续轮次与沙盒卡片。
                       </p>
                       <label className="field">
                         当前变量 JSON
                         <textarea
                           rows={10}
-                          className="font-mono text-xs leading-6"
+                          className="font-mono"
                           value={variablesDraft}
                           disabled={saveVariables.isPending || restoreVariables.isPending}
                           onChange={(e) => {
@@ -1527,7 +1524,7 @@ export default function Chat() {
                         </button>
                         <button
                           type="button"
-                          className="btn danger btn-sm"
+                          className="btn subtle btn-sm is-destructive"
                           disabled={busy || saveVariables.isPending || restoreVariables.isPending || variableCount === 0}
                           onClick={() => {
                             saveVariables.mutate({ variables: {}, merge: false }, {
@@ -1537,28 +1534,28 @@ export default function Chat() {
                         >
                           清空
                         </button>
-                        {saveVariables.isSuccess && <span className="text-xs text-green-400">已保存</span>}
+                        {saveVariables.isSuccess && <span className="saved-note" role="status">已保存</span>}
                       </div>
-                      <section className="border-t border-ui-line pt-3 space-y-2">
-                        <div className="flex items-center justify-between text-xs text-ui-dim">
-                          <strong className="text-ui-ink">按楼层变量快照（SL 回滚）</strong>
-                          <span>{snapshots.length} 个</span>
+                      <section className="border-t border-ui-line pt-4">
+                        <div className="workbench-card-title">
+                          <span>按楼层变量快照（SL 回滚）</span>
+                          <small>{snapshots.length} 个</small>
                         </div>
                         {snapshots.length > 0 ? (
-                          <ul className="max-h-56 overflow-y-auto space-y-1.5">
+                          <ul className="workbench-list max-h-64 overflow-y-auto">
                             {snapshots.map((snap) => (
-                              <li key={snap.message_id} className="flex flex-wrap items-center gap-2 rounded-lg border border-ui-line bg-ui-inset px-2.5 py-2 text-xs">
-                                <span className="font-mono text-ui-dim">#{snap.seq}</span>
-                                <span className="badge text-[10px]">{snap.role === "assistant" ? "助手" : snap.role}</span>
-                                <span className="flex-1 min-w-0 truncate font-mono text-ui-dim">{JSON.stringify(snap.variables ?? {}).slice(0, 80)}</span>
+                              <li key={snap.message_id} className="workbench-row">
+                                <span className="count">#{snap.seq}</span>
+                                <span className="badge">{snap.role === "assistant" ? "助手" : snap.role}</span>
+                                <span className="flex-1 min-w-0 truncate font-mono text-xs text-ui-dim">{JSON.stringify(snap.variables ?? {}).slice(0, 80)}</span>
                                 <button type="button" className="copy-button shrink-0" disabled={busy || restoreVariables.isPending} onClick={() => restoreVariables.mutate(snap.message_id)}>
-                                  <RotateCcw size={12} />回滚
+                                  <RotateCcw size={14} />回滚
                                 </button>
                               </li>
                             ))}
                           </ul>
                         ) : (
-                          <p className="text-xs text-ui-dim">尚无楼层快照。</p>
+                          <p className="workbench-note">尚无楼层快照。</p>
                         )}
                       </section>
                     </div>
@@ -1568,8 +1565,8 @@ export default function Chat() {
                     session.data.frozen_preset ? (
                       <div className="space-y-3">
                         {session.data.mode !== "plain" && (
-                          <div className="flex items-center justify-between gap-2 rounded-xl border border-ui-line bg-ui-inset px-3 py-2 text-xs">
-                            <span className="text-ui-dim">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="workbench-note">
                               {presetSync.data?.has_update ? `检测到 ${(presetSync.data.changes ?? []).length} 处非冻结层更新` : "非冻结层已是最新"}
                             </span>
                             <button
@@ -1578,7 +1575,7 @@ export default function Chat() {
                               disabled={busy || presetSync.isFetching}
                               onClick={() => { applySync.reset(); void presetSync.refetch().then(() => setSyncOpen(true)); }}
                             >
-                              <RefreshCw size={12} className={presetSync.isFetching ? "animate-spin" : ""} />
+                              <RefreshCw size={14} className={presetSync.isFetching ? "animate-spin" : ""} />
                               {presetSync.data?.has_update ? "查看并同步" : "检查更新"}
                             </button>
                           </div>
@@ -1586,7 +1583,7 @@ export default function Chat() {
                         <FrozenPreset inline sessionId={sessionId} model={session.data.model} onClose={() => setWorkbenchTab(null)} />
                       </div>
                     ) : (
-                      <p className="text-xs text-ui-dim py-6 text-center">{session.data.has_preset ? "预设待冻结。" : "本会话未使用预设（纯对话模式）。"}</p>
+                      <p className="workbench-note py-8 text-center">{session.data.has_preset ? "预设待冻结。" : "本会话未使用预设（纯对话模式）。"}</p>
                     )
                   )}
                 </div>
@@ -1614,21 +1611,21 @@ export default function Chat() {
     {replaceOpen && <SessionReplaceDialog sessionId={sessionId} hasFrozenPreset={Boolean(session.data?.frozen_preset) && session.data?.mode !== "plain"} busy={busy || savingContext || copySession.isPending || deletion.isPending} onClose={() => setReplaceOpen(false)} />}
     {syncOpen && session.data && <Dialog title="同步预设非冻结层" wide onClose={() => setSyncOpen(false)}>
       <div className="space-y-4 text-sm">
-        <p className="text-ui-dim leading-6">仅检查并更新预设中未勾选“随会话冻结”的层；已冻结的角色、世界观设定与开局随机结果保持不变。</p>
+        <p className="text-ui-dim">仅检查并更新预设中未勾选“随会话冻结”的层；已冻结的角色、世界观设定与开局随机结果保持不变。</p>
         {presetSync.isLoading || presetSync.isFetching ? <p className="text-ui-dim">正在检查预设更新…</p> : null}
         {presetSync.error && <p className="error-banner">{presetSync.error.message}</p>}
         {presetSync.data?.error && <p className="error-banner">预设编译检查失败：{presetSync.data.error}</p>}
         {!presetSync.isFetching && presetSync.data && !presetSync.data.error && (() => {
           const syncChanges = presetSync.data.changes ?? [];
           return syncChanges.length > 0 ? <>
-            <p className="text-xs text-ui-dim">
+            <p className="form-note">
               会话创建版本：v{presetSync.data.current_version ?? "?"}{presetSync.data.synced_version ? `（上次已同步至 v${presetSync.data.synced_version}）` : ""} · 预设库最新版本：v{presetSync.data.latest_version ?? "?"} · 共 {syncChanges.length} 处非冻结层变化
             </p>
             <div className="preset-sync-changes">
               {syncChanges.map((change) => (
                 <details key={`${change.kind}-${change.fragment_id}`} className="snapshot-block" open={syncChanges.length <= 3}>
                   <summary>
-                    <span className="badge mr-2">{change.kind === "added" ? "新增层" : change.kind === "removed" ? "移除层" : "更新层"}</span>
+                    <span className="badge">{change.kind === "added" ? "新增层" : change.kind === "removed" ? "移除层" : "更新层"}</span>
                     <span>{change.layer_name} / {change.name}</span>
                     <small>{change.position} · {change.role}{change.enabled === false ? " · 已停用" : ""}</small>
                   </summary>
@@ -1654,10 +1651,10 @@ export default function Chat() {
       pending={deletion.isPending} disabled={busy || savingContext || copySession.isPending || patchMessage.isPending || setting.isPending || clearHistory.isPending} error={deletion.error?.message}
       onConfirm={() => deletion.mutate(deleting.id, { onSuccess: () => setDeleting(null) })} onClose={() => setDeleting(null)} />}
     {clearOpen && <Dialog title="清空对话历史" onClose={() => { if (!clearHistory.isPending) setClearOpen(false); }}>
-      <p className="text-sm leading-7 text-ui-dim">
+      <p className="text-sm text-ui-ink">
         确认清空「{session.data?.title || "当前对话"}」中的全部 {items.length} 条消息记录（含多版本回复、历史摘要与请求日志）？此操作不可撤销，如需留档可先通过右上角「⋯ → 导出 JSON」备份。
       </p>
-      <p className="mt-2 text-xs leading-6 text-ui-dim">
+      <p className="mt-2 form-note">
         本对话的标题、供应商与模型、采样参数、冻结预设及已绑定的资料卡均会完整保留，清空后可直接重新开始对话。
       </p>
       {clearHistory.error && <p className="error-banner">{clearHistory.error.message}</p>}
@@ -1707,7 +1704,7 @@ export default function Chat() {
         <label className="field">指导词名称<input autoFocus maxLength={200} placeholder="例如：放慢节奏增强氛围" value={savingSnippet.name} onChange={(event) => setSavingSnippet({ ...savingSnippet, name: event.target.value })} /></label>
         <label className="field">指导词内容<textarea rows={5} maxLength={20000} value={savingSnippet.content} onChange={(event) => setSavingSnippet({ ...savingSnippet, content: event.target.value })} /></label>
         <label className="field">标签（可选，逗号分隔）<input placeholder="例如：本轮指导, 节奏, 改稿" value={savingSnippet.tags} onChange={(event) => setSavingSnippet({ ...savingSnippet, tags: event.target.value })} /></label>
-        <p className="text-xs text-ui-dim">保存至「资料库 → 常用指导词」，后续在所有对话的本轮指导与修改重写面板中均可直接选用。</p>
+        <p className="form-note">保存至「资料库 → 常用指导词」，后续在所有对话的本轮指导与修改重写面板中均可直接选用。</p>
         {saveSnippet.error && <p className="error-banner">{saveSnippet.error.message}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" disabled={saveSnippet.isPending} onClick={() => setSavingSnippet(null)}>取消</button>

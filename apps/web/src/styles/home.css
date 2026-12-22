@@ -1,0 +1,538 @@
+/* ============================================================
+   Home: pick a cast, write the first line
+   ============================================================ */
+
+.new-conversation {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.new-conversation-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+}
+
+.model-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: calc(100% - 46px);
+  color: var(--ui-dim);
+}
+
+.model-picker .select-trigger {
+  width: auto;
+  font-size: 13.5px;
+}
+
+.model-picker .select-trigger:first-child {
+  max-width: 170px;
+  color: var(--ui-dim);
+}
+
+.model-picker .select-trigger:nth-of-type(2) {
+  max-width: 340px;
+  font-weight: 500;
+}
+
+.model-picker input {
+  width: 220px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-ink);
+  font-size: 13.5px;
+}
+
+.model-picker input:hover {
+  background: var(--ui-hover);
+}
+
+/* Auto margins centre short content and let tall content scroll from its top. */
+.new-conversation-center {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 24px 32px 56px;
+  overflow-y: auto;
+}
+
+.new-conversation-content {
+  width: 100%;
+  max-width: 780px;
+  margin: auto;
+}
+
+.home-hero-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 28px;
+  text-align: center;
+}
+
+.home-hero-heading .brand-mark {
+  margin-bottom: 14px;
+}
+
+.home-hero-heading h1 {
+  font-family: var(--ui-font-display);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+}
+
+.home-hero-sub {
+  max-width: 40em;
+  margin-top: 8px;
+  color: var(--ui-dim);
+  font-size: 14px;
+  line-height: 1.7;
+  text-wrap: balance;
+}
+
+.home-composer textarea[aria-label="第一条消息"] {
+  min-height: 88px;
+}
+
+/* ---------- Chosen cast, shown above the first line ---------- */
+
+.home-selected-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 6px;
+}
+
+.home-selected-label {
+  flex-shrink: 0;
+  margin-right: 2px;
+  color: var(--ui-dim);
+  font-size: 12.5px;
+}
+
+.home-selected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--ui-soft);
+  color: var(--ui-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.home-selected-chip:has(> .home-chip-avatar) {
+  padding-left: 4px;
+}
+
+.home-selected-chip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  color: var(--ui-dim);
+}
+
+.home-selected-chip button:hover {
+  background: var(--ui-soft);
+  color: var(--ui-ink);
+}
+
+.home-chip-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* ---------- Material pickers along the composer edge ---------- */
+
+.home-inline-pills {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.home-pill-select {
+  display: inline-flex;
+  align-items: center;
+  max-width: 184px;
+  padding-left: 8px;
+  border-radius: 9px;
+  color: var(--ui-dim);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.home-pill-select:hover,
+.home-pill-select:has(.select-trigger[data-open]) {
+  background: var(--ui-hover);
+  color: var(--ui-ink);
+}
+
+.home-pill-select .select-trigger {
+  width: auto;
+  max-width: 160px;
+  min-height: 32px;
+  padding: 4px 7px 4px 6px;
+  gap: 5px;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+}
+
+.home-pill-select > .select-trigger:first-child {
+  margin-left: -6px;
+}
+
+/* ---------- Sections under the composer ---------- */
+
+.home-section {
+  margin-top: 36px;
+}
+
+.home-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.home-section-head h2 {
+  color: var(--ui-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.home-section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  color: var(--ui-dim);
+  font-size: 13px;
+}
+
+.home-section-link:hover {
+  color: var(--ui-ink);
+}
+
+/* Characters stand on a shelf like book covers: portrait, title underneath. */
+.home-char-grid {
+  --shelf-gap: 16px;
+  display: grid;
+  /* Six to a shelf at most, fewer once a cover would drop below 96px */
+  grid-template-columns: repeat(auto-fill, minmax(max(96px, (100% - 5 * var(--shelf-gap)) / 6), 1fr));
+  gap: 20px var(--shelf-gap);
+}
+
+.home-char-card {
+  --cover-hue: var(--ui-hue-amber);
+  position: relative;
+  min-width: 0;
+}
+
+.home-char-card:nth-child(5n + 2) {
+  --cover-hue: var(--ui-hue-teal);
+}
+
+.home-char-card:nth-child(5n + 3) {
+  --cover-hue: var(--ui-hue-violet);
+}
+
+.home-char-card:nth-child(5n + 4) {
+  --cover-hue: var(--ui-hue-coral);
+}
+
+.home-char-card:nth-child(5n + 5) {
+  --cover-hue: var(--ui-hue-blue);
+}
+
+.home-char-card-main {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.home-char-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 12px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  background: color-mix(in oklab, var(--cover-hue) 15%, var(--ui-panel));
+  color: color-mix(in oklab, var(--cover-hue) 58%, var(--ui-ink));
+  font-family: var(--ui-font-display);
+  font-size: 42px;
+  font-weight: 600;
+  transition: outline-color 140ms ease;
+}
+
+.home-char-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* A hairline keeps pale artwork from dissolving into the page. */
+.home-char-avatar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--ui-line);
+}
+
+.home-char-card.is-selected .home-char-avatar {
+  outline-color: var(--ui-accent);
+}
+
+.home-char-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+  color: var(--ui-accent-ink);
+}
+
+.home-char-meta {
+  min-width: 0;
+  padding: 9px 1px 0;
+}
+
+.home-char-name,
+.home-char-sub,
+.home-char-greetings {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-char-name {
+  color: var(--ui-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.home-char-sub,
+.home-char-greetings {
+  color: var(--ui-dim);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.home-char-greetings {
+  color: var(--ui-faint);
+}
+
+/* Lies over the cover so the launch button sits on it without nesting buttons. */
+.home-char-foot {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  aspect-ratio: 3 / 4;
+  padding: 10px;
+  pointer-events: none;
+}
+
+.home-char-launch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+  border-radius: 9px;
+  background: var(--ui-primary);
+  color: var(--ui-primary-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.home-char-card:hover .home-char-launch,
+.home-char-card:focus-within .home-char-launch {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.home-char-launch:hover:not(:disabled) {
+  background: var(--ui-primary-hover);
+}
+
+.home-char-launch:disabled {
+  color: var(--ui-primary-ink);
+}
+
+.home-char-card:hover .home-char-launch:disabled,
+.home-char-card:focus-within .home-char-launch:disabled {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-char-launch {
+    transform: translateY(6px);
+    transition: opacity 160ms ease, transform 200ms var(--ui-ease), background-color 140ms ease;
+  }
+  .home-char-card:hover .home-char-launch,
+  .home-char-card:focus-within .home-char-launch {
+    transform: none;
+  }
+}
+
+@media (hover: none) {
+  .home-char-launch,
+  .home-char-card:hover .home-char-launch {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+}
+
+/* ---------- Recent conversations ---------- */
+
+.home-recent-grid {
+  display: flex;
+  flex-direction: column;
+  margin-inline: -12px;
+}
+
+.home-recent-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+
+.home-recent-card:hover {
+  background: var(--ui-hover);
+}
+
+.home-recent-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--ui-faint);
+}
+
+.home-recent-copy {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.home-recent-title,
+.home-recent-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-recent-title {
+  color: var(--ui-ink);
+  font-size: 14px;
+}
+
+.home-recent-model {
+  flex-shrink: 0;
+  max-width: 45%;
+  color: var(--ui-faint);
+  font-size: 12.5px;
+}
+
+.new-conversation-hint {
+  margin-top: 32px;
+  color: var(--ui-faint);
+  font-size: 12px;
+  text-align: center;
+}
+
+.setup-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  margin-top: 18px;
+  color: var(--ui-dim);
+  font-size: 13.5px;
+}
+
+@media (max-width: 767px) {
+  .new-conversation-toolbar {
+    min-height: 48px;
+    padding: 6px 10px;
+  }
+  .model-picker .select-trigger:first-child {
+    max-width: 104px;
+  }
+  .model-picker .select-trigger:nth-of-type(2) {
+    max-width: 190px;
+  }
+  .new-conversation-center {
+    padding: 16px 16px 40px;
+  }
+  .home-hero-heading {
+    margin-bottom: 22px;
+  }
+  .home-hero-heading h1 {
+    font-size: 26px;
+  }
+  .home-char-grid {
+    --shelf-gap: 12px;
+    row-gap: 18px;
+  }
+  .home-char-foot {
+    padding: 7px;
+  }
+  .home-pill-select {
+    max-width: 150px;
+  }
+  .new-conversation-hint {
+    display: none;
+  }
+}

@@ -86,7 +86,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
     <span>{index + 1} / {total}</span><button type="button" className="icon-button" aria-label="下一版回复" disabled={index === total - 1} onClick={() => { if (index < total - 1) setShownId(variants[index + 1]?.id ?? pendingId!); }}><ChevronRight size={15} /></button></div>;
   if (pendingId && shownId === pendingId && regeneration) return <StreamingReply
     turn={{ ...regeneration.turn, committedReplyId: regeneration.committedReplyId }} run={regeneration.run} busy={regeneration.busy} userMessageId={regeneration.userMessageId} postprocess={postprocess} displayRegexRules={displayRegexRules} renderPrefs={renderPrefs} userName={userName} charName={charName}>
-    <div className="message-actions flex-wrap">{controls}<span className="text-xs text-ui-dim">{regeneration.turn.kind === "continue" ? (regeneration.committedReplyId ? "续写版本 · 已保存" : "续写中 · 将生成新版本") : `新版本 · ${regeneration.committedReplyId ? "已保存" : "尚未保存"}`}</span></div>
+    <div className="message-actions flex-wrap">{controls}<span className="version-current">{regeneration.turn.kind === "continue" ? (regeneration.committedReplyId ? "续写版本 · 已保存" : "续写中 · 将生成新版本") : `新版本 · ${regeneration.committedReplyId ? "已保存" : "尚未保存"}`}</span></div>
   </StreamingReply>;
   const message = variants[index];
   const isGreeting = Boolean(message.meta.greeting) && !message.reply_to_id;
@@ -199,23 +199,23 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
         </div>
       )}
       {!isGreeting && controls}
-      {!isGreeting && (message.selected ? (total > 1 ? <span className="badge text-[10px]">当前版本</span> : null) : <button className="copy-button composer-direction-active" disabled={busy || !message.content || ["error", "blocked", "interrupted", "cancelled"].includes(status)} onClick={() => onSelect(message.id)}>设为后续上下文版本</button>)}
+      {!isGreeting && (message.selected ? (total > 1 ? <span className="version-current">当前版本</span> : null) : <button className="copy-button composer-direction-active" disabled={busy || !message.content || ["error", "blocked", "interrupted", "cancelled"].includes(status)} onClick={() => onSelect(message.id)}>设为后续上下文版本</button>)}
       <CopyButton text={message.content} />
       {onEdit && <button type="button" className="copy-button" disabled={busy || !message.content} onClick={() => {
         if (!busy && message.content) onEdit(message);
-      }}><Pencil size={13} />编辑</button>}
+      }}><Pencil size={14} />编辑</button>}
       {onContinue && message.content.trim() && <button type="button" className="copy-button" disabled={busy} title="从此回复末尾无缝续写并生成新版本" onClick={() => {
         if (busy) return;
         setView({ ...view, defaultId: "", shownId: "", revisingId: "" });
         onContinue(message.id);
-      }}><FastForward size={13} />续写</button>}
+      }}><FastForward size={14} />续写</button>}
       {!isGreeting && <button className="copy-button" disabled={busy} onClick={() => {
         if (busy) return;
         setView({ ...view, defaultId: "", shownId: "", revisingId: "" });
         onRegenerate(message.id);
-      }}><RefreshCw size={13} />重新生成</button>}
+      }}><RefreshCw size={14} />重新生成</button>}
       <details className="dropdown message-more-menu">
-        <summary className="copy-button" aria-label="更多回复操作" title="更多操作"><MoreHorizontal size={14} /></summary>
+        <summary className="copy-button" aria-label="更多回复操作" title="更多操作"><MoreHorizontal size={15} /></summary>
         <div className="dropdown-menu dropdown-menu-left">
           {!isGreeting && <button type="button" disabled={busy} aria-expanded={revising} onClick={(e) => {
             e?.currentTarget?.closest?.("details")?.removeAttribute("open");
@@ -223,28 +223,28 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
             setView(revising
               ? { ...view, defaultId, shownId, revisingId: "" }
               : { defaultId, shownId, revisingId: message.id, instruction: "", includeDraft: hasDraft });
-          }}><SlidersHorizontal size={13} />修改重写</button>}
+          }}><SlidersHorizontal size={14} />修改重写</button>}
           {!isGreeting && onToggleExclude && <button type="button" disabled={busy} title={message.excluded ? "恢复该楼层参与后续上下文" : "隐藏该楼层，后续发送不纳入上下文（不删除记录）"} onClick={(e) => {
             e?.currentTarget?.closest?.("details")?.removeAttribute("open");
             if (!busy) onToggleExclude(message);
-          }}>{message.excluded ? <Eye size={13} /> : <EyeOff size={13} />}{message.excluded ? "恢复上下文" : "隐藏上下文"}</button>}
+          }}>{message.excluded ? <Eye size={14} /> : <EyeOff size={14} />}{message.excluded ? "恢复上下文" : "隐藏上下文"}</button>}
           {!isGreeting && <button type="button" disabled={busy || status !== "done" || !message.content.trim() || !message.reply_to_id}
             title="复制此前对话，并从当前显示的回复版本继续" onClick={(e) => {
               e?.currentTarget?.closest?.("details")?.removeAttribute("open");
               if (!busy && status === "done" && message.content.trim() && message.reply_to_id) onBranch(message.id);
-            }}><GitBranch size={13} />从此回复开启分支</button>}
+            }}><GitBranch size={14} />从此回复开启分支</button>}
           {isGreeting && canSwitchGreeting && onSwitchGreeting ? (
-            <button type="button" className="text-red-400" disabled={busy} onClick={(e) => {
+            <button type="button" className="text-ui-danger" disabled={busy} onClick={(e) => {
               e?.currentTarget?.closest?.("details")?.removeAttribute("open");
               onSwitchGreeting(null, null);
             }}>
-              <Trash2 size={13} />移除开场白
+              <Trash2 size={14} />移除开场白
             </button>
           ) : (
-            <button type="button" className="text-red-400" disabled={busy} onClick={(e) => {
+            <button type="button" className="text-ui-danger" disabled={busy} onClick={(e) => {
               e?.currentTarget?.closest?.("details")?.removeAttribute("open");
               if (!busy) onDelete(message);
-            }}><Trash2 size={13} />删除回复</button>
+            }}><Trash2 size={14} />删除回复</button>
           )}
         </div>
       </details>
@@ -254,8 +254,8 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
         <span>{effectiveIncludeDraft ? `基于第 ${index + 1} 版回复修改重写` : "不参考当前回复，按新要求重写"}</span>
         <div className="flex flex-wrap items-center gap-2">
           <small>Ctrl + Enter 提交 · 仅本次生成生效</small>
-          {onSaveSnippet && Boolean(view.instruction.trim()) && <button type="button" className="text-button text-xs" onClick={() => onSaveSnippet(view.instruction)}>存为常用</button>}
-          {Boolean(view.instruction) && <button type="button" className="text-button text-xs" onClick={() => setView({ ...view, defaultId, shownId, instruction: "" })}>清空</button>}
+          {onSaveSnippet && Boolean(view.instruction.trim()) && <button type="button" className="text-button" onClick={() => onSaveSnippet(view.instruction)}>存为常用</button>}
+          {Boolean(view.instruction) && <button type="button" className="text-button" onClick={() => setView({ ...view, defaultId, shownId, instruction: "" })}>清空</button>}
         </div>
       </div>
       {guidanceSnippets && guidanceSnippets.length > 0 && <GuidanceSnippetBar
@@ -283,7 +283,7 @@ export const MessageVersions = memo(function MessageVersions({ variants, busy, o
         }}
       />
       <div className="message-revise-footer">
-        <label className="flex items-center gap-2 text-xs text-ui-dim">
+        <label className="check-row text-ui-dim">
           <input
             type="checkbox"
             checked={effectiveIncludeDraft}

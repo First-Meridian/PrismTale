@@ -1,0 +1,184 @@
+/* ============================================================
+   Design tokens
+
+   PrismTale's chrome is neutral ink: colour is reserved for things that
+   carry meaning (focus and selection, state, prompt roles). The one
+   decorative element is --ui-spectrum, the light a prism splits, which
+   appears only on the brand mark and while a story is being generated.
+
+   Tailwind reads the *-rgb triplets, so the palette is never baked into
+   the bundle and both themes switch from here alone.
+   ============================================================ */
+
+:root {
+  /* Surfaces, darkest to lightest: inset < bg < panel < elevated */
+  --ui-bg-rgb: 20 21 24;
+  --ui-panel-rgb: 27 28 32;
+  --ui-elevated-rgb: 36 38 43;
+  --ui-inset-rgb: 15 16 18;
+  --ui-line-rgb: 46 48 55;
+  --ui-ink-rgb: 232 233 236;
+  --ui-dim-rgb: 160 163 173;
+  --ui-accent-rgb: 146 174 245;
+
+  --ui-bg: #141518;
+  --ui-panel: #1b1c20;
+  --ui-elevated: #24262b;
+  --ui-inset: #0f1012;
+  --ui-sidebar: #0f1012;
+  --ui-field: #121316;
+
+  --ui-line: rgba(255, 255, 255, 0.085);
+  --ui-line-strong: rgba(255, 255, 255, 0.16);
+
+  /* Text: ink for content, dim for support, faint for metadata */
+  --ui-ink: #e8e9ec;
+  --ui-dim: #a0a3ad;
+  --ui-faint: #8b8f9b;
+
+  /* Main actions are monochrome so they never compete with state colours */
+  --ui-primary: #e9eaee;
+  --ui-primary-hover: #ffffff;
+  --ui-primary-ink: #141518;
+
+  --ui-accent: #92aef5;
+  --ui-accent-hover: #abc1f8;
+  --ui-accent-ink: #10131b;
+  --ui-accent-soft: rgba(146, 174, 245, 0.13);
+  --ui-accent-border: rgba(146, 174, 245, 0.36);
+  --ui-accent-glow: transparent;
+  --ui-focus: #92aef5;
+  --ui-focus-ring: rgba(146, 174, 245, 0.24);
+
+  --ui-hover: rgba(255, 255, 255, 0.05);
+  --ui-soft: rgba(255, 255, 255, 0.075);
+  --ui-selected: rgba(255, 255, 255, 0.095);
+  --ui-glass: rgba(27, 28, 32, 0.92);
+
+  --ui-success: #74c79b;
+  --ui-success-soft: rgba(116, 199, 155, 0.12);
+  --ui-success-border: rgba(116, 199, 155, 0.32);
+  --ui-warning: #dfb263;
+  --ui-warning-soft: rgba(223, 178, 99, 0.11);
+  --ui-warning-border: rgba(223, 178, 99, 0.3);
+  --ui-danger: #f0908a;
+  --ui-danger-soft: rgba(240, 144, 138, 0.12);
+  --ui-danger-border: rgba(240, 144, 138, 0.34);
+  --ui-danger-solid: #c8453e;
+  --ui-danger-solid-hover: #d6554e;
+
+  /* Only floating layers cast shadows; cards sit flat on the page */
+  --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --ui-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.24);
+  --ui-shadow-md: 0 8px 28px rgba(0, 0, 0, 0.36), 0 2px 6px rgba(0, 0, 0, 0.2);
+  --ui-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.52), 0 4px 14px rgba(0, 0, 0, 0.28);
+
+  --ui-bubble-user: #26282e;
+  --ui-bubble-inset: #191a1e;
+
+  --scrollbar-thumb: rgba(255, 255, 255, 0.17);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.32);
+
+  /* Dispersed light: amber, coral, violet, blue, teal */
+  --ui-hue-amber: #e9ab4e;
+  --ui-hue-coral: #e8766a;
+  --ui-hue-violet: #b88ad8;
+  --ui-hue-blue: #7c9cf0;
+  --ui-hue-teal: #55b9ae;
+  --ui-spectrum: linear-gradient(
+    90deg,
+    var(--ui-hue-amber),
+    var(--ui-hue-coral) 20%,
+    var(--ui-hue-violet) 40%,
+    var(--ui-hue-blue) 60%,
+    var(--ui-hue-teal) 80%,
+    var(--ui-hue-amber)
+  );
+
+  --ui-font: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  /* Titles only. Ends in sans on purpose: a missing Song face must not fall back to SimSun. */
+  --ui-font-display: "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK SC", "Songti SC", "STZhongsong", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", serif;
+  --ui-font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", ui-monospace, Consolas, "Microsoft YaHei UI", monospace;
+
+  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --icon-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'/></svg>");
+  --icon-dash: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.8' stroke-linecap='round'><line x1='5' y1='12' x2='19' y2='12'/></svg>");
+  --icon-chevron-down: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --ui-bg-rgb: 253 253 254;
+  --ui-panel-rgb: 255 255 255;
+  --ui-elevated-rgb: 255 255 255;
+  --ui-inset-rgb: 245 246 248;
+  --ui-line-rgb: 228 230 235;
+  --ui-ink-rgb: 27 29 34;
+  --ui-dim-rgb: 86 90 100;
+  --ui-accent-rgb: 47 84 196;
+
+  --ui-bg: #fdfdfe;
+  --ui-panel: #ffffff;
+  --ui-elevated: #ffffff;
+  --ui-inset: #f5f6f8;
+  --ui-sidebar: #f4f5f7;
+  --ui-field: #ffffff;
+
+  --ui-line: #e6e8ec;
+  --ui-line-strong: #d2d5dc;
+
+  --ui-ink: #1b1d22;
+  --ui-dim: #565a64;
+  --ui-faint: #656974;
+
+  --ui-primary: #1f2127;
+  --ui-primary-hover: #373a43;
+  --ui-primary-ink: #ffffff;
+
+  --ui-accent: #2f54c4;
+  --ui-accent-hover: #2546ab;
+  --ui-accent-ink: #ffffff;
+  --ui-accent-soft: rgba(47, 84, 196, 0.075);
+  --ui-accent-border: rgba(47, 84, 196, 0.3);
+  --ui-accent-glow: transparent;
+  --ui-focus: #2f54c4;
+  --ui-focus-ring: rgba(47, 84, 196, 0.17);
+
+  --ui-hover: rgba(27, 29, 34, 0.042);
+  --ui-soft: rgba(27, 29, 34, 0.06);
+  --ui-selected: rgba(27, 29, 34, 0.078);
+  --ui-glass: rgba(255, 255, 255, 0.94);
+
+  --ui-success: #1f7a4d;
+  --ui-success-soft: rgba(31, 122, 77, 0.09);
+  --ui-success-border: rgba(31, 122, 77, 0.28);
+  --ui-warning: #85570c;
+  --ui-warning-soft: rgba(196, 136, 26, 0.11);
+  --ui-warning-border: rgba(166, 112, 18, 0.3);
+  --ui-danger: #b3322c;
+  --ui-danger-soft: rgba(179, 50, 44, 0.075);
+  --ui-danger-border: rgba(179, 50, 44, 0.3);
+  --ui-danger-solid: #b8352e;
+  --ui-danger-solid-hover: #a02b25;
+
+  --ui-shadow-xs: 0 1px 2px rgba(27, 29, 34, 0.05);
+  --ui-shadow-sm: 0 1px 3px rgba(27, 29, 34, 0.08);
+  --ui-shadow-md: 0 8px 28px rgba(27, 29, 34, 0.09), 0 2px 6px rgba(27, 29, 34, 0.04);
+  --ui-shadow-lg: 0 24px 64px rgba(27, 29, 34, 0.18), 0 4px 14px rgba(27, 29, 34, 0.07);
+
+  --ui-bubble-user: #f1f2f5;
+  --ui-bubble-inset: #f7f8fa;
+
+  --scrollbar-thumb: rgba(27, 29, 34, 0.19);
+  --scrollbar-thumb-hover: rgba(27, 29, 34, 0.36);
+
+  --ui-hue-amber: #dd9327;
+  --ui-hue-coral: #d9574a;
+  --ui-hue-violet: #9a5cc2;
+  --ui-hue-blue: #3f66dc;
+  --ui-hue-teal: #22958b;
+
+  color-scheme: light;
+}

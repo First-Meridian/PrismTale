@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Copy, Layers, Plus, Search, Trash2, Upload } from "lucide-react";
+import { Copy, Layers, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
@@ -94,17 +94,22 @@ export default function Presets() {
   };
 
   return (
-    <section className="library-page mx-auto max-w-4xl">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="page-title">预设库</h1>
-        <div className="flex flex-wrap gap-2">
+    <section className="page">
+      <header className="page-header">
+        <div className="page-heading">
+          <h1 className="page-title">预设库</h1>
+          <p className="page-description">
+            管理提示词结构、内容层、后处理正则与生成参数。支持直接导入 SillyTavern 预设或原生预设 JSON 文件。
+          </p>
+        </div>
+        <div className="page-actions">
           <button
             type="button"
             className="btn"
             disabled={importing}
             onClick={() => fileInput.current?.click()}
           >
-            <Upload size={15} />
+            <Upload size={16} />
             {importing ? "导入中…" : "导入预设"}
           </button>
           <button
@@ -115,14 +120,11 @@ export default function Presets() {
               setCreatingName("新建预设");
             }}
           >
-            <Plus size={15} />
+            <Plus size={16} />
             新建预设
           </button>
         </div>
-      </div>
-      <p className="mt-2 text-sm text-ui-dim">
-        管理提示词结构、内容层、后处理正则与生成参数。支持直接导入 SillyTavern 预设或原生预设 JSON 文件。
-      </p>
+      </header>
       <input
         ref={fileInput}
         type="file"
@@ -138,16 +140,15 @@ export default function Presets() {
       />
 
       {importNotice && (
-        <p className={importNotice.kind === "err" ? "error-banner whitespace-pre-wrap" : "replace-success-banner mt-4"} role="status">
+        <p className={importNotice.kind === "err" ? "error-banner notice whitespace-pre-wrap" : "replace-success-banner notice"} role="status">
           {importNotice.text}
         </p>
       )}
-      {presets.isLoading ? <p className="mt-6 text-sm text-ui-dim">加载中…</p> : null}
-      {presets.error ? <p className="error-banner">{String(presets.error)}</p> : null}
-      {duplicate.error ? <p className="error-banner">{String(duplicate.error)}</p> : null}
+      {presets.error ? <p className="error-banner notice">{String(presets.error)}</p> : null}
+      {duplicate.error ? <p className="error-banner notice">{String(duplicate.error)}</p> : null}
 
       <div className="library-search">
-        <Search size={17} />
+        <Search size={16} />
         <input
           aria-label="搜索预设"
           placeholder="搜索预设名称…"
@@ -156,58 +157,63 @@ export default function Presets() {
         />
         <span>{items.length} 个预设</span>
       </div>
-      <ul className="preset-list">
+      {presets.isLoading ? <p className="page-state text-ui-dim" role="status">加载中…</p> : null}
+      {items.length > 0 && <ul className="preset-list">
         {items.map((preset) => (
           <li key={preset.id} className="preset-row">
             <div className="preset-row-icon">
-              <Layers size={18} strokeWidth={1.5} />
+              <Layers size={20} strokeWidth={1.5} />
             </div>
             <div className="preset-row-info">
               <div>
-                <Link to={`/presets/${preset.id}`} className="font-medium hover:underline break-words">
+                <Link to={`/presets/${preset.id}`} className="preset-row-name">
                   {preset.name}
                 </Link>
-                <div className="mt-1 text-xs text-ui-dim">
+                <div className="preset-row-meta">
                   v{preset.version} · {preset.layers} 块 · {preset.fragments} 层 · {preset.protocol === "classic_chat" ? "经典多轮" : "工具上下文"}
                 </div>
               </div>
               {preset.is_builtin ? <span className="badge">内置</span> : null}
             </div>
             <div className="preset-row-actions">
-              <Link to={`/presets/${preset.id}`} className="btn subtle">
+              <Link to={`/presets/${preset.id}`} className="btn subtle btn-sm">
+                <Pencil size={14} />
                 编辑
-                <ArrowUpRight size={14} />
               </Link>
               <button
                 type="button"
-                className="btn subtle"
+                className="btn subtle btn-sm"
                 disabled={duplicate.isPending}
                 onClick={() => duplicate.mutate(preset.id)}
                 title="创建独立副本"
               >
-                <Copy size={15} />
+                <Copy size={14} />
                 复制
               </button>
               {!preset.is_builtin && (
                 <button
                   type="button"
-                  className="btn subtle"
+                  className="btn subtle btn-sm is-destructive"
                   disabled={remove.isPending}
                   onClick={() => {
                     remove.reset();
                     setDeletingPreset(preset);
                   }}
                 >
-                  <Trash2 size={15} />
+                  <Trash2 size={14} />
                   删除
                 </button>
               )}
             </div>
           </li>
         ))}
-      </ul>
+      </ul>}
       {!presets.isLoading && !presets.error && items.length === 0 && (
-        <div className="page-state text-ui-dim">没有找到匹配的预设</div>
+        <div className="empty-state">
+          <Layers size={28} strokeWidth={1.5} />
+          <strong>没有找到匹配的预设</strong>
+          <p>换个关键词试试，或新建、导入一个预设。</p>
+        </div>
       )}
 
       {creatingName !== null && (
@@ -230,7 +236,7 @@ export default function Presets() {
                 onChange={(event) => setCreatingName(event.target.value)}
               />
             </label>
-            <p className="text-xs text-ui-dim leading-6">
+            <p className="form-note">
               将自动创建包含核心设定、资料库插槽（用户身份 / 角色 / 世界观 / 文风）、对话上下文与本轮回复指导的标准预设骨架。
             </p>
             {create.error && <p className="error-banner">{create.error.message}</p>}

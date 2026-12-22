@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Braces, Database, Download, HardDriveDownload, Plug, ScrollText, ShieldCheck, Volume2 } from "lucide-react";
+import { Braces, Database, Download, HardDriveDownload, Plug, Plus, ScrollText, ShieldCheck, Volume2 } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Dialog } from "../components/Dialog";
@@ -322,19 +322,19 @@ export default function Settings() {
   const macroDirty = macroDraft.dirty;
 
   return (
-    <section className="settings-page mx-auto max-w-5xl">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div>
+    <section className="page">
+      <header className="page-header">
+        <div className="page-heading">
           <h1 className="page-title">系统设置</h1>
-          <p className="mt-1.5 text-sm text-ui-dim">
-            管理提示音、安全渲染、全局宏与备份策略。角色与世界观请在<Link className="text-button" to="/characters">资料库</Link>维护。
+          <p className="page-description">
+            管理提示音、安全渲染、全局宏与备份策略。角色与世界观请在<Link className="text-link" to="/characters">资料库</Link>维护。
           </p>
         </div>
-      </div>
+      </header>
 
-      {macros.error && <p className="error-banner">设置加载失败：{macros.error.message}</p>}
-      {macroDraft.restored && <p className="warning-banner">已恢复浏览器中的未保存草稿。</p>}
-      {macroDraft.storageError && <p className="error-banner">{macroDraft.storageError}</p>}
+      {macros.error && <p className="error-banner notice">设置加载失败：{macros.error.message}</p>}
+      {macroDraft.restored && <p className="warning-banner notice">已恢复浏览器中的未保存草稿。</p>}
+      {macroDraft.storageError && <p className="error-banner notice">{macroDraft.storageError}</p>}
 
       <div className="settings-shell">
         <nav className="settings-nav" aria-label="设置分类">
@@ -344,25 +344,20 @@ export default function Settings() {
               type="button"
               aria-current={section === id ? "page" : undefined}
               className={`settings-nav-item ${section === id ? "is-active" : ""}`}
+              title={desc}
               onClick={() => setSection(id)}
             >
-              <Icon size={16} strokeWidth={1.75} className="shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="settings-nav-title">
-                  {label}
-                  {id === "macros" && macroDirty && <span className="workbench-dot inline-block ml-1.5" title="有未保存草稿" />}
-                </span>
-                <span className="settings-nav-desc">{desc}</span>
+              <Icon size={17} strokeWidth={1.75} className="shrink-0" />
+              <span className="settings-nav-title">
+                {label}
+                {id === "macros" && macroDirty && <span className="workbench-dot" role="img" aria-label="有未保存草稿" title="有未保存草稿" />}
               </span>
             </button>
           ))}
           <div className="settings-nav-divider" />
-          <Link to="/providers" className="settings-nav-item">
-            <Plug size={16} strokeWidth={1.75} className="shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="settings-nav-title">模型供应商</span>
-              <span className="settings-nav-desc">API 端点与模型列表 →</span>
-            </span>
+          <Link to="/providers" className="settings-nav-item" title="API 端点与模型列表">
+            <Plug size={17} strokeWidth={1.75} className="shrink-0" />
+            <span className="settings-nav-title">模型供应商</span>
           </Link>
         </nav>
 
@@ -371,7 +366,7 @@ export default function Settings() {
 
           {section === "summary" && (
             <form
-              className="settings-card !mt-0 space-y-4"
+              className="settings-card"
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
@@ -380,14 +375,15 @@ export default function Settings() {
                 }
               }}
             >
-              <div className="flex items-center justify-between text-xs text-ui-dim">
-                <span className="font-semibold uppercase tracking-wide text-ui-ink">摘要默认配置</span>
-                <span className="badge font-mono">所有会话默认继承</span>
-              </div>
-              <p className="text-xs leading-6 text-ui-dim">
-                配置历史压缩摘要的全局默认模型、提示词与生成参数。留空项将沿用各会话自身模型或内置「剧情 / 角色扮演」模板；任意会话仍可在聊天页右侧「窗口与摘要」中单独覆盖。
-              </p>
+              <header className="settings-heading">
+                <h2>摘要默认配置 <span className="badge">所有会话默认继承</span></h2>
+                <p>
+                  配置历史压缩摘要的全局默认模型、提示词与生成参数。留空项将沿用各会话自身模型或内置「剧情 / 角色扮演」模板；任意会话仍可在聊天页右侧「窗口与摘要」中单独覆盖。
+                </p>
+              </header>
 
+              <section className="settings-group">
+              <h3 className="settings-group-title">模型与提示词</h3>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="field">
                   <label htmlFor={`${idPrefix}-global-sum-provider`}>默认摘要供应商</label>
@@ -437,7 +433,7 @@ export default function Settings() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2 max-w-md">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="field">
                   <label htmlFor={`${idPrefix}-global-sum-tokens`}>默认输出上限（128–32768）</label>
                   <input
@@ -480,15 +476,15 @@ export default function Settings() {
 
               <div className="field">
                 <label htmlFor={`${idPrefix}-global-sum-prompt`}>默认摘要系统提示词</label>
-                <span id={`${idPrefix}-global-sum-prompt-hint`} className="text-xs text-ui-dim">
+                <small id={`${idPrefix}-global-sum-prompt-hint`}>
                   留空则使用内置「剧情 / 角色扮演」模板；也可点击下方按钮快速套用后再微调。
-                </span>
-                <div className="flex flex-wrap gap-1.5 my-1">
+                </small>
+                <div className="flex flex-wrap gap-1.5">
                   {SUMMARY_TEMPLATE_META.map((tpl) => (
                     <button
                       key={tpl.key}
                       type="button"
-                      className="btn subtle btn-sm"
+                      className="btn btn-sm"
                       disabled={saveSummaryPrefs.isPending}
                       title={tpl.description}
                       onClick={() => {
@@ -527,9 +523,10 @@ export default function Settings() {
                   }}
                 />
               </div>
+              </section>
 
-              <div className="border-t border-ui-line pt-4 space-y-3">
-                <span className="block text-xs font-semibold uppercase tracking-wide text-ui-ink">分层小总结与记忆世界书默认策略</span>
+              <section className="settings-group">
+                <h3 className="settings-group-title">分层小总结与记忆世界书</h3>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="field">
                     <label htmlFor={`${idPrefix}-global-sum-mode`}>默认摘要模式</label>
@@ -560,7 +557,7 @@ export default function Settings() {
                     />
                   </div>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="field">
                     <label htmlFor={`${idPrefix}-global-chunk-turns`}>默认每片轮数（1–200）</label>
                     <input
@@ -630,13 +627,13 @@ export default function Settings() {
                     />
                   </div>
                 </div>
-                <p className="text-xs text-ui-dim">
+                <p className="form-note">
                   分层模式下，生成下一张阶段小总结卡片时会提交「主线大纲 + 最近 N 张紧邻卡片（只读参考）+ 新切片原文」；设为 0 表示不附带前序卡片。
                 </p>
                 <label className="setting-toggle-row">
-                  <span className="setting-toggle-row-copy">
-                    <strong className="block text-[13.5px] font-medium text-ui-ink">活跃卡片超限时自动归档到记忆世界书与主线大纲</strong>
-                    <small className="text-xs text-ui-dim">关闭时（推荐默认）在卡片上手动预览并确认入库；开启后，活跃卡片超过上限时自动将最旧卡片按 1:1 沉淀入专属记忆世界书并折入主线大纲。</small>
+                  <span>
+                    <strong>活跃卡片超限时自动归档到记忆世界书与主线大纲</strong>
+                    <small>关闭时（推荐默认）在卡片上手动预览并确认入库；开启后，活跃卡片超过上限时自动将最旧卡片按 1:1 沉淀入专属记忆世界书并折入主线大纲。</small>
                   </span>
                   <input
                     type="checkbox"
@@ -650,14 +647,14 @@ export default function Settings() {
                     }}
                   />
                 </label>
-              </div>
+              </section>
 
-              <div className="border-t border-ui-line pt-4 space-y-3">
-                <span className="block text-xs font-semibold uppercase tracking-wide text-ui-ink">自动后台摘要默认策略</span>
+              <section className="settings-group">
+                <h3 className="settings-group-title">自动后台摘要</h3>
                 <label className="setting-toggle-row">
-                  <span className="setting-toggle-row-copy">
-                    <strong className="block text-[13.5px] font-medium text-ui-ink">默认开启自动后台摘要（非阻塞）</strong>
-                    <small className="text-xs text-ui-dim">达到下方新增轮数或上下文占比阈值后，在每轮回复完成时于后台静默总结，不阻塞继续聊天。</small>
+                  <span>
+                    <strong>默认开启自动后台摘要（非阻塞）</strong>
+                    <small>达到下方新增轮数或上下文占比阈值后，在每轮回复完成时于后台静默总结，不阻塞继续聊天。</small>
                   </span>
                   <input
                     type="checkbox"
@@ -671,7 +668,7 @@ export default function Settings() {
                     }}
                   />
                 </label>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="field">
                     <label htmlFor={`${idPrefix}-global-keep-turns`}>默认保留最近原文轮数</label>
                     <input
@@ -742,13 +739,13 @@ export default function Settings() {
                     />
                   </div>
                 </div>
-                <p className="text-xs text-ui-dim">
+                <p className="form-note">
                   每次发送新消息时，若存在生成失败的 L1 阶段小总结（或已超出切片轮数尚未生成），将在后台自动重新生成，最多连续重试设定次数（默认 3 次，设为 0 禁用自动重试）。
                 </p>
-              </div>
+              </section>
 
-              <div className="border-t border-ui-line pt-4 space-y-3">
-                <span className="block text-xs font-semibold uppercase tracking-wide text-ui-ink">默认注入方式与世界书联动</span>
+              <section className="settings-group">
+                <h3 className="settings-group-title">注入方式与世界书联动</h3>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div className="field">
                     <label htmlFor={`${idPrefix}-global-inj-pos`}>默认注入位置</label>
@@ -811,9 +808,9 @@ export default function Settings() {
                   />
                 </div>
                 <label className="setting-toggle-row">
-                  <span className="setting-toggle-row-copy">
-                    <strong className="block text-[13.5px] font-medium text-ui-ink">允许摘要参与世界书关键词扫描</strong>
-                    <small className="text-xs text-ui-dim">开启后，被压缩进摘要的人物名、地名与伏笔关键词也能持续激活对应绿灯世界书条目。</small>
+                  <span>
+                    <strong>允许摘要参与世界书关键词扫描</strong>
+                    <small>开启后，被压缩进摘要的人物名、地名与伏笔关键词也能持续激活对应绿灯世界书条目。</small>
                   </span>
                   <input
                     type="checkbox"
@@ -827,7 +824,7 @@ export default function Settings() {
                     }}
                   />
                 </label>
-              </div>
+              </section>
 
               {!summaryValid && (
                 <p className="error-banner" role="alert">
@@ -837,7 +834,7 @@ export default function Settings() {
               {saveSummaryPrefs.error && (
                 <p className="error-banner" role="alert">{saveSummaryPrefs.error.message}</p>
               )}
-              <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-ui-line">
+              <div className="settings-savebar">
                 <button
                   type="submit"
                   className="btn primary"
@@ -845,321 +842,367 @@ export default function Settings() {
                 >
                   {saveSummaryPrefs.isPending ? "保存中…" : "保存摘要默认配置"}
                 </button>
-                {summaryNotice && <span className="text-xs text-green-400" role="status">{summaryNotice}</span>}
+                {summaryNotice ? (
+                  <span className="saved-note" role="status">{summaryNotice}</span>
+                ) : summaryDirty ? (
+                  <span>有未保存的修改</span>
+                ) : null}
               </div>
             </form>
           )}
 
-          {section === "render" && <div className="settings-card !mt-0">
-        <div className="flex items-center justify-between text-xs text-ui-dim">
-          <span className="font-semibold uppercase tracking-wide text-ui-ink">内容渲染与安全</span>
-          <span className="badge font-mono">L1 DOMPurify + L2 无同源沙盒</span>
-        </div>
-        <p className="mt-3 mb-4 text-xs leading-6 text-ui-dim">
-          控制 AI 回复与状态栏美化正则的 HTML 渲染级别。L1 级纯 HTML/CSS 通过 DOMPurify 清洗并限制在单条消息作用域内；L2 级含脚本的交互卡片运行在无 <code>allow-same-origin</code> 的独立沙盒 iframe 中，无法访问宿主数据与接口。
-        </p>
-        <div className="space-y-2.5 text-sm">
-          <label className="setting-toggle-row">
-            <span className="setting-toggle-row-copy">
-              <strong className="block text-[13.5px] font-medium text-ui-ink">启用安全 HTML / CSS 状态栏渲染（L1）</strong>
-              <small className="text-xs text-ui-dim">支持角色卡与酒馆正则生成的表格、状态栏与美化卡片；关闭后回退为纯 Markdown。</small>
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              className="ui-switch"
-              checked={prefs.data?.enable_html_render ?? true}
-              disabled={saveRenderPrefs.isPending || prefs.isLoading}
-              onChange={(e) => {
-                setRenderNotice("");
-                saveRenderPrefs.mutate({ enable_html_render: e.target.checked });
-              }}
-            />
-          </label>
-          <label className="setting-toggle-row">
-            <span className="setting-toggle-row-copy">
-              <strong className="block text-[13.5px] font-medium text-ui-ink">启用交互式 HTML 沙盒 iframe（L2）</strong>
-              <small className="text-xs text-ui-dim">自动隔离含 <code>&lt;script&gt;</code> 或完整 <code>&lt;html&gt;</code> 的前端美化卡片，通过安全消息通道自适应高度。</small>
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              className="ui-switch"
-              checked={prefs.data?.enable_iframe_sandbox ?? true}
-              disabled={saveRenderPrefs.isPending || prefs.isLoading || !(prefs.data?.enable_html_render ?? true)}
-              onChange={(e) => {
-                setRenderNotice("");
-                saveRenderPrefs.mutate({ enable_iframe_sandbox: e.target.checked });
-              }}
-            />
-          </label>
-          <label className="setting-toggle-row">
-            <span className="setting-toggle-row-copy">
-              <strong className="block text-[13.5px] font-medium text-ui-ink">允许加载外部图片与音视频链接</strong>
-              <small className="text-xs text-ui-dim">默认关闭以防外链追踪；开启后将正常渲染 Markdown 与 HTML 中的远程图片。</small>
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              className="ui-switch"
-              checked={prefs.data?.allow_external_media ?? false}
-              disabled={saveRenderPrefs.isPending || prefs.isLoading}
-              onChange={(e) => {
-                setRenderNotice("");
-                saveRenderPrefs.mutate({ allow_external_media: e.target.checked });
-              }}
-            />
-          </label>
-          <div className="flex flex-wrap items-end gap-3 pt-2 max-w-md">
-            <label className="field flex-1">
-              默认自动挂载交互沙盒的最近楼层数（0 – 50）
-              <input
-                type="number"
-                min={0}
-                max={50}
-                step={1}
-                value={iframeDepthInput}
-                disabled={saveRenderPrefs.isPending || prefs.isLoading}
-                onChange={(e) => {
-                  setIframeDepthInput(e.target.value);
-                  setRenderNotice("");
-                }}
-              />
-              <small>超出该深度的较早楼层显示轻量占位卡片，点击即可按需激活。</small>
-            </label>
-            <button
-              type="button"
-              className="btn"
-              disabled={
-                saveRenderPrefs.isPending ||
-                !Number.isInteger(Number(iframeDepthInput)) ||
-                Number(iframeDepthInput) < 0 ||
-                Number(iframeDepthInput) > 50 ||
-                Number(iframeDepthInput) === (prefs.data?.iframe_render_depth ?? 4)
-              }
-              onClick={() => saveRenderPrefs.mutate({ iframe_render_depth: Number(iframeDepthInput) })}
-            >
-              保存深度
-            </button>
-          </div>
-          {saveRenderPrefs.error && <p className="error-banner">{saveRenderPrefs.error.message}</p>}
-          {renderNotice && <p className="text-xs text-green-400" role="status">{renderNotice}</p>}
-        </div>
-      </div>}
+          {section === "render" && (
+            <div className="settings-card">
+              <header className="settings-heading">
+                <h2>内容渲染与安全</h2>
+                <p>
+                  控制 AI 回复与状态栏美化正则的 HTML 渲染级别。L1 级纯 HTML/CSS 通过 DOMPurify 清洗并限制在单条消息作用域内；L2 级含脚本的交互卡片运行在无 <code>allow-same-origin</code> 的独立沙盒 iframe 中，无法访问宿主数据与接口。
+                </p>
+              </header>
 
-      {section === "macros" && <div className="settings-card !mt-0">
-        {macroDirty && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ui-accent-border bg-ui-accent-soft px-3 py-2 text-xs text-ui-ink">
-            <span>{macroDraft.storageError ? "草稿尚未持久保存，请勿关闭页面。" : "全局宏草稿已保留在本机，保存后用于之后创建的对话。"}</span>
-            <button type="button" className="text-button" onClick={() => setConfirmDiscard(true)}>
-              放弃草稿
-            </button>
-          </div>
-        )}
-        <div className="flex items-center justify-between text-xs text-ui-dim">
-          <span className="font-semibold uppercase tracking-wide text-ui-ink">全局宏</span>
-          <span className="badge font-mono">{rows.length} 条</span>
-        </div>
+              <div className="settings-rows">
+                <label className="setting-toggle-row">
+                  <span>
+                    <strong>启用安全 HTML / CSS 状态栏渲染（L1）</strong>
+                    <small>支持角色卡与酒馆正则生成的表格、状态栏与美化卡片；关闭后回退为纯 Markdown。</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="ui-switch"
+                    checked={prefs.data?.enable_html_render ?? true}
+                    disabled={saveRenderPrefs.isPending || prefs.isLoading}
+                    onChange={(e) => {
+                      setRenderNotice("");
+                      saveRenderPrefs.mutate({ enable_html_render: e.target.checked });
+                    }}
+                  />
+                </label>
+                <label className="setting-toggle-row">
+                  <span>
+                    <strong>启用交互式 HTML 沙盒 iframe（L2）</strong>
+                    <small>自动隔离含 <code>&lt;script&gt;</code> 或完整 <code>&lt;html&gt;</code> 的前端美化卡片，通过安全消息通道自适应高度。</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="ui-switch"
+                    checked={prefs.data?.enable_iframe_sandbox ?? true}
+                    disabled={saveRenderPrefs.isPending || prefs.isLoading || !(prefs.data?.enable_html_render ?? true)}
+                    onChange={(e) => {
+                      setRenderNotice("");
+                      saveRenderPrefs.mutate({ enable_iframe_sandbox: e.target.checked });
+                    }}
+                  />
+                </label>
+                <label className="setting-toggle-row">
+                  <span>
+                    <strong>允许加载外部图片与音视频链接</strong>
+                    <small>默认关闭以防外链追踪；开启后将正常渲染 Markdown 与 HTML 中的远程图片。</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="ui-switch"
+                    checked={prefs.data?.allow_external_media ?? false}
+                    disabled={saveRenderPrefs.isPending || prefs.isLoading}
+                    onChange={(e) => {
+                      setRenderNotice("");
+                      saveRenderPrefs.mutate({ allow_external_media: e.target.checked });
+                    }}
+                  />
+                </label>
+              </div>
 
-        <p className="mt-3 mb-4 text-xs leading-6 text-ui-dim">
-          创建对话时，宏会取值并冻结。优先级：内置 → 预设宏 → 全局宏 → 预设变量。
-        </p>
-        <ul className="macro-rows mt-2 space-y-2">
-          {rows.map((row, index) => (
-            <li key={index} className="flex items-center gap-2">
-              <input
-                className="ui-input !w-56 font-mono text-xs"
-                placeholder="宏名（不含花括号）"
-                aria-label={`宏 ${index + 1} 的名称`}
-                value={row.key}
-                onChange={(event) =>
-                  setRows((current) =>
-                    current.map((item, position) =>
-                      position === index ? { ...item, key: event.target.value } : item,
-                    ),
-                  )
-                }
-              />
-              <input
-                className="ui-input flex-1 text-xs"
-                placeholder="值"
-                aria-label={`宏 ${index + 1} 的值`}
-                value={row.value}
-                onChange={(event) =>
-                  setRows((current) =>
-                    current.map((item, position) =>
-                      position === index ? { ...item, value: event.target.value } : item,
-                    ),
-                  )
-                }
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  setRows((current) => current.filter((_item, position) => position !== index))
-                }
-                className="btn danger btn-sm"
-              >
-                删除
-              </button>
-            </li>
-          ))}
-          {rows.length === 0 ? (
-            <li className="text-xs text-ui-dim">还没有全局宏。</li>
-          ) : null}
-        </ul>
+              <div className="settings-group">
+                <div className="field max-w-md">
+                  <label htmlFor={`${idPrefix}-iframe-depth`}>默认自动挂载交互沙盒的最近楼层数（0–50）</label>
+                  <div className="flex gap-2">
+                    <input
+                      id={`${idPrefix}-iframe-depth`}
+                      type="number"
+                      min={0}
+                      max={50}
+                      step={1}
+                      aria-describedby={`${idPrefix}-iframe-depth-hint`}
+                      value={iframeDepthInput}
+                      disabled={saveRenderPrefs.isPending || prefs.isLoading}
+                      onChange={(e) => {
+                        setIframeDepthInput(e.target.value);
+                        setRenderNotice("");
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn shrink-0"
+                      disabled={
+                        saveRenderPrefs.isPending ||
+                        !Number.isInteger(Number(iframeDepthInput)) ||
+                        Number(iframeDepthInput) < 0 ||
+                        Number(iframeDepthInput) > 50 ||
+                        Number(iframeDepthInput) === (prefs.data?.iframe_render_depth ?? 4)
+                      }
+                      onClick={() => saveRenderPrefs.mutate({ iframe_render_depth: Number(iframeDepthInput) })}
+                    >
+                      保存深度
+                    </button>
+                  </div>
+                  <small id={`${idPrefix}-iframe-depth-hint`}>超出该深度的较早楼层显示轻量占位卡片，点击即可按需激活。</small>
+                </div>
+                {saveRenderPrefs.error && <p className="error-banner">{saveRenderPrefs.error.message}</p>}
+                {renderNotice && <p className="saved-note" role="status">{renderNotice}</p>}
+              </div>
+            </div>
+          )}
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setRows((current) => [...current, { key: "", value: "" }])}
-            className="btn"
-          >
-            添加一行
-          </button>
-          <button
-            type="button"
-            onClick={() => save.mutate(structuredClone(rows))}
-            disabled={save.isPending || !macros.data || !macroDirty}
-            className="btn primary"
-          >
-            {save.isPending ? "保存中…" : "保存全局宏"}
-          </button>
-          {save.error ? <span className="text-xs text-red-400">{String(save.error)}</span> : null}
-          {macroDirty ? (
-            <span className="text-xs text-ui-dim">有未保存的修改</span>
-          ) : save.isSuccess ? (
-            <span className="text-xs text-green-400">已保存</span>
-          ) : null}
-        </div>
+          {section === "macros" && (
+            <div className="settings-card">
+              <header className="settings-heading">
+                <h2>全局宏 {rows.length > 0 && <span className="count">{rows.length}</span>}</h2>
+                <p>创建对话时，宏会取值并冻结。优先级：内置 → 预设宏 → 全局宏 → 预设变量。</p>
+              </header>
 
-        <p className="mt-3 text-[11px] text-ui-dim">
-          常见需要填的：<code>current_chapter_file</code>、<code>target_length</code>、
-          <code>conversation_id</code>、<code>perspective_rules</code>、<code>ipc_pipe_name</code>
-          （常见写作类预设会用到这些变量）。
-        </p>
-      </div>}
+              <div className="settings-group">
+                {rows.length === 0 ? (
+                  <p className="form-note">还没有全局宏。</p>
+                ) : (
+                  <ul className="macro-rows">
+                    {rows.map((row, index) => (
+                      <li key={index}>
+                        <input
+                          className="ui-input"
+                          placeholder="宏名（不含花括号）"
+                          aria-label={`宏 ${index + 1} 的名称`}
+                          value={row.key}
+                          onChange={(event) =>
+                            setRows((current) =>
+                              current.map((item, position) =>
+                                position === index ? { ...item, key: event.target.value } : item,
+                              ),
+                            )
+                          }
+                        />
+                        <input
+                          className="ui-input"
+                          placeholder="值"
+                          aria-label={`宏 ${index + 1} 的值`}
+                          value={row.value}
+                          onChange={(event) =>
+                            setRows((current) =>
+                              current.map((item, position) =>
+                                position === index ? { ...item, value: event.target.value } : item,
+                              ),
+                            )
+                          }
+                        />
+                        <button
+                          type="button"
+                          aria-label={`删除宏 ${row.key || index + 1}`}
+                          onClick={() =>
+                            setRows((current) => current.filter((_item, position) => position !== index))
+                          }
+                          className="btn subtle btn-sm is-destructive"
+                        >
+                          删除
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setRows((current) => [...current, { key: "", value: "" }])}
+                    className="btn btn-sm"
+                  >
+                    <Plus size={15} />添加一行
+                  </button>
+                </div>
+                <p className="form-note">
+                  常见需要填的：<code>current_chapter_file</code>、<code>target_length</code>、
+                  <code>conversation_id</code>、<code>perspective_rules</code>、<code>ipc_pipe_name</code>
+                  （常见写作类预设会用到这些变量）。
+                </p>
+              </div>
 
-      {section === "logs" && <div className="settings-card !mt-0">
-        <div className="flex items-center justify-between text-xs text-ui-dim">
-          <span className="font-semibold uppercase tracking-wide text-ui-ink">请求日志与存储</span>
-          <span className="badge font-mono">默认 20 轮</span>
-        </div>
-        <p className="mt-3 mb-4 text-xs leading-6 text-ui-dim">
-          控制每条对话在「请求检查」中保留多少轮完整的发送报文（<code>request_json</code>）。超出轮数的较早记录仍保留耗时、状态与 Token 统计，但会自动释放庞大的报文文本以防数据库膨胀（设为 <code>0</code> 则不保留历史完整报文）。
-        </p>
-        <div className="flex flex-wrap items-end gap-3 max-w-md">
-          <label className="field flex-1">
-            每条会话保留最近完整报文轮数（0 – 5000）
-            <input
-              type="number"
-              min={0}
-              max={5000}
-              step={1}
-              aria-label="保留最近完整报文轮数"
-              value={retentionInput}
-              disabled={savePrefs.isPending || prefs.isLoading}
-              onChange={(event) => {
-                setRetentionInput(event.target.value);
-                setPrefsNotice("");
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={savePrefs.isPending || !retentionValid || !retentionDirty}
-            onClick={() => {
-              if (retentionValid) savePrefs.mutate(parsedRetention);
-            }}
-          >
-            {savePrefs.isPending ? "应用中…" : "保存并清理旧报文"}
-          </button>
-        </div>
-        {!retentionValid && <p className="error-banner">请输入 0 到 5000 之间的整数。</p>}
-        {savePrefs.error && <p className="error-banner">{savePrefs.error.message}</p>}
-        {prefsNotice && <p className="mt-3 text-xs text-green-400" role="status">{prefsNotice}</p>}
-      </div>}
+              <div className="settings-savebar">
+                <button
+                  type="button"
+                  onClick={() => save.mutate(structuredClone(rows))}
+                  disabled={save.isPending || !macros.data || !macroDirty}
+                  className="btn primary"
+                >
+                  {save.isPending ? "保存中…" : "保存全局宏"}
+                </button>
+                {save.error ? <span className="text-ui-danger">{String(save.error)}</span> : null}
+                {macroDirty ? (
+                  <>
+                    <span>{macroDraft.storageError ? "草稿尚未持久保存，请勿关闭页面。" : "有未保存的修改，草稿已保留在本机，保存后用于之后创建的对话。"}</span>
+                    <button type="button" className="text-button" onClick={() => setConfirmDiscard(true)}>
+                      放弃草稿
+                    </button>
+                  </>
+                ) : save.isSuccess ? (
+                  <span className="saved-note">已保存</span>
+                ) : null}
+              </div>
+            </div>
+          )}
 
-      {section === "backup" && <div className="settings-card !mt-0">
-        <div className="flex items-center justify-between text-xs text-ui-dim">
-          <span className="font-semibold uppercase tracking-wide text-ui-ink">数据备份与运行状态</span>
-          <span className="badge font-mono">
-            {backupInfo.data
-              ? `Schema v${backupInfo.data.schema_version} · ${formatBytes(backupInfo.data.db_size_bytes)}${backupInfo.data.wal_size_bytes ? ` (+${formatBytes(backupInfo.data.wal_size_bytes)} WAL)` : ""}`
-              : "SQLite WAL"}
-          </span>
-        </div>
-        <p className="mt-3 mb-4 text-xs leading-6 text-ui-dim">
-          使用 SQLite 在线事务快照（<code>.backup()</code>）打包完整数据库与所有角色头像图片为单个 <code>.zip</code> 归档，无需停服即可安全备份迁移。若需公网或 Docker 部署，建议通过环境变量 <code>APP_AUTH_PASSWORD</code> 开启访问密码保护。
-        </p>
-        {backupInfo.data && (
-          <div className="mb-4 flex flex-wrap gap-2 text-xs">
-            <span className={`badge ${backupInfo.data.auth_enabled ? "badge-success" : ""}`}>
-              {backupInfo.data.auth_enabled ? "访问保护：已开启密码登录" : "访问保护：本地免密模式"}
-            </span>
-            <span className="badge">会话 {backupInfo.data.counts?.sessions ?? 0}</span>
-            <span className="badge">消息 {backupInfo.data.counts?.messages ?? 0}</span>
-            <span className="badge">预设 {backupInfo.data.counts?.presets ?? 0}</span>
-            <span className="badge">资料卡 {backupInfo.data.counts?.characters ?? 0}</span>
-            <span className="badge">世界书 {backupInfo.data.counts?.lorebooks ?? 0}</span>
-            <span className="badge">正则 {backupInfo.data.counts?.regex_rules ?? 0}</span>
-            {(backupInfo.data.counts?.variables_sessions ?? 0) > 0 && (
-              <span className="badge">含变量会话 {backupInfo.data.counts?.variables_sessions}</span>
-            )}
-            <span className="badge">头像文件 {backupInfo.data.avatar_files_count ?? 0}</span>
-          </div>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="btn primary"
-            disabled={downloadingBackup}
-            onClick={async () => {
-              setBackupError("");
-              setDownloadingBackup(true);
-              try {
-                const resp = await fetch("/api/backup/export");
-                if (!resp.ok) throw new Error(`导出失败 (HTTP ${resp.status})`);
-                const blob = await resp.blob();
-                const cd = resp.headers.get("content-disposition") || "";
-                const m = cd.match(/filename="([^"]+)"/i);
-                const filename = m?.[1] || `prismtale-backup-${new Date().toISOString().slice(0, 10)}.zip`;
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = filename;
-                a.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
-              } catch (err) {
-                setBackupError(err instanceof Error ? err.message : String(err));
-              } finally {
-                setDownloadingBackup(false);
-              }
-            }}
-          >
-            <Download size={14} />
-            <span>{downloadingBackup ? "正在打包快照…" : "一键下载完整备份 (.zip)"}</span>
-          </button>
-          <button
-            type="button"
-            className="btn subtle"
-            disabled={backupInfo.isFetching}
-            onClick={() => void backupInfo.refetch()}
-          >
-            刷新统计
-          </button>
-        </div>
-        {(backupError || backupInfo.error) && (
-          <p className="error-banner">{backupError || backupInfo.error?.message}</p>
-        )}
-      </div>}
+          {section === "logs" && (
+            <div className="settings-card">
+              <header className="settings-heading">
+                <h2>请求日志与存储</h2>
+                <p>
+                  控制每条对话在「请求检查」中保留多少轮完整的发送报文（<code>request_json</code>，默认 20 轮）。超出轮数的较早记录仍保留耗时、状态与 Token 统计，但会自动释放庞大的报文文本以防数据库膨胀（设为 <code>0</code> 则不保留历史完整报文）。
+                </p>
+              </header>
+              <div className="settings-group">
+                <div className="field max-w-md">
+                  <label htmlFor={`${idPrefix}-log-retention`}>每条会话保留最近完整报文轮数（0–5000）</label>
+                  <div className="flex gap-2">
+                    <input
+                      id={`${idPrefix}-log-retention`}
+                      type="number"
+                      min={0}
+                      max={5000}
+                      step={1}
+                      aria-label="保留最近完整报文轮数"
+                      value={retentionInput}
+                      disabled={savePrefs.isPending || prefs.isLoading}
+                      onChange={(event) => {
+                        setRetentionInput(event.target.value);
+                        setPrefsNotice("");
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn primary shrink-0"
+                      disabled={savePrefs.isPending || !retentionValid || !retentionDirty}
+                      onClick={() => {
+                        if (retentionValid) savePrefs.mutate(parsedRetention);
+                      }}
+                    >
+                      {savePrefs.isPending ? "应用中…" : "保存并清理旧报文"}
+                    </button>
+                  </div>
+                </div>
+                {!retentionValid && <p className="error-banner">请输入 0 到 5000 之间的整数。</p>}
+                {savePrefs.error && <p className="error-banner">{savePrefs.error.message}</p>}
+                {prefsNotice && <p className="saved-note" role="status">{prefsNotice}</p>}
+              </div>
+            </div>
+          )}
+
+          {section === "backup" && (
+            <div className="settings-card">
+              <header className="settings-heading">
+                <h2>数据备份与运行状态</h2>
+                <p>
+                  使用 SQLite 在线事务快照（<code>.backup()</code>）打包完整数据库与所有角色头像图片为单个 <code>.zip</code> 归档，无需停服即可安全备份迁移。若需公网或 Docker 部署，建议通过环境变量 <code>APP_AUTH_PASSWORD</code> 开启访问密码保护。
+                </p>
+              </header>
+              <div className="settings-group">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={downloadingBackup}
+                    onClick={async () => {
+                      setBackupError("");
+                      setDownloadingBackup(true);
+                      try {
+                        const resp = await fetch("/api/backup/export");
+                        if (!resp.ok) throw new Error(`导出失败 (HTTP ${resp.status})`);
+                        const blob = await resp.blob();
+                        const cd = resp.headers.get("content-disposition") || "";
+                        const m = cd.match(/filename="([^"]+)"/i);
+                        const filename = m?.[1] || `prismtale-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = filename;
+                        a.click();
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      } catch (err) {
+                        setBackupError(err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setDownloadingBackup(false);
+                      }
+                    }}
+                  >
+                    <Download size={16} />
+                    <span>{downloadingBackup ? "正在打包快照…" : "一键下载完整备份 (.zip)"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn subtle"
+                    disabled={backupInfo.isFetching}
+                    onClick={() => void backupInfo.refetch()}
+                  >
+                    刷新统计
+                  </button>
+                </div>
+                {(backupError || backupInfo.error) && (
+                  <p className="error-banner">{backupError || backupInfo.error?.message}</p>
+                )}
+              </div>
+              {backupInfo.data && (
+                <>
+                  <section className="settings-group" aria-label="数据统计">
+                    <h3 className="settings-group-title">数据统计</h3>
+                    <dl className="stat-list">
+                      {[
+                        ["会话", backupInfo.data.counts?.sessions ?? 0],
+                        ["消息", backupInfo.data.counts?.messages ?? 0],
+                        ["预设", backupInfo.data.counts?.presets ?? 0],
+                        ["资料卡", backupInfo.data.counts?.characters ?? 0],
+                        ["世界书", backupInfo.data.counts?.lorebooks ?? 0],
+                        ["正则", backupInfo.data.counts?.regex_rules ?? 0],
+                        ...((backupInfo.data.counts?.variables_sessions ?? 0) > 0
+                          ? [["含变量会话", backupInfo.data.counts?.variables_sessions ?? 0] as const]
+                          : []),
+                        ["头像文件", backupInfo.data.avatar_files_count ?? 0],
+                      ].map(([label, count]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{Number(count).toLocaleString()}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                  <section className="settings-group" aria-label="运行状态">
+                    <h3 className="settings-group-title">运行状态</h3>
+                    <dl className="detail-list">
+                      <div>
+                        <dt>访问保护</dt>
+                        <dd className={backupInfo.data.auth_enabled ? "text-ui-success" : ""}>
+                          {backupInfo.data.auth_enabled ? "已开启密码登录" : "本地免密模式"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>数据库大小</dt>
+                        <dd>
+                          {formatBytes(backupInfo.data.db_size_bytes)}
+                          {backupInfo.data.wal_size_bytes ? `（另有 ${formatBytes(backupInfo.data.wal_size_bytes)} WAL）` : ""}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>数据结构版本</dt>
+                        <dd>Schema v{backupInfo.data.schema_version}</dd>
+                      </div>
+                    </dl>
+                  </section>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       {confirmDiscard && (
         <Dialog title="放弃未保存草稿" onClose={() => setConfirmDiscard(false)}>
-          <p className="text-sm text-ui-dim leading-7">确认放弃当前全局宏草稿并恢复为上次已保存的配置？</p>
+          <p className="form-note">确认放弃当前全局宏草稿并恢复为上次已保存的配置？</p>
           <div className="dialog-actions">
             <button type="button" className="btn" onClick={() => setConfirmDiscard(false)}>
               取消

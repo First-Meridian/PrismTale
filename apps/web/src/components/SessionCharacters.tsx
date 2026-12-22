@@ -8,19 +8,19 @@ export function SessionCharacters({ cards, slots, disabled, userId, participantI
 }) {
   const userSlot = slots?.user_profile;
   const participantSlot = slots?.character_profiles;
-  return <fieldset className="space-y-3" disabled={disabled}>
-    <legend className="font-medium text-sm mb-2">本会话角色</legend>
+  return <fieldset className="space-y-4" disabled={disabled}>
+    <legend className="form-section-title mb-3">本会话角色</legend>
     <label className="field">用户身份<Select label="用户身份角色卡" value={userId} disabled={disabled || userSlot?.available === false}
       options={[{ value: "", label: "不使用身份卡" }, ...cards.map((card) => ({ value: card.id, label: card.name, description: (card.tags ?? []).join(" · "), disabled: participantIds.includes(card.id) }))]}
       onChange={onUser} /></label>
-    {userSlot?.available === false && <p className="text-xs text-ui-dim">{userSlot.reason}</p>}
-    <p className="text-xs text-ui-dim">参与角色（可多选，不设主角色）</p>
-    <div className="character-picker">{cards.map((card) => <label key={card.id} className="flex items-center gap-2 text-sm">
+    {userSlot?.available === false && <p className="form-note">{userSlot.reason}</p>}
+    <p className="field-label">参与角色（可多选，不设主角色）</p>
+    <div className="character-picker !mt-2">{cards.map((card) => <label key={card.id} className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={participantIds.includes(card.id)} disabled={disabled || participantSlot?.available === false || card.id === userId}
         onChange={(event) => onParticipants(event.target.checked ? [...participantIds, card.id] : participantIds.filter((id) => id !== card.id))} />{card.name}
     </label>)}</div>
-    {participantSlot?.available === false && <p className="text-xs text-ui-dim">{participantSlot.reason}</p>}
-    {!cards.length && <p className="text-xs text-ui-dim">还没有角色卡，先到<Link to="/characters" className="text-button">资料库的角色分类</Link>新建或导入。</p>}
-    <p className="text-xs text-ui-dim">选择完成后直接创建并冻结，角色卡内容只填入本会话副本；进入会话后也可在输入框随时开关出场角色或追加新角色。</p>
+    {participantSlot?.available === false && <p className="form-note">{participantSlot.reason}</p>}
+    {!cards.length && <p className="form-note">还没有角色卡，先到<Link to="/characters" className="text-link">资料库的角色分类</Link>新建或导入。</p>}
+    <p className="form-note">选择完成后直接创建并冻结，角色卡内容只填入本会话副本；进入会话后也可在输入框随时开关出场角色或追加新角色。</p>
   </fieldset>;
 }

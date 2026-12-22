@@ -1,14 +1,5 @@
 import type { Trace } from "../lib/api";
 
-const KIND_CLASS: Record<string, string> = {
-  roll: "text-purple-300 bg-purple-950/40",
-  random: "text-fuchsia-300 bg-fuchsia-950/40",
-  setvar: "text-cyan-300 bg-cyan-950/40",
-  getvar: "text-teal-300 bg-teal-950/40",
-  comment: "text-ui-dim bg-ui-line/40",
-  unknown: "text-red-300 bg-red-950/40 underline decoration-red-500",
-};
-
 type Piece = { text: string; macro?: { raw: string; trace?: Trace } };
 
 /** Split raw fragment text into literal runs and `{{...}}` macros. */
@@ -38,7 +29,7 @@ export function MacroText({ raw, traces }: { raw: string; traces: Trace[] }) {
 
   let offset = 0;
   return (
-    <pre className="whitespace-pre-wrap break-words text-[11px] leading-relaxed">
+    <pre className="macro-text">
       {split(raw).map((piece, index) => {
         if (!piece.macro) {
           const node = <span key={index}>{piece.text}</span>;
@@ -48,17 +39,11 @@ export function MacroText({ raw, traces }: { raw: string; traces: Trace[] }) {
         const candidate = byOffset.get(offset);
         const trace = candidate?.raw === piece.text ? candidate : undefined;
         offset += Array.from(piece.text).length;
-        const kind = trace?.kind;
-        const cls = kind ? KIND_CLASS[kind] ?? "text-ui-accent bg-ui-soft" : "text-ui-dim bg-ui-soft";
         const title = trace
           ? `${trace.raw} → ${trace.result === "" ? "（空串）" : trace.result}`
           : "未求值（块被跳过，或该宏未被识别）";
         return (
-          <span
-            key={index}
-            title={title}
-            className={`rounded px-0.5 font-mono ${cls}`}
-          >
+          <span key={index} title={title} className="macro-token" data-kind={trace?.kind}>
             {piece.text}
           </span>
         );

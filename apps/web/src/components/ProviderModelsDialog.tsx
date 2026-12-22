@@ -46,12 +46,12 @@ export function ProviderModelsDialog({ provider, onClose, onSaved }: {
   });
 
   return <Dialog wide title={`刷新模型 · ${provider.name}`} onClose={() => { if (!save.isPending) onClose(); }}>
-    <p className="text-sm text-ui-dim">勾选保留或加入模型，取消勾选可移除已添加的模型。保存后生效。</p>
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-      <p className="text-xs text-ui-dim" role="status" aria-live="polite">
+    <p className="form-note">勾选保留或加入模型，取消勾选可移除已添加的模型。保存后生效。</p>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+      <p className="text-[13px] font-medium" role="status" aria-live="polite">
         {catalogue.isFetching ? "正在获取最新模型列表…" : `已选择 ${selectedNames.length} 个 · 待添加 ${addedCount} 个 · 待移除 ${removedCount} 个`}
       </p>
-      <button type="button" className="btn subtle" disabled={busy} onClick={() => { void catalogue.refetch(); }}>
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => { void catalogue.refetch(); }}>
         <RefreshCw size={14} className={catalogue.isFetching ? "animate-spin" : ""} />
         {catalogue.isFetching ? "刷新中…" : "重新刷新"}
       </button>
@@ -65,22 +65,22 @@ export function ProviderModelsDialog({ provider, onClose, onSaved }: {
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />
-      <div className="my-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ui-dim">
+      <div className="my-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ui-dim">
         <span>共 {models.length} 个模型{term && `，匹配 ${visible.length} 个`}</span>
-        <div className="flex gap-2">
+        <div className="flex gap-1 -mr-2">
           <button type="button" className="text-button" disabled={visible.length === 0} onClick={() => {
             setChecked(visible.map((item) => item.name), true);
           }}>{term ? "全选搜索结果" : "全选模型"}</button>
           <button type="button" className="text-button" disabled={selectedNames.length === 0} onClick={() => setChecked(models.map((item) => item.name), false)}>清空选择</button>
         </div>
       </div>
-      {models.length === 0 ? <p className="py-6 text-sm text-ui-dim">供应商暂未返回可用模型，可稍后重新刷新。</p> : visible.length === 0 ? (
-        <p className="py-6 text-sm text-ui-dim">没有匹配的模型，试试其他关键词。</p>
-      ) : <ul className="max-h-80 divide-y divide-ui-line overflow-auto rounded-lg border border-ui-line">
+      {models.length === 0 ? <p className="form-note py-8 text-center">供应商暂未返回可用模型，可稍后重新刷新。</p> : visible.length === 0 ? (
+        <p className="form-note py-8 text-center">没有匹配的模型，试试其他关键词。</p>
+      ) : <ul className="model-pick-list">
         {visible.map((item) => {
           const added = savedNames.has(item.name);
           return <li key={item.name}>
-            <label className="flex items-center gap-3 px-3 py-3 text-sm">
+            <label>
               <input
                 type="checkbox"
                 aria-label={`选择模型 ${item.name}`}
@@ -88,8 +88,8 @@ export function ProviderModelsDialog({ provider, onClose, onSaved }: {
                 onChange={(event) => setChecked([item.name], event.target.checked)}
               />
               <span className="min-w-0 flex-1 break-all">
-                <span className="font-mono">{item.name}</span>
-                {item.display_name && item.display_name !== item.name && <span className="mt-1 block text-xs text-ui-dim">{item.display_name}</span>}
+                <span>{item.name}</span>
+                {item.display_name && item.display_name !== item.name && <small>{item.display_name}</small>}
               </span>
               {added && <span className="badge shrink-0">{selectedSet.has(item.name) ? "已添加" : "待移除"}</span>}
             </label>
@@ -98,7 +98,7 @@ export function ProviderModelsDialog({ provider, onClose, onSaved }: {
       </ul>}
     </fieldset>}
     {provider.default_model && !selectedSet.has(provider.default_model) && (addedCount > 0 || removedCount > 0) && (
-      <p className="mt-3 break-all text-xs text-ui-dim">
+      <p className="form-note mt-3 break-all">
         {selectedNames.length > 0 ? `保存后默认模型将改为 ${selectedNames[0]}。` : "保存后将清空模型列表和默认模型。"}
       </p>
     )}

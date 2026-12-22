@@ -218,8 +218,8 @@ export function buildSandboxedSrcdoc(
     : "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:;";
   const themeVars =
     theme === "light"
-      ? ":root{color-scheme:light;--pt-bg:#ffffff;--pt-panel:#f6f7f9;--pt-ink:#1d2433;--pt-dim:#5b6475;--pt-line:#dfe3ec;--pt-accent:#3b82f6;}"
-      : ":root{color-scheme:dark;--pt-bg:#14171f;--pt-panel:#1b202b;--pt-ink:#e6eaf2;--pt-dim:#9aa3b5;--pt-line:#2c3344;--pt-accent:#60a5fa;}";
+      ? ":root{color-scheme:light;--pt-bg:#ffffff;--pt-panel:#f5f6f8;--pt-ink:#1b1d22;--pt-dim:#565a64;--pt-line:#e6e8ec;--pt-accent:#2f54c4;}"
+      : ":root{color-scheme:dark;--pt-bg:#141518;--pt-panel:#1b1c20;--pt-ink:#e8e9ec;--pt-dim:#a0a3ad;--pt-line:#2e3037;--pt-accent:#92aef5;}";
 
   // Safe ephemeral in-memory storage polyfill prevents SecurityError crashes in opaque-origin sandboxes
   // without ever granting access to host storage or cookies.

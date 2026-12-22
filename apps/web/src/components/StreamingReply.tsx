@@ -35,7 +35,7 @@ export function StreamingReply({ turn, run, busy, userMessageId, postprocess, di
         : <div className="thinking-dots" role="status" aria-label="正在等待模型回复"><i /><i /><i /></div>}
     </div>
     {text && <MessageStats text={text} />}
-    {!busy && preview && <div className="message-actions"><span className="text-xs text-ui-dim">这部分内容未保存为正式回复。</span><CopyButton text={text} /></div>}
+    {!busy && preview && <div className="message-actions"><span className="version-current">这部分内容未保存为正式回复。</span><CopyButton text={text} /></div>}
     {children}
   </article>;
 }

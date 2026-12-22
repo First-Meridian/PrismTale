@@ -37,7 +37,7 @@ export function PresetNodeDialog({ kind, spec, fields, initialTarget, onAdd, onC
           { value: "syncable", label: "允许同步到已有对话", description: "不冻结，修改保存后可在已有对话顶部同步更新" },
         ]}
       /></label>}
-      <p className="text-xs text-ui-dim">{kind === "block" ? "块是收纳层的容器，不绑定字段。创建后可添加角色、世界观、文风等独立层。" : field === "reply_instruction" ? "创建时填入默认回复引导，随后可编辑正文与位置。不会在每轮覆盖你的修改。" : field === "turn_direction" || field === "reply_revision" ? "平时无指导或修改要求时不发送；触发时按此层的位置、角色和模板填入。" : "每层独立设置字段、正文、消息角色和插入位置；资料在创建会话时填入，对话上下文每轮更新。"}</p>
+      <p className="form-note">{kind === "block" ? "块是收纳层的容器，不绑定字段。创建后可添加角色、世界观、文风等独立层。" : field === "reply_instruction" ? "创建时填入默认回复引导，随后可编辑正文与位置。不会在每轮覆盖你的修改。" : field === "turn_direction" || field === "reply_revision" ? "平时无指导或修改要求时不发送；触发时按此层的位置、角色和模板填入。" : "每层独立设置字段、正文、消息角色和插入位置；资料在创建会话时填入，对话上下文每轮更新。"}</p>
       {kind === "layer" && !eligible.length && <p className="error-banner">请先添加一个块来收纳层。</p>}
       {error && <p className="error-banner">{error}</p>}
       <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>取消</button><button className="btn primary" disabled={!name.trim() || (kind === "layer" && (!fields.length || !eligible.length))}>添加</button></div>
